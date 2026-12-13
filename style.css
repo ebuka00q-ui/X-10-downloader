@@ -1,1 +1,116 @@
+/* =========================================================
+   VIC-SOUND LISTENER — STYLE.CSS
+   ========================================================= */
 
+:root {
+  --bg: #020807;
+  --panel: #061512;
+  --panel2: #09221c;
+  --green: #00f5a0;
+  --green2: #00c98a;
+  --text: #f3fffb;
+  --muted: #8da59d;
+  --line: rgba(0,245,160,.48);
+  --soft: rgba(0,245,160,.17);
+  --nav: 74px;
+  --ad-height: 54px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+input, textarea {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  -khtml-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: #000;
+  color: var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+  overflow-x: hidden;
+}
+
+body { overflow-x: hidden; }
+button, input { font: inherit; }
+button { border: 0; color: inherit; cursor: pointer; }
+button:active { transform: scale(.97); }
+
+.app-shell {
+  position: relative;
+  width: min(100%, 520px);
+  min-height: 100dvh;
+  margin: auto;
+  background: radial-gradient(circle at 50% 20%, rgba(0,245,160,.07), transparent 35%), linear-gradient(#020807,#010403);
+  overflow: hidden;
+}
+
+@media (min-width:600px) {
+  .app-shell {
+    min-height: 92dvh;
+    margin-top: 4dvh;
+    margin-bottom: 4dvh;
+    border: 1px solid var(--line);
+    border-radius: 32px;
+    box-shadow: 0 0 45px rgba(0,245,160,.08);
+  }
+}
+
+/* HEADER */
+.app-header {
+  position: sticky; top: 0; z-index: 50; min-height: 82px;
+  display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px;
+  padding: max(12px,env(safe-area-inset-top)) 16px 10px;
+  background: rgba(2,8,7,.94); backdrop-filter: blur(18px);
+}
+.app-icon {
+  width: 42px; height: 42px; padding: 0; overflow: hidden; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 12px; background: #071712;
+  color: var(--green); font-weight: 900; box-shadow: 0 0 22px rgba(0,245,160,.1);
+}
+.app-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.brand h1 { margin: 0; font-size: 26px; line-height: 1; }
+.brand p { margin: 5px 0 0; color: var(--green); font-size: 12px; font-weight: 700; }
+.header-actions { display: flex; gap: 2px; }
+.header-button { position: relative; width: 42px; height: 42px; background: transparent; font-size: 27px; }
+
+.header-button i, .latest-bell i, .nav-dot {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 12px var(--green); display: none;
+}
+.header-button i { right: 4px; top: 5px; }
+.header-button i.show, .latest-bell i.show, .nav-dot.show { display: block; }
+
+/* SEARCH */
+.search-panel {
+  display: none; align-items: center; gap: 8px; margin: 0 16px 12px;
+  padding: 4px 10px; border: 1px solid var(--green); border-radius: 18px; background: rgba(6,27,22,.96);
+}
+.search-panel.open { display: flex; }
+.search-panel span { font-size: 25px; color: var(--green); }
+.search-panel input { min-width: 0; flex: 1; padding: 11px 0; color: var(--text); background: transparent; border: 0; outline: 0; }
+.search-panel input::placeholder { color: #71867f; }
+.search-panel button { background: transparent; font-size: 24px; }
+
+/* SCREENS */
+.screen { display: none; min-height: calc(100dvh - 82px); padding: 0 16px calc(var(--nav) + 140px); }
+.screen.active { display: block; }
+
+/* OFFLINE CARD */
+.offline-card {
+  position: relative; display: flex; align-items: center
