@@ -8,7 +8,7 @@
   <meta name="description" content="Vic-sound — Music. Your Way.">
   <title>Vic-sound</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  
   <link rel="stylesheet" href="style.css">
 </head>
 
@@ -38,15 +38,7 @@
 
   <!-- HOME -->
   <section class="screen active" id="homeScreen">
-    <div class="offline-card" id="offlineCard" aria-live="polite">
-      <div class="offline-icon">⇩</div>
-      <div class="offline-info">
-        <b id="offlineStatus">Offline</b>
-        <small id="offlineCount">0 songs</small>
-        <small id="offlineMessage">Stay online to prepare your music for offline listening.</small>
-      </div>
-      <strong>›</strong>
-    </div>
+    <div class="offline-card" id="offlineCard" aria-live="polite" role="button" tabindex="0"><div class="offline-progress-ring" id="offlineRing"><div class="offline-ring-inner"><span id="offlinePercent">↓</span></div></div><div class="offline-info"><b id="offlineStatus">Offline</b><strong id="offlineCount">0 songs</strong><small id="offlineMessage">Stay online to prepare your music for offline listening.</small></div></div>
 
     <div class="category-row" id="categoryRow">
       <button class="category active" data-category="All">All</button>
@@ -140,7 +132,7 @@
       <button id="playerFav" aria-label="Add to favorites">♡</button>
       <button id="openQueueFromPlayer" aria-label="Open queue">☷</button>
       <button id="playerRepeatTop" aria-label="Repeat">⟳</button>
-      <button class="lyrics" id="lyricsButton">♪ Show Lyrics</button>
+      <button class="lyrics" id="lyricsButton">♪ Show Lyrics</button><span id="lyricsUnavailable" class="lyrics-unavailable" hidden>No lyrics yet for this song</span>
     </div>
 
     <div class="progress">
@@ -291,6 +283,7 @@
   </section>
 
   <!-- BOTTOM NAVIGATION -->
+  <div id="topAdPlacement" class="top-ad-placement" aria-label="Advertisement" hidden></div>
   <nav class="bottom-nav">
     <button class="nav-item active" data-screen="home">
       <span>⌂</span>
@@ -310,9 +303,8 @@
 
 <section id="vicMandatoryUpdate" class="vic-update-overlay" aria-hidden="true" hidden>
   <div class="vic-update-dialog" role="dialog" aria-modal="true" aria-labelledby="vicUpdateTitle">
-    <div class="vic-update-mark">↻</div>
-    <h2 id="vicUpdateTitle">Vic-sound update required</h2>
-    <p>A new app version is ready. Update now to continue. Your downloaded music and saved collections will be kept.</p>
+    <div class="vic-update-mark"><span class="vic-brand-mark"><i></i><i></i><i></i><i></i><i></i></span><b>Vic-sound</b></div>
+    <h2 id="vicUpdateTitle">Vic-sound new updates have been released.</h2>
     <button id="vicUpdateNow" type="button">Update now</button>
   </div>
 </section>
@@ -370,4 +362,5 @@
 <script src="app.js"></script>
 </body>
         </html>
+
   
