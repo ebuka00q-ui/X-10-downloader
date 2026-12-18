@@ -23,7 +23,7 @@ const VIC_TEST_COVERS = {
 };
 const VIC_TEST_SONGS = [
   { id:"vic-tst-home-01", title:"Happy Birthday to Me - Still Standing Strong", artist:"Victor", album:"Listener Test", audio:"./Happy Birthday to Me - Still Standing Strong - Treblo.mp3", cover:VIC_TEST_COVERS.one, file_size:9869078, mime_type:"audio/mpeg", duration:246.744, cat:["Test","Pop"], mood:["Test","Uplifting"], isTestTrack:true, homeTest:true, lyrics:"", lyrics_timed:null, track_number:1 },
-  { id:"vic-tst-home-02", title:"Put the Blame on Me - Duro D'emi (Blame on Me)", artist:"Victor", album:"Listener Test", audio:"./Put the Blame on Me - Duro D'emi (Blame on Me) - Treblo.mp3", cover:VIC_TEST_COVERS.two, file_size:8142041, mime_type:"audio/mpeg", duration:203.568, cat:["Test","Rap"], mood:["Test","Moody"], isTestTrack:true, homeTest:true, lyrics:"", lyrics_timed:null, track_number:2 },
+  { id:"vic-tst-home-02", title:"Put the Blame on Me - Duro D'emi (Blame on Me)", artist:"Victor", album:"Listener Test", audio:"./Put the Blame on Me - Duro D'emi (Blame on Me) - Treblo.m3", cover:VIC_TEST_COVERS.two, file_size:8142041, mime_type:"audio/mpeg", duration:203.568, cat:["Test","Rap"], mood:["Test","Moody"], isTestTrack:true, homeTest:true, lyrics:"", lyrics_timed:null, track_number:2 },
   { id:"vic-tst-latest-03", title:"Brother Snitch - Blood Ain't Loyal", artist:"Victor", album:"Listener Test", audio:"./Brother Snitch - Blood Ain't Loyal - Treblo.mp3", cover:VIC_TEST_COVERS.ep, file_size:7593874, mime_type:"audio/mpeg", duration:189.864, cat:["Test","Hip-Hop"], mood:["Test","Moody"], isTestTrack:true, latestTest:true, lyrics:"", lyrics_timed:null, track_number:1, release_id:"vic-tst-local-release" }
 ];
 const VIC_TEST_RELEASE_ID = "vic-tst-local-release";
