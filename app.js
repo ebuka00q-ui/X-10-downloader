@@ -2,8 +2,6 @@
    VIC-SOUND LISTENER — APP.JS
    ========================================================= */
 
-window.addEventListener("error", event => console.error("Vic-sound runtime error:", event.error || event.message));
-window.addEventListener("unhandledrejection", event => console.error("Vic-sound async error:", event.reason));
 
 
 /* =========================================================
