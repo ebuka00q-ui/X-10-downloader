@@ -1,1 +1,162 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vic Sound — Cerebras Chat Test</title>
+<style>
+:root{color-scheme:dark;--bg:#050706;--panel:#101512;--line:#26352b;--green:#39f58a;--muted:#9aa99f;--white:#eff8f1}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#102218 0,#050706 48%);color:var(--white);font:15px system-ui,Arial,sans-serif;min-height:100vh}
+.wrap{max-width:760px;margin:auto;padding:18px 14px 28px}.top{display:flex;align-items:center;gap:12px;margin:8px 0 20px}.logo{width:44px;height:44px;border-radius:50%;border:1px solid #2e8752;color:var(--green);display:grid;place-items:center;font-weight:900;box-shadow:0 0 22px #20d76a22}.top h1{font-size:19px;margin:0}.sub{font-size:12px;color:var(--muted);margin-top:3px}.panel{background:#0d130fdd;border:1px solid var(--line);border-radius:17px;padding:15px;margin:13px 0;box-shadow:0 12px 32px #0005}.panel h2{font-size:14px;margin:0 0 12px;color:var(--green);letter-spacing:.3px}.field{display:block;margin:10px 0}.field span{display:block;color:#bdc9c0;font-size:12px;margin:0 0 6px}input,textarea{width:100%;border:1px solid #304238;border-radius:10px;background:#080d0a;color:white;padding:12px;font:inherit;outline:none}input:focus,textarea:focus{border-color:var(--green)}button{border:0;border-radius:11px;padding:12px 15px;background:var(--green);color:#041108;font-weight:800;font-size:14px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#18241c;color:#d9f7e3;border:1px solid #35533f}.row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1}.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:17px;line-height:1.55}.chat{height:min(58vh,520px);min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px}.bubble{max-width:88%;padding:11px 13px;border-radius:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.bot{align-self:flex-start;background:#17231b;border:1px solid #2a4934}.user{align-self:flex-end;background:#174d2d;color:#effff3}.error{align-self:flex-start;background:#2a1717;border:1px solid #704040;color:#ffe7e7;max-width:100%;font-size:13px}.who{font-size:10px;color:#9eafa3;margin-bottom:4px;letter-spacing:.3px}.composer{display:flex;gap:8px;align-items:flex-end}.composer textarea{resize:vertical;min-height:48px;max-height:150px}.composer button{min-width:76px;height:48px}.note{font-size:11px;color:#93a198;line-height:1.5}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#66756b;margin-right:6px}.dot.ok{background:var(--green);box-shadow:0 0 9px #39f58a88}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="top"><div class="logo">VS</div><div><h1>VIC SOUND</h1><div class="sub">Cerebras conversation test · Qwen 3.8 27B</div></div></header>
+<section class="panel" id="setup">
+<h2>CEREBRAS CONNECTION</h2>
+<label class="field"><span>Cerebras API key</span><input id="apiKey" type="password" autocomplete="off" placeholder="Paste your Cerebras API key here"></label>
+<div class="row"><button id="connect">TEST & CONNECT</button><button class="secondary" id="clear">CLEAR KEY</button></div>
+<div class="status"><span class="dot" id="apiDot"></span><span id="apiStatus">Not connected — enter your key and test it.</span></div>
+<p class="note">The connection test sends a real short message to Cerebras and checks that a text reply comes back. Your key is kept only in this page's memory; it is not saved. Direct browser API requests expose the key to page inspection and network traffic, so use a test key only. Keep the key out of the public Vic-Sound app.</p>
+</section>
+<section class="panel" id="chatPanel">
+<h2>CHAT WITH CEREBRAS</h2>
+<div class="chat" id="chat" aria-live="polite"><div class="bubble bot"><div class="who">CEREBRAS · QWEN 3.8 27B</div>Once Cerebras is connected, you can start a conversation here.</div></div>
+<div class="composer"><textarea id="message" rows="1" placeholder="Connect Cerebras before sending a message…" disabled></textarea><button id="send" disabled>SEND</button></div>
+<div class="status" id="chatStatus">Waiting for a successful Cerebras connection test.</div>
+</section>
+<p class="note">Standalone text-chat test only. No DJ behaviour, music controls, microphone, or speech playback. Model: qwen-3.8-27b. Reasoning is disabled in this test to prioritize response speed.</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const API_URL='https://api.cerebras.ai/v1/chat/completions';
+const MODEL='qwen-3.8-27b';
+const SYSTEM_PROMPT='You are a helpful, natural, general-purpose AI assistant. Respond directly to what the user asks. Be clear, thoughtful, and conversational. Do not act as a DJ or assume the conversation is about music.';
+let connected=false,busy=false,history=[];
+function setConnected(ok,message){
+  connected=ok;
+  $('apiDot').classList.toggle('ok',ok);
+  $('apiStatus').textContent=message;
+  $('message').disabled=!ok||busy;
+  $('send').disabled=!ok||busy;
+  $('message').placeholder=ok?'Message Cerebras…':'Connect Cerebras before sending a message…';
+}
+function addBubble(message,kind='bot'){
+  const bubble=document.createElement('div');
+  bubble.className='bubble '+kind;
+  const who=document.createElement('div');
+  who.className='who';
+  who.textContent=kind==='user'?'YOU':kind==='error'?'ERROR':'CEREBRAS · QWEN 3.8 27B';
+  const body=document.createElement('div');
+  body.textContent=message;
+  bubble.append(who,body);
+  $('chat').appendChild(bubble);
+  $('chat').scrollTop=$('chat').scrollHeight;
+  return bubble;
+}
+function formatApiError(status,data,raw){
+  const apiMessage=data?.error?.message||data?.message||raw||'The server returned no error details.';
+  const apiStatus=data?.error?.type||data?.error?.code;
+  return `Cerebras HTTP ${status}${apiStatus?` (${apiStatus})`:''}: ${String(apiMessage).slice(0,1200)}`;
+}
+async function requestCerebras(messages){
+  const key=$('apiKey').value.trim();
+  if(!key)throw new Error('No Cerebras API key entered. Paste your key and press TEST & CONNECT.');
+  let response;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),60000);
+  try{
+    response=await fetch(API_URL,{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'Authorization':`Bearer ${key}`
+      },
+      body:JSON.stringify({
+        model:MODEL,
+        messages,
+        reasoning_effort:'none',
+        max_completion_tokens:700,
+        temperature:0.7,
+        stream:false
+      }),
+      signal:controller.signal
+    });
+  }catch(error){
+    if(error?.name==='AbortError')throw new Error('Request timed out after 60 seconds. Check your connection and try again.');
+    throw new Error(`Network/CORS error: the browser could not complete the request (${error?.message||'unknown network error'}). This is not a confirmed invalid-key error.`);
+  }finally{
+    clearTimeout(timeout);
+  }
+  const raw=await response.text();
+  let data={};
+  try{data=raw?JSON.parse(raw):{}}catch{}
+  if(!response.ok)throw new Error(formatApiError(response.status,data,raw));
+  const reply=data?.choices?.[0]?.message?.content;
+  if(typeof reply!=='string'||!reply.trim()){
+    const finish=data?.choices?.[0]?.finish_reason;
+    throw new Error(`Cerebras returned HTTP success but no usable text reply${finish?` (finish reason: ${finish})`:''}. Raw response: ${JSON.stringify(data).slice(0,1000)}`);
+  }
+  return reply.trim();
+}
+$('connect').addEventListener('click',async()=>{
+  if(busy)return;
+  const button=$('connect');
+  busy=true;button.disabled=true;button.textContent='TESTING…';
+  setConnected(false,'Sending a real test message to Cerebras…');
+  $('chatStatus').textContent='Checking whether Cerebras can generate a reply…';
+  try{
+    const reply=await requestCerebras([{role:'system',content:SYSTEM_PROMPT},{role:'user',content:'Reply with exactly: Cerebras connection test successful.'}]);
+    setConnected(true,`CONNECTED · ${MODEL} · real reply received.`);
+    $('chatStatus').textContent='Cerebras returned a real reply. You can now chat normally.';
+    addBubble(reply);
+  }catch(error){
+    setConnected(false,`NOT CONNECTED · ${error.message}`);
+    $('chatStatus').textContent='Connection test failed. The exact error is displayed above.';
+    addBubble(error.message,'error');
+  }finally{
+    busy=false;button.disabled=false;button.textContent='TEST & CONNECT';
+    $('message').disabled=!connected;$('send').disabled=!connected;
+  }
+});
+$('clear').addEventListener('click',()=>{
+  history=[];$('apiKey').value='';
+  setConnected(false,'Not connected — enter your key and test it.');
+  $('chatStatus').textContent='Key cleared. Conversation history cleared.';
+  $('chat').replaceChildren();
+  addBubble('Once Cerebras is connected, you can start a conversation here.');
+});
+async function sendMessage(){
+  const text=$('message').value.trim();
+  if(!text||busy||!connected)return;
+  busy=true;$('message').disabled=true;$('send').disabled=true;
+  $('chatStatus').textContent='Cerebras is responding…';
+  const userBubble=addBubble(text,'user');
+  $('message').value='';
+  const nextHistory=[...history,{role:'user',content:text}];
+  try{
+    const reply=await requestCerebras([{role:'system',content:SYSTEM_PROMPT},...nextHistory]);
+    history=[...nextHistory,{role:'assistant',content:reply}];
+    addBubble(reply);
+    $('chatStatus').textContent='Reply received from Cerebras.';
+  }catch(error){
+    userBubble.remove();$('message').value=text;
+    $('chatStatus').textContent='Message failed. Read the exact error below.';
+    addBubble(error.message,'error');
+    if(/^Cerebras HTTP (401|403)/.test(error.message)){
+      setConnected(false,`CONNECTION NEEDS ATTENTION · ${error.message}`);
+    }
+  }finally{
+    busy=false;$('message').disabled=!connected;$('send').disabled=!connected;
+    if(connected)$('message').focus();
+  }
+}
+$('send').addEventListener('click',sendMessage);
+$('message').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}
+});
+</script>
+</body>
+</html>
