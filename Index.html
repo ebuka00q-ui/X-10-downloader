@@ -158,5 +158,56 @@ $('message').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}
 });
 </script>
+
+
+<script>
+(() => {
+  if (!('serviceWorker' in navigator)) return;
+  let registrationRef = null;
+  let updateWorker = null;
+  let reloadOnControllerChange = false;
+  const overlay = document.getElementById('vicMandatoryUpdate');
+  const updateButton = document.getElementById('vicUpdateNow');
+  const showUpdate = worker => {
+    if (!worker || !overlay) return;
+    updateWorker = worker;
+    overlay.hidden = false;
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('vic-update-locked');
+    updateButton?.focus();
+  };
+  const inspect = () => {
+    if (registrationRef?.waiting && navigator.serviceWorker.controller) showUpdate(registrationRef.waiting);
+  };
+  window.addEventListener('load', async () => {
+    try {
+      registrationRef = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      inspect();
+      registrationRef.addEventListener('updatefound', () => {
+        const worker = registrationRef.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdate(worker);
+        });
+      });
+      registrationRef.update().catch(() => {});
+    } catch (error) { console.warn('Vic-sound offline update registration failed.', error); }
+  });
+  updateButton?.addEventListener('click', () => {
+    if (!updateWorker) return;
+    reloadOnControllerChange = true;
+    updateWorker.postMessage({ type: 'SKIP_WAITING' });
+    updateButton.disabled = true;
+    updateButton.textContent = 'Updating…';
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadOnControllerChange) window.location.reload();
+  });
+  navigator.serviceWorker.addEventListener('message', event => {
+    if (event.data?.type === 'VIC_SOUND_UPDATE_AVAILABLE') inspect();
+  });
+})();
+</script>
+
+  
 </body>
 </html>
