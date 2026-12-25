@@ -1,1 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050706">
+<title>Vic Sound — DJ Lab Combined Test</title>
+<style>
+:root{color-scheme:dark;--bg:#050706;--panel:#101512;--line:#26352b;--green:#39f58a;--muted:#9aa99f;--white:#eff8f1;--red:#ff7777}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#102218 0,#050706 48%);color:var(--white);font:15px system-ui,Arial,sans-serif;min-height:100vh}
+main{max-width:760px;margin:auto;padding:18px 14px 28px}h1{font-size:22px;margin:8px 0 4px}h2{font-size:15px;margin:0 0 12px;color:var(--green)}p{color:var(--muted);line-height:1.5}.panel{background:#0d130fdd;border:1px solid var(--line);border-radius:17px;padding:15px;margin:13px 0;box-shadow:0 12px 32px #0005}
+.top{display:flex;align-items:center;gap:12px;margin:8px 0 20px}.logo{width:44px;height:44px;border-radius:50%;border:1px solid #2e8752;color:var(--green);display:grid;place-items:center;font-weight:900;box-shadow:0 0 22px #20d76a22}.sub,.hint,.note{font-size:12px;color:var(--muted);line-height:1.5}
+label{display:block;margin:10px 0 6px;color:#bdc9c0;font-size:12px}input,button{font:inherit;border-radius:10px}input[type=password],input[type=file],input[type=text]{width:100%;border:1px solid #304238;background:#080d0a;color:white;padding:12px;outline:none}input:focus{border-color:var(--green)}button{border:0;border-radius:11px;padding:12px 15px;background:var(--green);color:#041108;font-weight:800;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#18241c;color:#d9f7e3;border:1px solid #35533f}.row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1}.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:18px;line-height:1.55}.good{color:var(--green)}.bad{color:var(--red)}.track{padding:10px;border:1px solid #263a30;border-radius:10px;margin:8px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}.track small{display:block;color:var(--muted)}.track select{max-width:125px;background:#080d0b;color:white;padding:8px;border:1px solid #34463c}
+#diagnostics{white-space:pre-wrap;color:#c7d9cd;max-height:190px;overflow:auto;font-size:12px;background:#080d0a;border-radius:10px;padding:10px}.meter{height:7px;background:#1c2a21;border-radius:9px;overflow:hidden;margin-top:9px}.meter>i{display:block;height:100%;width:0;background:var(--green);transition:width .18s}.voiceLine{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}.pill{border:1px solid #35533f;border-radius:99px;padding:4px 9px;font-size:11px;color:var(--green)}
+.locked{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#b9d8c4;background:#080d0a;border:1px solid #2a3b30;border-radius:8px;padding:9px 10px;word-break:break-all;line-height:1.6}
+.micMeter{height:7px;background:#1c2a21;border-radius:9px;overflow:hidden;margin-top:8px;display:none}.micMeter.on{display:block}.micMeter>i{display:block;height:100%;width:0;background:var(--green);transition:width .08s linear}#mic.recording{background:#ff7777;color:#1a0505;border-color:#ff7777}
+#playerScreen{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 20%,#14251b,#050707 65%);z-index:5;display:flex;flex-direction:column;padding:16px;overflow:auto}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px}.cover{width:min(72vw,330px);aspect-ratio:1;margin:7vh auto 22px;border-radius:18px;background:linear-gradient(145deg,#1a2c22,#050706);border:1px solid #34513e;display:grid;place-items:center;color:var(--green);font-size:70px;box-shadow:0 15px 60px #000}.playerInfo{text-align:center}.playerInfo h2{font-size:21px;margin-bottom:5px;color:var(--white)}.playerControls{display:flex;justify-content:center;gap:12px;align-items:center;margin:20px 0}.playerControls button{border-radius:50%;width:54px;height:54px;padding:0;font-size:19px}.playerControls .mainplay{width:68px;height:68px;background:var(--green);color:#061009;border:0}input[type=range]{width:100%;accent-color:var(--green)}.timeline{max-width:560px;margin:0 auto;width:100%}.djFab{position:fixed;right:20px;bottom:22px;min-width:150px;height:58px;border-radius:30px;background:var(--green);color:#061009;border:0;box-shadow:0 0 24px #55f28a55;font-weight:900;z-index:7}
+#chatScreen{position:fixed;inset:0;background:#080c0a;z-index:8;display:flex;flex-direction:column;padding:16px}.chatHead{display:flex;justify-content:space-between;align-items:center;gap:8px}.chatBody{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px;overflow:auto;padding:18px 0}.chatOrb{width:82px;height:82px;flex:none;border-radius:50%;display:grid;place-items:center;background:#14271b;border:1px solid #3d7950;color:var(--green);font-weight:800;font-size:19px;box-shadow:0 0 30px #39f58a22}.reply{width:100%;max-width:600px;background:#111b14;border:1px solid #294432;border-radius:15px;padding:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.reply.user{background:#174d2d;align-self:flex-end}.reply.dj{align-self:flex-start}.reply .who{font-size:10px;color:#9eafa3;letter-spacing:.08em;margin-bottom:5px}.chatInput{display:flex;gap:8px;padding:10px 0 4px;align-items:center}.chatInput input{flex:1;min-width:0}.chatInput button{white-space:nowrap}.chatInput #mic{padding:12px}.chatStatus{min-height:24px;color:var(--muted);font-size:12px;text-align:center}.loading{display:inline-flex;align-items:center;gap:9px;color:var(--green)}.spinner{width:15px;height:15px;border:2px solid #31513b;border-top-color:var(--green);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main id="libraryScreen">
+<header class="top"><div class="logo">VS</div><div><h1>VIC SOUND <span style="color:var(--green)">DJ LAB</span></h1><div class="sub">GroqCloud Qwen + Cartesia Sonic · combined test build</div></div></header>
 
+<section class="panel">
+  <h2>1. YOUR MUSIC</h2>
+  <input id="musicFiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple>
+  <div id="tracks"><p>Choose audio files from your phone. They are used locally by this test page.</p></div>
+</section>
+
+<section class="panel">
+  <h2>2. DJ CONNECTION</h2>
+  <div class="row"><button id="connect">TEST &amp; CONNECT</button><button class="secondary" id="clearChat">CLEAR CHAT</button></div>
+  <div class="status" id="backendStatus">Backend not connected — press TEST &amp; CONNECT.</div>
+  <p class="note">The connection test sends a real message through your deployed <code>/api/chat</code> backend to GroqCloud (<code>qwen/qwen3.8-27b</code>). The GroqCloud API key stays on the server and is never entered or stored in this page.</p>
+</section>
+
+<section class="panel">
+  <h2>3. CARTESIA VOICE</h2>
+  <label for="cartesiaKey">Cartesia API key <span style="color:#ffb3b3">(temporary frontend test key)</span></label>
+  <input id="cartesiaKey" type="password" autocomplete="off" placeholder="Paste your Cartesia API key">
+  <div style="margin-top:10px" class="locked">
+    <div><strong style="color:#9fdcb6">Voice ID (locked in code):</strong> <span id="voiceIdLabel"></span></div>
+    <div><strong style="color:#9fdcb6">Model:</strong> sonic-3.6 · <strong style="color:#9fdcb6">Speaker:</strong> Daniel Modern Assistant</div>
+  </div>
+  <div class="row" style="margin-top:10px"><button id="verifyVoice">VERIFY VOICE</button><button class="secondary" id="clearVoiceKey">CLEAR KEY</button></div>
+  <div class="status" id="voiceStatus">Voice not verified — paste key and press VERIFY VOICE.</div>
+  <p class="note">This build temporarily calls Cartesia directly from the browser so the full chain can be tested end to end. The key is visible in page source and network traffic — do not deploy this build publicly. The voice ID is locked in code and is not editable here.</p>
+</section>
+
+<section class="panel"><h2>4. DJ PLAYER</h2><p class="hint">Open the player. The DJ will welcome you when the voice is ready.</p><button id="openDJ">OPEN DJ PLAYER</button></section>
+
+<section class="panel"><h2>DIAGNOSTICS / LOG</h2><div class="status" id="diagnosticStatus">Page ready.</div><pre id="diagnostics">Initialising…</pre><div class="row"><button class="secondary" id="copyDiagnostics">COPY REPORT</button><button class="secondary" id="clearDiagnostics">CLEAR LOG</button></div></section>
+</main>
+
+<section id="playerScreen" class="hidden">
+<div class="topbar"><button class="secondary" id="backLibrary">← Back</button><strong style="color:var(--green)">VIC SOUND DJ</strong><span id="trackCount" class="sub">0 tracks</span></div>
+<div class="cover" id="cover">V-S</div><div class="playerInfo"><h2 id="songTitle">Nothing playing</h2><p id="songMood">Your music library</p></div>
+<div class="timeline"><input id="seek" type="range" min="0" max="1000" value="0"><div style="display:flex;justify-content:space-between;color:#9aaca2;font-size:12px"><span id="elapsed">0:00</span><span id="duration">0:00</span></div></div>
+<div class="playerControls"><button id="prevTrack" aria-label="Previous">|◀</button><button id="togglePlay" class="mainplay" aria-label="Play">▶</button><button id="nextTrack" aria-label="Next">▶|</button></div>
+<audio id="player" preload="metadata"></audio><button id="djButton" class="djFab">Speak to DJ</button>
+</section>
+
+<section id="chatScreen" class="hidden">
+<div class="chatHead"><button class="secondary" id="closeChat">← Back to music</button><strong style="color:var(--green)">VIC SOUND DJ</strong><span class="pill" id="chatMode">LOCAL MODE</span></div>
+<div class="chatBody" id="chatBody"><div class="chatOrb">V-S</div><div class="reply dj"><div class="who">VIC SOUND DJ</div><span id="djReply">I'm listening. What would you like to hear?</span></div></div>
+<div class="chatStatus" id="chatStatus">Type a message or use the microphone (25s max per turn).</div>
+<div class="chatInput"><input id="message" type="text" placeholder="Talk to your DJ…"><button class="secondary" id="mic" aria-label="Use microphone">🎙</button><button id="send">SEND</button></div>
+<div class="micMeter" id="micMeter"><i id="micBar"></i></div>
+</section>
+
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+
+const MODEL='qwen/qwen3.8-27b';
+const CARTESIA_MODEL='sonic-3.6';
+const CARTESIA_VOICE_ID='47c38ca4-5f35-497b-b1a3-415245fb35e1';
+const CARTESIA_VERSION='2026-08-14';
+const TURN_CAP_MS=25000;
+
+// TEMPORARY TEST ONLY — paste a Cartesia key here to auto-fill the field.
+// Remove before deploying. The key is exposed in page source and network traffic.
+const TEMP_CARTESIA_KEY='';
+
+const DJ_SYSTEM='You are Vic Sound DJ, a warm, thoughtful, calm British male radio DJ. You are not a general-purpose assistant. Keep the conversation focused on music, the listener’s mood, the currently playing track, music discovery within their supplied library, and the listening experience. Do not answer unrelated general knowledge questions; gently steer back to music. Never invent tracks or claim to access online catalogues. Speak naturally and concisely, not like a chatbot. Return JSON only with keys reply, mood, recommend_track. mood must be energetic, groovy, slow, or any. recommend_track must be true only when a track change/recommendation makes sense.';
+const INITIAL_CHAT='<div class="chatOrb">V-S</div><div class="reply dj"><div class="who">VIC SOUND DJ</div><span id="djReply">I\'m listening. What would you like to hear?</span></div>';
+
+const audio=$('player');
+const ttsAudio=new Audio();
+let audioUnlocked=false;
+
+let backendConnected=false,chatBusy=false,history=[],tracks=[],current=-1;
+let sessionStarted=false,localReplyCount=0;
+
+let micStream=null,micAudioCtx=null,micRaf=null;
+const micState={listening:false,committed:false,transcript:'',timer:null,recognition:null};
+const logs=[];
+
+function log(s){
+  const line=new Date().toLocaleTimeString()+' — '+s;
+  logs.push(line);
+  $('diagnostics').textContent=logs.slice(-120).join('\n');
+  $('diagnostics').scrollTop=$('diagnostics').scrollHeight;
+  $('diagnosticStatus').textContent=s;
+}
+function fmt(n){return Number.isFinite(n)?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00'}
+
+function setBackend(ok,msg){
+  backendConnected=ok;
+  const el=$('backendStatus');
+  el.textContent=msg;
+  el.className='status '+(ok?'good':'bad');
+  const mode=$('chatMode');
+  if(mode) mode.textContent=ok?'DJ READY':'LOCAL MODE';
+}
+function setVoice(ok,msg){
+  const el=$('voiceStatus');
+  el.textContent=msg;
+  el.className='status '+(ok?'good':'bad');
+}
+
+/* ---------- audio unlock (iOS autoplay after async fetch) ---------- */
+function unlockAudio(){
+  if(audioUnlocked) return;
+  try{
+    ttsAudio.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+    const p=ttsAudio.play();
+    if(p&&p.then){
+      p.then(()=>{try{ttsAudio.pause();}catch{} audioUnlocked=true;}).catch(()=>{});
+    }else{
+      audioUnlocked=true;
+    }
+  }catch{}
+}
+window.addEventListener('pointerdown',unlockAudio,{passive:true});
+
+/* ---------- music library ---------- */
+function moodFromName(name){
+  const s=name.toLowerCase();
+  if(/slow|love|soft|calm|chill|sad|acoustic/.test(s))return'slow';
+  if(/afro|dance|groove|party|amapiano|highlife/.test(s))return'groovy';
+  if(/rap|hip.?hop|drill|trap|hard|energy/.test(s))return'energetic';
+  return'unclassified';
+}
+function inferMood(s){
+  s=s.toLowerCase();
+  if(/slow|soft|calm|chill|love|romantic|sad|relax|quiet/.test(s))return'slow';
+  if(/dance|party|groove|move|vibe|amapiano|afrobeats|highlife/.test(s))return'groovy';
+  if(/rap|hip.?hop|drill|trap|hard|energy|hype|fast/.test(s))return'energetic';
+  return'any';
+}
+function renderTracks(){
+  const root=$('tracks');
+  root.replaceChildren();
+  if(!tracks.length){
+    root.innerHTML='<p>Choose audio files from your phone. They are used locally by this test page.</p>';
+    $('trackCount').textContent='0 tracks';
+    return;
+  }
+  tracks.forEach((t,i)=>{
+    const row=document.createElement('div');row.className='track';
+    const info=document.createElement('div'),name=document.createElement('strong'),small=document.createElement('small');
+    name.textContent=t.name;small.textContent='Track '+(i+1);info.append(name,small);
+    const mood=document.createElement('select');
+    ['unclassified','energetic','groovy','slow'].forEach(x=>{
+      const o=document.createElement('option');o.value=x;o.textContent=x;o.selected=x===t.mood;mood.append(o);
+    });
+    mood.onchange=()=>t.mood=mood.value;
+    const remove=document.createElement('button');remove.className='secondary';remove.textContent='Remove';
+    remove.onclick=()=>removeTrack(i);
+    row.append(info,mood,remove);root.append(row);
+  });
+  $('trackCount').textContent=tracks.length+' tracks';
+}
+function addFiles(list){
+  let added=0;
+  for(const f of list){
+    if(!f.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(f.name))continue;
+    tracks.push({name:f.name,file:f,url:URL.createObjectURL(f),mood:moodFromName(f.name),played:0});
+    added++;
+  }
+  renderTracks();
+  log('Added '+added+' audio file(s) from device.');
+}
+function removeTrack(i){
+  if(i<0||!tracks[i])return;
+  if(i===current){audio.pause();audio.removeAttribute('src');current=-1;}
+  URL.revokeObjectURL(tracks[i].url);
+  tracks.splice(i,1);
+  if(current>i)current--;
+  updatePlayer();
+  renderTracks();
+}
+function updatePlayer(){
+  if(current<0||!tracks[current]){
+    $('songTitle').textContent='Nothing playing';
+    $('songMood').textContent='Your music library';
+    $('togglePlay').textContent='▶';
+    return;
+  }
+  const t=tracks[current];
+  $('songTitle').textContent=t.name;
+  $('songMood').textContent=t.mood;
+  $('togglePlay').textContent=audio.paused?'▶':'Ⅱ';
+}
+function playIndex(i){
+  if(!tracks.length)return;
+  current=(i+tracks.length)%tracks.length;
+  const t=tracks[current];
+  audio.src=t.url;t.played++;
+  audio.play().catch(e=>log('Playback needs a tap: '+e.message));
+  updatePlayer();
+}
+function chooseTrack(mood='any'){
+  if(!tracks.length)return-1;
+  let pool=tracks.map((t,i)=>({t,i})).filter(x=>x.i!==current);
+  if(!pool.length)pool=tracks.map((t,i)=>({t,i}));
+  if(mood!=='any'){
+    const m=pool.filter(x=>x.t.mood===mood);
+    if(m.length)pool=m;
+  }
+  pool.sort((a,b)=>a.t.played-b.t.played);
+  return pool[0].i;
+}
+function next(mood='any'){
+  const i=chooseTrack(mood);
+  if(i>=0)playIndex(i);
+}
+function fade(target,ms=350){
+  return new Promise(resolve=>{
+    const start=audio.volume,steps=8;let n=0;
+    const timer=setInterval(()=>{
+      n++;
+      audio.volume=Math.max(0,Math.min(1,start+(target-start)*n/steps));
+      if(n>=steps){clearInterval(timer);resolve();}
+    },ms/steps);
+  });
+}
+
+/* ---------- /api/chat backend (Groq key stays server-side) ---------- */
+async function requestChat(messages){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),60000);
+  let response;
+  try{
+    response=await fetch('/api/chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages}),
+      signal:controller.signal
+    });
+  }catch(error){
+    if(error?.name==='AbortError'){
+      throw new Error('Request timed out after 60 seconds. Check your connection and try again.');
+    }
+    throw new Error('Network error: the page could not reach your Vercel backend ('+(error?.message||'unknown error')+').');
+  }finally{
+    clearTimeout(timeout);
+  }
+  let data={};
+  try{data=await response.json();}
+  catch{throw new Error('The backend returned an unreadable response (HTTP '+response.status+'). Check your Vercel deployment.');}
+  if(!response.ok)throw new Error(data?.error||('Backend HTTP '+response.status));
+  if(typeof data.reply!=='string'||!data.reply.trim())throw new Error('The backend returned no usable reply.');
+  return data.reply.trim();
+}
+
+/* ---------- Cartesia TTS (voice ID locked; auth = Bearer) ---------- */
+function cartesiaHeaders(key){
+  return {
+    'Authorization':'Bearer '+key,
+    'Cartesia-Version':CARTESIA_VERSION
+  };
+}
+function cartesiaErr(d,fallback){
+  return d?.message||d?.error||d?.detail?.message||fallback;
+}
+async function cartesiaVoiceGet(key){
+  const r=await fetch('https://api.cartesia.ai/voices/'+encodeURIComponent(CARTESIA_VOICE_ID),{
+    headers:cartesiaHeaders(key)
+  });
+  if(!r.ok){
+    let detail='';
+    try{const d=await r.json();detail=cartesiaErr(d,'');}catch{}
+    throw new Error('Voice check HTTP '+r.status+(detail?': '+detail:''));
+  }
+  return await r.json();
+}
+async function cartesiaTTS(text,key){
+  const r=await fetch('https://api.cartesia.ai/tts/bytes',{
+    method:'POST',
+    headers:{
+      'Authorization':'Bearer '+key,
+      'Cartesia-Version':CARTESIA_VERSION,
+      'Content-Type':'application/json'
+    },
+    body:JSON.stringify({
+      model_id:CARTESIA_MODEL,
+      transcript:text,
+      voice:{mode:'id',id:CARTESIA_VOICE_ID},
+      output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:44100}
+    })
+  });
+  if(!r.ok){
+    let detail='';
+    try{const d=await r.json();detail=cartesiaErr(d,'');}catch{}
+    throw new Error('Cartesia HTTP '+r.status+(detail?': '+detail:''));
+  }
+  const buf=await r.arrayBuffer();
+  if(!buf.byteLength)throw new Error('Cartesia returned empty audio.');
+  return new Blob([buf],{type:'audio/wav'});
+}
+function playTtsUrl(url){
+  return new Promise((resolve,reject)=>{
+    const cleanup=()=>{ttsAudio.onended=null;ttsAudio.onerror=null;};
+    ttsAudio.onended=()=>{cleanup();resolve();};
+    ttsAudio.onerror=()=>{cleanup();reject(new Error('Audio playback failed'));};
+    ttsAudio.src=url;
+    const p=ttsAudio.play();
+    if(p&&p.catch)p.catch(err=>{cleanup();reject(err);});
+  });
+}
+async function speak(text){
+  if(!text)return false;
+  const key=$('cartesiaKey').value.trim();
+  if(!key){
+    $('chatStatus').textContent='Ca
