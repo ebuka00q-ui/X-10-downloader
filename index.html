@@ -808,4 +808,271 @@ async function handleDJTurn(userText){
   $('message').focus();
 }
 
-// Live Microphone Waveform + Speech-to-Text
+// Live Microphone Waveform + Speech-to-Text with strict turn cap
+function startWaveform(stream){
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass||!stream)return;
+  audioCtx=new AudioContextClass();
+  const src=audioCtx.createMediaStreamSource(stream);
+  analyser=audioCtx.createAnalyser();
+  analyser.fftSize=64;
+  src.connect(analyser);
+  const bins=new Uint8Array(analyser.frequencyBinCount);
+  $('waveBox').classList.add('active');
+
+  function frame(){
+    if(!analyser||!isRecording)return;
+    analyser.getByteFrequencyData(bins);
+    for(let i=0;i<BAR_COUNT;i++){
+      const amp=bins[i%bins.length]/255;
+      const px=Math.max(5,Math.round(amp*36));
+      barEls[i].style.height=px+'px';
+    }
+    waveRaf=requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function stopWaveform(){
+  if(waveRaf)cancelAnimationFrame(waveRaf);
+  waveRaf=null;
+  if(micStream){
+    micStream.getTracks().forEach(tr=>tr.stop());
+    micStream=null;
+  }
+  if(audioCtx){
+    audioCtx.close().catch(()=>{});
+    audioCtx=null;
+  }
+  analyser=null;
+  barEls.forEach(b=>{b.style.height='6px';});
+  $('waveBox').classList.remove('active');
+}
+
+function stopVoiceInput(statusNote=''){
+  clearTimeout(voiceCapTimer);
+  clearInterval(voiceElapsedTimer);
+  voiceCapTimer=null;
+  voiceElapsedTimer=null;
+  if(recognition&&isRecording){
+    try{recognition.stop();}catch{}
+  }
+  isRecording=false;
+  $('mic').classList.remove('recording');
+  stopWaveform();
+  if(statusNote)$('chatStatus').textContent=statusNote;
+}
+
+async function toggleVoiceInput(){
+  if(chatBusy)return;
+  if(!navigator.onLine){
+    showToast('Low internet connection');
+    return;
+  }
+  if(isRecording){
+    stopVoiceInput('Stopped listening.');
+    return;
+  }
+
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    $('chatStatus').textContent='Voice recognition is unavailable in this browser; type your request instead.';
+    addRow('Voice Input','Unsupported','SpeechRecognition API not supported.',true);
+    return;
+  }
+
+  try{
+    if(navigator.mediaDevices?.getUserMedia){
+      micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+      startWaveform(micStream);
+    }
+  }catch{
+    addRow('Waveform','Notice','Audio stream meter unavailable; using speech recognition.',false);
+  }
+
+  let capturedText='';
+  recognition=new SR();
+  recognition.lang='en-US';
+  recognition.interimResults=true;
+  recognition.continuous=false;
+
+  isRecording=true;
+  $('mic').classList.add('recording');
+  let sec=0;
+  $('capTimer').textContent=`0s / ${MAX_VOICE_SECONDS}s`;
+  $('chatStatus').textContent='Listening… speak clearly (auto-stops at 25s).';
+
+  voiceElapsedTimer=setInterval(()=>{
+    sec++;
+    $('capTimer').textContent=`${Math.min(sec,MAX_VOICE_SECONDS)}s / ${MAX_VOICE_SECONDS}s`;
+  },1000);
+
+  voiceCapTimer=setTimeout(()=>{
+    stopVoiceInput('Reached 25s turn limit.');
+    if(capturedText.trim()){
+      $('message').value='';
+      handleDJTurn(capturedText.trim());
+    }
+  },MAX_VOICE_SECONDS*1000);
+
+  recognition.onresult=ev=>{
+    let full='';
+    for(let i=0;i<ev.results.length;i++){
+      full+=ev.results[i][0].transcript;
+    }
+    capturedText=full.trim();
+    $('message').value=capturedText;
+  };
+
+  recognition.onerror=ev=>{
+    stopVoiceInput('Mic error: '+(ev.error||'unknown'));
+    addRow('Voice Input','Error',ev.error||'Speech recognition error.',true);
+  };
+
+  recognition.onend=()=>{
+    const finalPhrase=capturedText.trim();
+    stopVoiceInput(finalPhrase?'Sending voice request to DJ...':'No speech heard.');
+    if(finalPhrase){
+      $('message').value='';
+      handleDJTurn(finalPhrase);
+    }
+  };
+
+  try{
+    recognition.start();
+  }catch(err){
+    stopVoiceInput('Could not start microphone.');
+    addRow('Voice Input','Error',err.message||String(err),true);
+  }
+}
+
+async function openDJScreen(){
+  if(!tracks.length){
+    setBackendState(false,'Add at least one audio file to your catalog in Step 1 first.');
+    addRow('Player','Empty Catalog','Select music files before opening DJ player.',true);
+    return;
+  }
+  $('libraryScreen').classList.add('hidden');
+  $('playerScreen').classList.remove('hidden');
+
+  if(!sessionStarted){
+    sessionStarted=true;
+    const starterIdx=pickBestCatalogTrack('welcome');
+    const welcomeText=starterIdx>=0
+      ?`Welcome to Vic Sound DJ. I've got ${tracks.length} track${tracks.length===1?'':'s'} in your catalog and I'm starting with "${tracks[starterIdx].name}".`
+      :'Welcome to Vic Sound DJ. Tell me what vibe you want from your catalog.';
+    $('songTitle').textContent='Vic Sound DJ';
+    $('songMood').textContent='Preparing your session...';
+    await speakWithCartesia(welcomeText);
+    if(starterIdx>=0)playTrackAt(starterIdx);
+  }
+}
+
+function openSpeakToDJ(){
+  if(!navigator.onLine){
+    showToast('Low internet connection');
+    addRow('Speak to DJ','Offline','Displayed toast: Low internet connection.',true);
+    return;
+  }
+  $('playerScreen').classList.add('hidden');
+  $('chatScreen').classList.remove('hidden');
+  $('message').focus();
+}
+
+// Wire Controls
+$('musicFiles').onchange=e=>addFiles(e.target.files);
+$('connectBackend').onclick=connectDJAndVoiceAutomatically;
+$('submitVoiceKey').onclick=submitCartesiaKey;
+$('cartesiaKey').onkeydown=e=>{
+  if(e.key==='Enter'){
+    e.preventDefault();
+    submitCartesiaKey();
+  }
+};
+$('clearHistory').onclick=()=>{
+  conversationHistory=[];
+  addRow('DJ Engine','Memory Cleared','Cleared prior DJ conversation turns.',false);
+};
+$('clearVoiceKey').onclick=()=>{
+  $('cartesiaKey').value='';
+  setVoiceState(false,`Cartesia API Key Input cleared · Enter your key to connect voice ${LOCKED_VOICE_ID}.`);
+  addRow('Cartesia API Key','Cleared','Cleared Cartesia API Key Input.',false);
+};
+$('openDJ').onclick=openDJScreen;
+$('backLibrary').onclick=()=>{
+  $('playerScreen').classList.add('hidden');
+  $('libraryScreen').classList.remove('hidden');
+};
+$('djButton').onclick=openSpeakToDJ;
+$('closeChat').onclick=()=>{
+  stopVoiceInput('');
+  $('chatScreen').classList.add('hidden');
+  $('playerScreen').classList.remove('hidden');
+};
+$('send').onclick=()=>{
+  const val=$('message').value.trim();
+  if(!val)return;
+  $('message').value='';
+  handleDJTurn(val);
+};
+$('message').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey){
+    e.preventDefault();
+    $('send').click();
+  }
+};
+$('mic').onclick=toggleVoiceInput;
+
+$('togglePlay').onclick=()=>{
+  if(!tracks.length)return;
+  if(current<0)playTrackAt(0);
+  else if(audio.paused)audio.play();
+  else audio.pause();
+};
+$('prevTrack').onclick=()=>playTrackAt(current<=0?tracks.length-1:current-1);
+$('nextTrack').onclick=()=>playTrackAt(pickBestCatalogTrack('next'));
+audio.onplay=updatePlayerUI;
+audio.onpause=updatePlayerUI;
+audio.onended=()=>playTrackAt(pickBestCatalogTrack('next'));
+audio.ontimeupdate=()=>{
+  if(audio.duration){
+    $('seek').value=(audio.currentTime/audio.duration)*1000;
+    $('elapsed').textContent=fmt(audio.currentTime);
+    $('duration').textContent=fmt(audio.duration);
+  }
+};
+$('seek').oninput=()=>{
+  if(audio.duration){
+    audio.currentTime=(Number($('seek').value)/1000)*audio.duration;
+  }
+};
+
+$('copyTable').onclick=async()=>{
+  const rows=Array.from(document.querySelectorAll('#djTable tr')).map(tr=>
+    Array.from(tr.querySelectorAll('th,td')).map(td=>td.innerText.replace(/\s+/g,' ').trim()).join('	')
+  ).join('
+');
+  try{
+    await navigator.clipboard.writeText(rows);
+    addRow('Log Table','Copied','Copied DJ engine table to clipboard.',false);
+  }catch{
+    addRow('Log Table','Notice','Clipboard unavailable in this browser context.',false);
+  }
+};
+$('clearTable').onclick=()=>{
+  $('djTableBody').innerHTML='';
+  firstLog=true;
+  addRow('Log Table','Cleared','Cleared DJ engine log table.',false);
+};
+
+window.addEventListener('offline',()=>{
+  showToast('Low internet connection');
+  addRow('Network','Offline','Connection lost.',true);
+});
+window.addEventListener('online',()=>{
+  addRow('Network','Online','Internet connection restored.',false);
+});
+})();
+</script>
+</body>
+</html>
