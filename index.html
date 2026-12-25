@@ -260,6 +260,7 @@ let waveRaf=null;
 let toastTimer=null;
 let firstLog=true;
 
+
 // Live Voice Waveform Bars
 const BAR_COUNT=18;
 const barsEl=$('waveBars');
@@ -447,4 +448,364 @@ function removeTrack(i){
   addRow('Catalog','Removed',`Removed "${removedName}". Remaining: ${tracks.length}.`,false);
 }
 
-functio
+function updatePlayerUI(){
+  if(current<0||!tracks[current]){
+    $('songTitle').textContent='Nothing playing';
+    $('songMood').textContent='Select tracks from your personal catalog';
+    $('togglePlay').textContent='▶';
+    return;
+  }
+  const t=tracks[current];
+  $('songTitle').textContent=t.name;
+  $('songMood').textContent=`Catalog Mood: ${t.mood}`;
+  $('togglePlay').textContent=audio.paused?'▶':'Ⅱ';
+}
+
+function playTrackAt(idx){
+  if(!tracks.length||idx<0)return;
+  current=((idx%tracks.length)+tracks.length)%tracks.length;
+  const t=tracks[current];
+  audio.src=t.url;
+  t.played++;
+  renderTracks();
+  audio.play().catch(()=>addRow('Player','Tap Required','Press Play to start playback on this device.',false));
+  updatePlayerUI();
+}
+
+function fadeAudio(target,ms=280){
+  return new Promise(resolve=>{
+    const start=audio.volume;
+    const steps=6;
+    let n=0;
+    const iv=setInterval(()=>{
+      n++;
+      audio.volume=Math.max(0,Math.min(1,start+(target-start)*n/steps));
+      if(n>=steps){clearInterval(iv);resolve();}
+    },ms/steps);
+  });
+}
+
+// Backend /api/chat (GroqCloud Qwen 3.8 27B)
+async function callBackendChat(messages){
+  if(!navigator.onLine){
+    showToast('Low internet connection');
+    throw new Error('Device is offline.');
+  }
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),60000);
+  let response;
+  try{
+    response=await fetch(BACKEND_ENDPOINT,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages}),
+      signal:controller.signal
+    });
+  }catch(err){
+    if(err?.name==='AbortError'){
+      throw new Error('Backend request timed out after 60 seconds.');
+    }
+    throw new Error(`Network error reaching ${BACKEND_ENDPOINT}: ${err?.message||'unknown error'}`);
+  }finally{
+    clearTimeout(timeout);
+  }
+
+  let data={};
+  try{
+    data=await response.json();
+  }catch{
+    throw new Error(`Backend ${BACKEND_ENDPOINT} returned non-JSON (HTTP ${response.status}).`);
+  }
+
+  if(!response.ok){
+    throw new Error(data?.error||`Backend HTTP ${response.status}`);
+  }
+  if(typeof data.reply!=='string'||!data.reply.trim()){
+    throw new Error('Backend returned an empty reply.');
+  }
+  return data.reply.trim();
+}
+
+function cartesiaHeaders(apiKey){
+  const token=apiKey.startsWith('Bearer ')?apiKey:'Bearer '+apiKey;
+  return{'Authorization':token,'Cartesia-Version':CARTESIA_VERSION};
+}
+
+async function verifyLockedVoiceConnection(apiKey){
+  const res=await fetch(`https://api.cartesia.ai/voices/${encodeURIComponent(LOCKED_VOICE_ID)}`,{
+    headers:cartesiaHeaders(apiKey)
+  });
+  if(!res.ok){
+    const txt=await res.text();
+    throw new Error(txt||`Cartesia HTTP ${res.status}`);
+  }
+  return await res.json();
+}
+
+// Submit button for Cartesia API Key input: shows clear processing status & "Connected successfully"
+async function submitCartesiaKey(){
+  if(chatBusy)return;
+  const apiKey=$('cartesiaKey').value.trim();
+  if(!apiKey){
+    setVoiceState(false,`Cartesia API Key Input is empty · Enter your API key in the field above and click Submit.`);
+    addRow('Cartesia API Key','Failed','No key entered in Cartesia API Key Input.',true);
+    return;
+  }
+  if(!navigator.onLine){
+    showToast('Low internet connection');
+    setVoiceState(false,'Low internet connection · Could not verify Cartesia API key.');
+    addRow('Cartesia API Key','Offline','Device offline during API key verification.',true);
+    return;
+  }
+
+  const btn=$('submitVoiceKey');
+  btn.disabled=true;
+  btn.textContent='SUBMITTING...';
+  setVoiceState(false,`Processing Cartesia API Key Input · Connecting to locked voice ${LOCKED_VOICE_NAME} (${LOCKED_VOICE_ID})...`);
+  addRow('Cartesia API Key','Processing',`Verifying key against locked voice ${LOCKED_VOICE_ID}...`,false);
+
+  try{
+    const info=await verifyLockedVoiceConnection(apiKey);
+    const label=info.name||LOCKED_VOICE_NAME;
+    setVoiceState(true,`Connected successfully · Locked voice "${label}" (${LOCKED_VOICE_ID}) on ${CARTESIA_MODEL}.`);
+    addRow('Cartesia API Key','Connected successfully',`Connected successfully to ${label} (${LOCKED_VOICE_ID}).`,false);
+  }catch(err){
+    setVoiceState(false,`Not connected · ${err.message}`);
+    addRow('Cartesia API Key','Failed',err.message,true);
+  }finally{
+    btn.disabled=false;
+    btn.textContent='SUBMIT';
+  }
+}
+
+// Primary button ("TEST & CONNECT"): automatically connects DJ engine (/api/chat) AND locked voice if key is present
+async function connectDJAndVoiceAutomatically(){
+  if(chatBusy)return;
+  const btn=$('connectBackend');
+  btn.disabled=true;
+  btn.textContent='CONNECTING...';
+
+  setBackendState(false,'Step 1/2: Connecting DJ engine to /api/chat (GroqCloud Qwen 3.8 27B)...');
+  addRow('DJ Engine','Processing','Connecting to /api/chat backend...',false);
+
+  let backendOk=false;
+  try{
+    const reply=await callBackendChat([
+      {role:'system',content:'You are a connection check helper. Reply briefly and clearly.'},
+      {role:'user',content:'Reply with: Vic Sound DJ backend connected.'}
+    ]);
+    backendOk=true;
+    setBackendState(true,`Connected successfully · Backend ${BACKEND_ENDPOINT} (${GROQ_MODEL}) ready.`);
+    addRow('DJ Engine','Connected successfully',`Backend ${BACKEND_ENDPOINT} connected: ${reply}`,false);
+  }catch(err){
+    setBackendState(false,`Not connected · ${err.message}`);
+    addRow('DJ Engine','Failed',err.message,true);
+  }
+
+  const apiKey=$('cartesiaKey').value.trim();
+  if(apiKey&&navigator.onLine){
+    setVoiceState(false,`Step 2/2: Automatically linking locked voice ${LOCKED_VOICE_NAME} (${LOCKED_VOICE_ID})...`);
+    addRow('Locked Voice','Processing',`Auto-connecting ${LOCKED_VOICE_ID} (${CARTESIA_MODEL})...`,false);
+    try{
+      const info=await verifyLockedVoiceConnection(apiKey);
+      const label=info.name||LOCKED_VOICE_NAME;
+      setVoiceState(true,`Connected successfully · Locked voice "${label}" (${LOCKED_VOICE_ID}) linked automatically.`);
+      addRow('Locked Voice','Connected successfully',`Auto-linked ${label} (${LOCKED_VOICE_ID}).`,false);
+    }catch(err){
+      setVoiceState(false,`Voice link failed · ${err.message}`);
+      addRow('Locked Voice','Failed',err.message,true);
+    }
+  }else if(!apiKey){
+    setVoiceState(false,`DJ Engine ${backendOk?'Connected successfully':'checked'} · Enter Cartesia API key in the API Key Input above and click Submit to connect voice ${LOCKED_VOICE_ID}.`);
+    addRow('Locked Voice','Awaiting Key',`Enter Cartesia API key in the API Key Input to link ${LOCKED_VOICE_ID}.`,false);
+  }
+
+  btn.disabled=false;
+  btn.textContent='TEST & CONNECT';
+}
+
+async function speakWithCartesia(text){
+  if(!text)return false;
+  if(!navigator.onLine){
+    showToast('Low internet connection');
+    addRow('Cartesia TTS','Offline','Skipped speech synthesis while offline.',true);
+    return false;
+  }
+  const apiKey=$('cartesiaKey').value.trim();
+  if(!apiKey){
+    addRow('Cartesia TTS','No API Key','Enter your Cartesia API key in the API Key Input and click Submit.',false);
+    return false;
+  }
+
+  const wasPlaying=!audio.paused&&!audio.ended;
+  const oldVol=audio.volume;
+  if(wasPlaying){await fadeAudio(0);audio.pause();}
+
+  try{
+    const res=await fetch('https://api.cartesia.ai/tts/bytes',{
+      method:'POST',
+      headers:{...cartesiaHeaders(apiKey),'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model_id:CARTESIA_MODEL,
+        transcript:text,
+        voice:{mode:'id',id:LOCKED_VOICE_ID},
+        output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:44100}
+      })
+    });
+    if(!res.ok){
+      const errTxt=await res.text();
+      addRow('Cartesia TTS',`HTTP ${res.status}`,errTxt||'Speech generation failed.',true);
+      return false;
+    }
+    const blob=await res.blob();
+    const url=URL.createObjectURL(blob);
+    if(voiceAudio){voiceAudio.pause();voiceAudio=null;}
+    const v=new Audio(url);
+    voiceAudio=v;
+    v.onended=()=>URL.revokeObjectURL(url);
+    await v.play();
+    await new Promise(resolve=>{v.onended=resolve;v.onerror=resolve;});
+    addRow('Cartesia TTS','Connected successfully',`Spoke via locked voice ${LOCKED_VOICE_ID} (${Math.round(blob.size/1024)} KB).`,false);
+    return true;
+  }catch(err){
+    showToast('Low internet connection');
+    addRow('Cartesia TTS','Error',err.message||String(err),true);
+    return false;
+  }finally{
+    if(wasPlaying){
+      audio.volume=0;
+      await audio.play().catch(()=>{});
+      await fadeAudio(oldVol);
+    }else{
+      audio.volume=oldVol;
+    }
+  }
+}
+
+function parseDJJson(rawText,fallbackIdx){
+  const cleaned=String(rawText||'').replace(/^```(?:json)?\s*|\s*```$/gi,'').trim();
+  try{
+    const obj=JSON.parse(cleaned);
+    const idx=(typeof obj.track_index==='number'&&Number.isInteger(obj.track_index)&&tracks[obj.track_index])
+      ?obj.track_index
+      :fallbackIdx;
+    const reply=String(obj.reply||'').trim()||"Here's a pick from your personal catalog.";
+    return{reply,index:idx};
+  }catch{
+    return{
+      reply:cleaned||"Here's a pick from your personal catalog.",
+      index:fallbackIdx
+    };
+  }
+}
+
+function localFallbackSelection(userText){
+  const idx=pickBestCatalogTrack(userText);
+  if(idx<0){
+    return{
+      reply:"I don't see any tracks in your personal catalog yet. Add music files first and I will match your mood.",
+      index:-1
+    };
+  }
+  const mood=detectMoodFromText(userText);
+  const chosen=tracks[idx];
+  if(mood==='calm'){
+    return{reply:`Let's keep things calm. I'm picking "${chosen.name}" from your catalog.`,index:idx};
+  }
+  if(mood==='cheer'){
+    return{reply:`I've got your back. "${chosen.name}" from your catalog should lift the mood.`,index:idx};
+  }
+  if(mood==='groovy'){
+    return{reply:`Let's catch a groove with "${chosen.name}" from your personal catalog.`,index:idx};
+  }
+  if(mood==='energetic'){
+    return{reply:`Turning up the energy with "${chosen.name}" from your catalog.`,index:idx};
+  }
+  return{reply:`From your personal catalog, I'm lining up "${chosen.name}".`,index:idx};
+}
+
+function addBubble(text,kind='dj'){
+  const div=document.createElement('div');
+  div.className='reply '+kind;
+  const who=document.createElement('div');
+  who.className='who';
+  who.textContent=kind==='user'?'YOU':'VIC SOUND DJ';
+  const body=document.createElement('div');
+  body.textContent=text;
+  div.append(who,body);
+  $('chatBody').append(div);
+  $('chatBody').scrollTop=$('chatBody').scrollHeight;
+}
+
+function setChatState(busy,msg){
+  chatBusy=busy;
+  $('chatStatus').innerHTML=busy?`<span class="loading"><i class="spinner"></i>${escapeHtml(msg)}</span>`:escapeHtml(msg);
+  $('send').disabled=busy;
+  $('mic').disabled=busy;
+  $('message').disabled=busy;
+}
+
+async function handleDJTurn(userText){
+  const clean=userText.trim();
+  if(!clean||chatBusy)return;
+
+  if(!navigator.onLine){
+    showToast('Low internet connection');
+    addRow('DJ Engine','Offline','Cannot reach /api/chat while offline.',true);
+    return;
+  }
+
+  addBubble(clean,'user');
+  setChatState(true,'DJ is checking your catalog & thinking...');
+
+  const fallback=localFallbackSelection(clean);
+  const catalogPayload=tracks.map((t,i)=>({
+    index:i,
+    title:t.name,
+    mood:t.mood,
+    played:t.played
+  }));
+  const currentTitle=current>=0&&tracks[current]?tracks[current].name:'None';
+
+  const contextMessage=
+    `Current track: ${currentTitle}
+` +
+    `Personal catalog (${catalogPayload.length} tracks): ${JSON.stringify(catalogPayload)}
+` +
+    `Listener request: ${clean}`;
+
+  const messages=[
+    {role:'system',content:DJ_SYSTEM_PROMPT},
+    ...conversationHistory.slice(-8),
+    {role:'user',content:contextMessage}
+  ];
+
+  let decision=fallback;
+  try{
+    const rawReply=await callBackendChat(messages);
+    decision=parseDJJson(rawReply,fallback.index);
+    conversationHistory=[
+      ...conversationHistory.slice(-8),
+      {role:'user',content:contextMessage},
+      {role:'assistant',content:JSON.stringify({reply:decision.reply,track_index:decision.index})}
+    ];
+    addRow('DJ Engine','Matched',decision.index>=0?`Selected #${decision.index}: ${tracks[decision.index].name}`:'No catalog tracks available.',false);
+  }catch(err){
+    addRow('DJ Engine','Fallback',`${err.message} — using catalog matcher.`,true);
+  }
+
+  addBubble(decision.reply,'dj');
+  $('djReply').textContent=decision.reply;
+
+  setChatState(true,'DJ is speaking via Cartesia Sonic 3.6...');
+  await speakWithCartesia(decision.reply);
+
+  if(decision.index>=0&&tracks[decision.index]){
+    playTrackAt(decision.index);
+  }
+
+  setChatState(false,'Ready for your next request.');
+  $('message').focus();
+}
+
+// Live Microphone Waveform + Speech-to-Text
