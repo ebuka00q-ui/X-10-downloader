@@ -401,4 +401,495 @@ async function requestChat(messages){
 
 // ---------- Cartesia ----------
 function cartesiaHeaders(key){
-  return { 'Authorization':'Bearer '+key, 'Ca
+  return { 'Authorization':'Bearer '+key, 'Cartesia-Version':CARTESIA_VERSION };
+}
+function cartesiaErr(d, fallback){
+  return (d && d.message) || (d && d.error) || (d && d.detail && d.detail.message) || fallback;
+}
+async function cartesiaVoiceGet(key){
+  const r = await fetch('https://api.cartesia.ai/voices/' + encodeURIComponent(CARTESIA_VOICE_ID), { headers: cartesiaHeaders(key) });
+  if(!r.ok){
+    let d = ''; try{ const j = await r.json(); d = cartesiaErr(j,''); }catch(e){}
+    throw new Error('Voice check HTTP '+r.status+(d?': '+d:''));
+  }
+  return await r.json();
+}
+async function cartesiaTTS(text, key){
+  const r = await fetch('https://api.cartesia.ai/tts/bytes', {
+    method:'POST',
+    headers: Object.assign({ 'Content-Type':'application/json' }, cartesiaHeaders(key)),
+    body: JSON.stringify({
+      model_id: CARTESIA_MODEL,
+      transcript: text,
+      voice: { mode:'id', id: CARTESIA_VOICE_ID },
+      output_format: { container:'wav', encoding:'pcm_s16le', sample_rate:44100 }
+    })
+  });
+  if(!r.ok){
+    let d = ''; try{ const j = await r.json(); d = cartesiaErr(j,''); }catch(e){}
+    throw new Error('Cartesia HTTP '+r.status+(d?': '+d:''));
+  }
+  const buf = await r.arrayBuffer();
+  if(!buf.byteLength) throw new Error('Cartesia returned empty audio.');
+  return new Blob([buf], {type:'audio/wav'});
+}
+function playTtsUrl(url){
+  return new Promise((resolve, reject)=>{
+    const cleanup = ()=>{ ttsAudio.onended = null; ttsAudio.onerror = null; };
+    ttsAudio.onended = ()=>{ cleanup(); resolve(); };
+    ttsAudio.onerror = ()=>{ cleanup(); reject(new Error('Audio playback failed')); };
+    ttsAudio.src = url;
+    const p = ttsAudio.play();
+    if(p && p.catch) p.catch(err=>{ cleanup(); reject(err); });
+  });
+}
+function getKey(){
+  const field = $('cartesiaKey').value.trim();
+  if(field) return field;
+  if(CARTESIA_KEY && CARTESIA_KEY.trim()) return CARTESIA_KEY.trim();
+  return '';
+}
+async function speak(text, options){
+  const resumeMusic = !options || options.resumeMusic !== false;
+  if(!text) return false;
+  const key = getKey();
+  if(!key){
+    $('chatStatus').textContent = 'DJ replied — add your Cartesia key to hear the voice.';
+    log('TTS skipped: no Cartesia key.');
+    return false;
+  }
+  const wasPlaying = !audio.paused && !audio.ended;
+  const oldVol = audio.volume;
+  $('mic').disabled = true; $('send').disabled = true;
+  audio.volume = 0;
+  if(!audio.paused){ try{ audio.pause(); }catch(e){} }
+  let url = null;
+  try{
+    const blob = await cartesiaTTS(text, key);
+    url = URL.createObjectURL(blob);
+    await playTtsUrl(url);
+    return true;
+  }catch(e){
+    log('Cartesia TTS failed: '+e.message);
+    $('chatStatus').textContent = 'Voice failed: '+e.message;
+    return false;
+  }finally{
+    if(url) URL.revokeObjectURL(url);
+    $('mic').disabled = false; $('send').disabled = false;
+    audio.volume = oldVol;
+    if(resumeMusic){
+      ensureMusicPlaying();
+      if(wasPlaying) await fade(oldVol);
+    }
+  }
+}
+
+// ---------- chat ----------
+function addBubble(text, kind){
+  const cb = $('chatBody');
+  if(!cb) return null;
+  const div = document.createElement('div');
+  div.className = 'reply' + (kind==='user' ? ' user' : '');
+  const who = document.createElement('div'); who.className = 'who';
+  who.textContent = kind==='user' ? 'YOU' : 'VIC SOUND DJ';
+  const body = document.createElement('div'); body.textContent = text;
+  div.append(who, body);
+  cb.appendChild(div);
+  cb.scrollTop = cb.scrollHeight;
+  return div;
+}
+function loading(on, msg){
+  msg = msg || 'DJ is thinking…';
+  $('chatStatus').innerHTML = on ? '<span class="loading"><i class="spinner"></i>'+msg+'</span>' : msg;
+  $('send').disabled = on; $('mic').disabled = on; $('message').disabled = on;
+}
+function trimReply(reply){
+  if(!reply) return reply;
+  const sentences = reply.match(/[^.!?]+[.!?]+/g) || [reply];
+  if(sentences.length > 4) return sentences.slice(0,4).join(' ').trim();
+  if(reply.length > 460){
+    const cut = reply.slice(0,457);
+    const lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace>300 ? cut.slice(0,lastSpace) : cut).trim() + '…';
+  }
+  return reply;
+}
+function ensureMusicMention(reply, selected, currentIdx){
+  const names = tracks.map(t=>t.name.toLowerCase());
+  const r = (reply||'').toLowerCase();
+  if(names.some(n=>r.includes(n))) return reply;
+  if(selected>=0 && tracks[selected]) return reply + ' I’ve picked ' + tracks[selected].name + ' for you.';
+  if(currentIdx>=0 && tracks[currentIdx]) return reply + ' ' + tracks[currentIdx].name + ' is playing right now.';
+  return reply;
+}
+
+// ---------- connection / verify ----------
+async function connectBackend(){
+  if(chatBusy) return;
+  $('connect').disabled = true; $('connect').textContent = 'TESTING…';
+  setBackend(false, 'Testing /api/chat …');
+  try{
+    const reply = await requestChat([
+      {role:'system', content:'You are a connection test. Reply with exactly the requested sentence.'},
+      {role:'user', content:'Reply with exactly: Vic Sound DJ connection successful.'}
+    ]);
+    setBackend(true, '✓ Connected · '+CHAT_MODEL+' · real reply received.');
+    log('BACKEND OK — '+reply.slice(0,120));
+  }catch(e){
+    setBackend(false, '✕ '+e.message);
+    log('BACKEND FAIL — '+e.message);
+  }finally{
+    $('connect').disabled = false; $('connect').textContent = 'TEST & CONNECT';
+  }
+}
+async function verifyVoice(){
+  const key = getKey();
+  if(!key){ setVoice(false, '✕ Enter your Cartesia key first.'); return; }
+  $('verifyVoice').disabled = true; $('verifyVoice').textContent = 'VERIFYING…';
+  setVoice(false, 'Testing Cartesia voice…');
+  try{
+    const info = await cartesiaVoiceGet(key);
+    const name = (info && info.name) || 'locked voice';
+    let url = null;
+    try{
+      const blob = await cartesiaTTS('Vic Sound voice check. If you can hear this, the DJ is ready.', key);
+      url = URL.createObjectURL(blob);
+      await playTtsUrl(url);
+    }finally{ if(url) URL.revokeObjectURL(url); }
+    setVoice(true, '✓ Connected · '+CARTESIA_MODEL+' · '+name);
+    log('CARTESIA OK — voice verified: '+name);
+  }catch(e){
+    setVoice(false, '✕ '+e.message);
+    log('CARTESIA FAIL — '+e.message);
+  }finally{
+    $('verifyVoice').disabled = false; $('verifyVoice').textContent = 'VERIFY VOICE';
+  }
+}
+
+// ---------- DJ turn handler ----------
+function localRecommend(message){
+  if(!tracks.length) return { line:"I don’t see any music in your library yet — add a few tracks and I’ll line one up for you right away.", index:-1 };
+  const mood = inferMood(message);
+  const i = chooseTrack(message, mood);
+  const name = tracks[i].name;
+  const lines = [
+    'I hear you. Let’s go with '+name+' — this one fits the mood.',
+    'Good call. I’ve lined up '+name+' for you right now.',
+    'That feeling — I’ve got just the track. Here’s '+name+'.'
+  ];
+  return { line: lines[localReplyCount++ % lines.length], index: i };
+}
+function fallbackLine(message){
+  if(!tracks.length) return { line:"Let’s keep it moving — add some tracks and I’ll line one up for you.", index:-1 };
+  const mood = inferMood(message);
+  const i = chooseTrack(message, mood);
+  const name = tracks[i].name;
+  const lines = [
+    'Let’s keep the music going — here’s '+name+'.',
+    'I hear you. Let me put on '+name+' for you.',
+    'Good timing — '+name+' is up next.'
+  ];
+  return { line: lines[localReplyCount++ % lines.length], index: i };
+}
+
+async function djAsk(message){
+  if(!message.trim()){ log('djAsk: empty'); return; }
+  if(chatBusy){ log('djAsk: busy — message dropped'); return; }
+  chatBusy = true;
+  const bubble = addBubble(message, 'user');
+  log('User bubble: ' + (bubble ? 'shown' : 'FAILED') + ' — "' + message.slice(0,60) + '"');
+  loading(true, 'DJ is thinking…');
+  let reply = '', selected = -1;
+  try{
+    if(!backendConnected) throw new Error('Backend is not connected.');
+    const library = tracks.map((t,i)=>({index:i, name:t.name, mood:t.mood, played:t.played}));
+    const currentName = current>=0 ? tracks[current].name : 'none';
+    const userText = 'Current track: '+currentName+'. Available local tracks: '+JSON.stringify(library)+'. Listener says: '+message;
+    const messages = [{role:'system', content:DJ_SYSTEM}, ...history, {role:'user', content:userText}];
+    const raw = await requestChat(messages);
+    let out;
+    try{ out = JSON.parse(raw.replace(/^```(?:json)?\s*|```$/g,'').trim()); }
+    catch(e){ out = { reply: raw, mood: inferMood(message), recommend_track: true }; }
+    reply = String(out.reply || '').trim() || 'I’m here. What kind of sound are you in the mood for?';
+    const mood = ['energetic','groovy','slow','any'].includes(out.mood) ? out.mood : inferMood(message);
+    const recommended = chooseTrack(message, mood);
+    const direct = directNameMatch(message);
+    if(direct >= 0) selected = direct;
+    else if(out.recommend_track === false && current >= 0 && !audio.paused) selected = current;
+    else selected = recommended;
+    history = [...history, {role:'user', content:userText}, {role:'assistant', content:raw}];
+    if(history.length > 24) history = history.slice(-24);
+    reply = trimReply(reply);
+    reply = ensureMusicMention(reply, selected, current);
+    loading(false, 'DJ is speaking…');
+    showDjSpeaking(true);
+    await speak(reply, {resumeMusic:false});
+    showDjSpeaking(false);
+    if(selected >= 0 && selected !== current) playIndex(selected);
+    else ensureMusicPlaying();
+  }catch(e){
+    log('DJ request fallback: '+e.message);
+    const fb = backendConnected ? fallbackLine(message) : localRecommend(message);
+    reply = fb.line; selected = fb.index;
+    loading(false, 'DJ is speaking…');
+    showDjSpeaking(true);
+    await speak(reply, {resumeMusic:false});
+    showDjSpeaking(false);
+    if(selected >= 0 && selected !== current) playIndex(selected);
+    else ensureMusicPlaying();
+  }finally{
+    chatBusy = false;
+    showDjSpeaking(false);
+    $('send').disabled = false; $('mic').disabled = false; $('message').disabled = false;
+    $('message').focus();
+  }
+}
+
+async function welcome(){
+  if(sessionStarted) return;
+  sessionStarted = true;
+  $('songTitle').textContent = 'Vic Sound DJ';
+  $('songMood').textContent = 'Getting the session ready…';
+  if(backendConnected && tracks.length){
+    try{
+      const lib = tracks.map((t,i)=>({index:i, name:t.name, mood:t.mood}));
+      const raw = await requestChat([
+        {role:'system', content:'You are Vic Sound DJ, a calm, warm British male radio DJ. Give a short, warm welcome and choose only a track index from the supplied library. Return JSON only with keys reply and track_index.'},
+        {role:'user', content:'The listener just opened the DJ. Welcome them in one or two natural sentences, then select a first track from this library. Library: '+JSON.stringify(lib)}
+      ]);
+      let out = {};
+      try{ out = JSON.parse(raw.replace(/^```(?:json)?\s*|```$/g,'').trim()); }
+      catch(e){ out = { reply: raw }; }
+      let reply = String(out.reply || 'Let’s get some music going.').trim();
+      reply = trimReply(reply);
+      const i = Number(out.track_index);
+      showDjSpeaking(true);
+      await speak(reply, {resumeMusic:false});
+      showDjSpeaking(false);
+      if(Number.isInteger(i) && tracks[i]) playIndex(i); else next();
+      return;
+    }catch(e){
+      log('Welcome choice failed: '+e.message);
+    }
+  }
+  showDjSpeaking(true);
+  await speak('Welcome to Vic Sound. Your music, your moment. What are you feeling like listening to?', {resumeMusic:false});
+  showDjSpeaking(false);
+  next();
+}
+
+// ---------- screens ----------
+function openPlayer(){
+  if(!tracks.length){ log('Add at least one audio file before opening the player.'); return; }
+  $('libraryScreen').classList.add('hidden');
+  $('playerScreen').classList.remove('hidden');
+  welcome();
+}
+function showChat(){
+  if(!navigator.onLine){ $('chatStatus').textContent = 'No internet connection'; return; }
+  $('playerScreen').classList.add('hidden');
+  $('chatScreen').classList.remove('hidden');
+  $('message').focus();
+}
+function closeChat(){
+  $('chatScreen').classList.add('hidden');
+  $('playerScreen').classList.remove('hidden');
+}
+
+// ---------- microphone ----------
+async function startMeter(){
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    micStream = await navigator.mediaDevices.getUserMedia({audio:true});
+    micAudioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    const src = micAudioCtx.createMediaStreamSource(micStream);
+    const an = micAudioCtx.createAnalyser(); an.fftSize = 512;
+    src.connect(an);
+    const data = new Uint8Array(an.frequencyBinCount);
+    const loop = ()=>{
+      an.getByteTimeDomainData(data);
+      let sum = 0;
+      for(let i=0;i<data.length;i++){ const v=(data[i]-128)/128; sum += v*v; }
+      const rms = Math.sqrt(sum/data.length);
+      $('micBar').style.width = Math.min(100, rms*420)+'%';
+      micRaf = requestAnimationFrame(loop);
+    };
+    loop();
+  }catch(e){ log('Mic level meter unavailable: '+e.message); }
+}
+function stopMeter(){
+  if(micRaf){ cancelAnimationFrame(micRaf); micRaf = null; }
+  if(micStream){ micStream.getTracks().forEach(t=>t.stop()); micStream = null; }
+  if(micAudioCtx){ try{ micAudioCtx.close(); }catch(e){} micAudioCtx = null; }
+  $('micBar').style.width = '0%';
+}
+function stopMicUI(){
+  micState.listening = false;
+  if(micState.timer){ clearTimeout(micState.timer); micState.timer = null; }
+  const rec = micState.recognition;
+  micState.recognition = null;
+  if(rec){ try{ rec.stop(); }catch(e){} }
+  $('mic').textContent = '🎙';
+  $('mic').className = 'secondary';
+  $('micMeter').classList.remove('on');
+  stopMeter();
+}
+function finishMic(){
+  if(micState.committed) return;
+  micState.committed = true;
+  const text = (micState.transcript || '').trim();
+  log('Mic transcript: "' + text.slice(0,80) + '"');
+  stopMicUI();
+  if(text){
+    djAsk(text);
+  }else{
+    $('chatStatus').textContent = 'No speech detected. Tap the mic and try again.';
+  }
+}
+async function startMic(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){
+    $('chatStatus').textContent = 'Speech recognition unavailable in this browser. You can type instead.';
+    log('STT: SpeechRecognition not supported.');
+    return;
+  }
+  if(chatBusy){
+    $('chatStatus').textContent = 'Please wait — the DJ is busy.';
+    return;
+  }
+  if(location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'){
+    log('Note: speech recognition may be limited on non-HTTPS pages.');
+  }
+  micState.committed = false;
+  micState.transcript = '';
+  $('message').value = '';
+  const rec = new SR();
+  micState.recognition = rec;
+  rec.lang = 'en-GB';
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+  rec.onstart = ()=>{ log('Mic: started.'); };
+  rec.onresult = (e)=>{
+    if(micState.committed) return;
+    let t = '';
+    for(let i=e.resultIndex;i<e.results.length;i++){ t += e.results[i][0].transcript; }
+    micState.transcript = t;
+    $('chatStatus').textContent = 'Listening…';
+    if(e.results[e.results.length-1].isFinal) finishMic();
+  };
+  rec.onerror = (e)=>{
+    log('Mic error: '+e.error);
+    if(micState.committed) return;
+    if(e.error==='no-speech' || e.error==='aborted'){ finishMic(); return; }
+    micState.committed = true;
+    stopMicUI();
+    $('chatStatus').textContent = 'Microphone error: '+e.error;
+  };
+  rec.onend = ()=>{
+    if(!micState.committed) finishMic();
+  };
+  try{ rec.start(); }
+  catch(e){
+    log('Mic start exception: '+e.message);
+    micState.recognition = null;
+    $('chatStatus').textContent = 'Microphone could not start: '+e.message;
+    return;
+  }
+  micState.listening = true;
+  $('mic').textContent = '■';
+  $('mic').className = 'recording';
+  $('chatStatus').textContent = 'Listening… (25s max)';
+  $('micMeter').classList.add('on');
+  startMeter();
+  micState.timer = setTimeout(()=>{
+    if(!micState.listening || micState.committed) return;
+    $('chatStatus').textContent = '25-second limit reached — processing…';
+    try{ rec.stop(); }catch(e){}
+    setTimeout(()=>{ if(!micState.committed) finishMic(); }, 400);
+  }, TURN_CAP_MS);
+}
+
+// ---------- events ----------
+$('addMusic').onclick = ()=>$('musicFiles').click();
+$('musicFiles').onchange = e=>{ addFiles(e.target.files); e.target.value=''; };
+$('connect').onclick = connectBackend;
+$('clearChat').onclick = ()=>{
+  history = [];
+  $('chatBody').innerHTML = '<div class="chatOrb" id="chatOrb">V-S</div>';
+  $('chatStatus').textContent = 'Conversation cleared.';
+  log('Chat history cleared.');
+};
+$('verifyVoice').onclick = verifyVoice;
+$('clearVoiceKey').onclick = ()=>{
+  $('cartesiaKey').value = '';
+  setVoice(false, 'Cartesia key cleared. Not verified.');
+  log('Cartesia key cleared.');
+};
+$('openDJ').onclick = openPlayer;
+$('backLibrary').onclick = ()=>{ $('playerScreen').classList.add('hidden'); $('libraryScreen').classList.remove('hidden'); };
+$('djButton').onclick = showChat;
+$('closeChat').onclick = closeChat;
+$('send').onclick = ()=>{
+  const m = $('message'); const v = m.value.trim();
+  if(!v) return;
+  m.value = '';
+  djAsk(v);
+};
+$('message').onkeydown = e=>{
+  if(e.key==='Enter'){ e.preventDefault(); $('send').click(); }
+};
+$('mic').onclick = ()=>{
+  if(micState.listening){ finishMic(); return; }
+  startMic();
+};
+
+$('togglePlay').onclick = ()=>{
+  if(current<0) playIndex(0);
+  else if(audio.paused) audio.play().catch(()=>{});
+  else audio.pause();
+};
+$('prevTrack').onclick = ()=>playIndex(current<=0 ? tracks.length-1 : current-1);
+$('nextTrack').onclick = ()=>next();
+audio.onplay = updatePlayer;
+audio.onpause = updatePlayer;
+audio.onended = ()=>next();
+audio.ontimeupdate = ()=>{
+  if(audio.duration){
+    $('seek').value = audio.currentTime/audio.duration*1000;
+    $('elapsed').textContent = fmt(audio.currentTime);
+    $('duration').textContent = fmt(audio.duration);
+  }
+};
+$('seek').oninput = ()=>{
+  if(audio.duration) audio.currentTime = Number($('seek').value)/1000*audio.duration;
+};
+
+$('copyDiagnostics').onclick = async ()=>{
+  const report = logs.join('\n')+'\nBackend: '+$('backendStatus').textContent+'\nVoice: '+$('voiceStatus').textContent+'\nUser agent: '+navigator.userAgent;
+  try{ await navigator.clipboard.writeText(report); log('Diagnostics copied.'); }
+  catch(e){ $('diagnostics').textContent = report; log('Clipboard unavailable; copy manually.'); }
+};
+$('clearDiagnostics').onclick = ()=>{
+  logs.length = 0;
+  $('diagnostics').textContent = 'Log cleared.';
+  log('Diagnostics log restarted.');
+};
+
+window.addEventListener('online', ()=>log('Internet connection detected.'));
+window.addEventListener('offline', ()=>log('Device offline. Chat needs internet; local playback works.'));
+window.addEventListener('error', e=>log('Browser error: '+e.message));
+window.addEventListener('unhandledrejection', e=>log('Unhandled rejection: '+String(e.reason)));
+
+// ---------- init ----------
+$('voiceIdLabel').textContent = CARTESIA_VOICE_ID;
+$('chatMode').textContent = 'LOCAL MODE';
+if(CARTESIA_KEY && CARTESIA_KEY.trim()){
+  $('cartesiaKey').value = CARTESIA_KEY;
+  log('Cartesia key pre-filled from script constant.');
+}
+log('DJ ready. Backend: /api/chat · '+CHAT_MODEL+'. Voice: Cartesia '+CARTESIA_MODEL+' (locked voice ID).');
+})();
+</script>
+</body>
+</html>
