@@ -300,4 +300,233 @@ async function requestChat(messages){
     });
   }catch(error){
     if(error?.name==='AbortError'){
-      throw new Error('Request timed out after 60 seconds. Ch
+      throw new Error('Request timed out after 60 seconds. Check your connection and try again.');
+    }
+    throw new Error('Network error: the page could not reach your Vercel backend ('+(error?.message||'unknown error')+').');
+  }finally{
+    clearTimeout(timeout);
+  }
+  let data={};
+  try{data=await response.json();}
+  catch{throw new Error('The backend returned an unreadable response (HTTP '+response.status+'). Check your Vercel deployment.');}
+  if(!response.ok)throw new Error(data?.error||('Backend HTTP '+response.status));
+  if(typeof data.reply!=='string'||!data.reply.trim())throw new Error('The backend returned no usable reply.');
+  return data.reply.trim();
+}
+
+/* ---------- Cartesia TTS (voice ID locked; auth = Bearer) ---------- */
+function cartesiaHeaders(key){
+  return {
+    'Authorization':'Bearer '+key,
+    'Cartesia-Version':CARTESIA_VERSION
+  };
+}
+function cartesiaErr(d,fallback){
+  return d?.message||d?.error||d?.detail?.message||fallback;
+}
+async function cartesiaVoiceGet(key){
+  const r=await fetch('https://api.cartesia.ai/voices/'+encodeURIComponent(CARTESIA_VOICE_ID),{
+    headers:cartesiaHeaders(key)
+  });
+  if(!r.ok){
+    let detail='';
+    try{const d=await r.json();detail=cartesiaErr(d,'');}catch{}
+    throw new Error('Voice check HTTP '+r.status+(detail?': '+detail:''));
+  }
+  return await r.json();
+}
+async function cartesiaTTS(text,key){
+  const r=await fetch('https://api.cartesia.ai/tts/bytes',{
+    method:'POST',
+    headers:{
+      'Authorization':'Bearer '+key,
+      'Cartesia-Version':CARTESIA_VERSION,
+      'Content-Type':'application/json'
+    },
+    body:JSON.stringify({
+      model_id:CARTESIA_MODEL,
+      transcript:text,
+      voice:{mode:'id',id:CARTESIA_VOICE_ID},
+      output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:44100}
+    })
+  });
+  if(!r.ok){
+    let detail='';
+    try{const d=await r.json();detail=cartesiaErr(d,'');}catch{}
+    throw new Error('Cartesia HTTP '+r.status+(detail?': '+detail:''));
+  }
+  const buf=await r.arrayBuffer();
+  if(!buf.byteLength)throw new Error('Cartesia returned empty audio.');
+  return new Blob([buf],{type:'audio/wav'});
+}
+function playTtsUrl(url){
+  return new Promise((resolve,reject)=>{
+    const cleanup=()=>{ttsAudio.onended=null;ttsAudio.onerror=null;};
+    ttsAudio.onended=()=>{cleanup();resolve();};
+    ttsAudio.onerror=()=>{cleanup();reject(new Error('Audio playback failed'));};
+    ttsAudio.src=url;
+    const p=ttsAudio.play();
+    if(p&&p.catch)p.catch(err=>{cleanup();reject(err);});
+  });
+}
+/* opts.resumeMusic === false → caller handles music after speak(). */
+async function speak(text, opts){
+  const resumeMusic=!opts||opts.resumeMusic!==false;
+  if(!text)return false;
+  const key=$('cartesiaKey').value.trim();
+  if(!key){
+    $('chatStatus').textContent='DJ replied — add your Cartesia key to hear the voice.';
+    log('TTS skipped: no Cartesia key.');
+    return false;
+  }
+  const wasPlaying=!audio.paused&&!audio.ended;
+  const oldVol=audio.volume;
+  const micBtn=$('mic'),sendBtn=$('send');
+  micBtn.disabled=true;sendBtn.disabled=true;
+
+  // Music is fully silent while the DJ speaks.
+  audio.volume=0;
+  if(!audio.paused){ try{audio.pause();}catch{} }
+
+  let url=null;
+  try{
+    const blob=await cartesiaTTS(text,key);
+    url=URL.createObjectURL(blob);
+    await playTtsUrl(url);
+    return true;
+  }catch(e){
+    log('Cartesia TTS failed: '+e.message);
+    $('chatStatus').textContent='The DJ voice could not speak this reply: '+e.message;
+    return false;
+  }finally{
+    if(url)URL.revokeObjectURL(url);
+    micBtn.disabled=false;sendBtn.disabled=false;
+    audio.volume=oldVol;
+    if(resumeMusic){
+      ensureMusicPlaying();
+      if(wasPlaying){ await fade(oldVol); }
+    }
+  }
+}
+
+/* ---------- chat UI ---------- */
+function addBubble(text,kind='dj'){
+  const div=document.createElement('div');div.className='reply '+kind;
+  const who=document.createElement('div');who.className='who';
+  who.textContent=kind==='user'?'YOU':'VIC SOUND DJ';
+  const body=document.createElement('div');body.textContent=text;
+  div.append(who,body);
+  $('chatBody').append(div);
+  $('chatBody').scrollTop=$('chatBody').scrollHeight;
+  return div;
+}
+function loading(on,msg='DJ is thinking…'){
+  const s=$('chatStatus');
+  s.innerHTML=on?'<span class="loading"><i class="spinner"></i>'+msg+'</span>':msg;
+  $('send').disabled=on;$('mic').disabled=on;$('message').disabled=on;
+}
+
+/* Soft cap so the reply stays warm-but-precise. */
+function trimReply(reply){
+  if(!reply)return reply;
+  const sentences=reply.match(/[^.!?]+[.!?]+/g)||[reply];
+  if(sentences.length>4)return sentences.slice(0,4).join(' ').trim();
+  if(reply.length>460){
+    const cut=reply.slice(0,457);
+    const lastSpace=cut.lastIndexOf(' ');
+    return (lastSpace>300?cut.slice(0,lastSpace):cut).trim()+'…';
+  }
+  return reply;
+}
+function ensureMusicMention(reply, selected, currentIdx){
+  const names=tracks.map(t=>t.name.toLowerCase());
+  const r=(reply||'').toLowerCase();
+  if(names.some(n=>r.includes(n))) return reply;
+  if(selected>=0&&tracks[selected]){
+    return reply+' I’ve picked '+tracks[selected].name+' for you.';
+  }
+  if(currentIdx>=0&&tracks[currentIdx]){
+    return reply+' '+tracks[currentIdx].name+' is playing right now.';
+  }
+  return reply;
+}
+
+/* ---------- connection / voice verification ---------- */
+async function connectBackend(){
+  if(chatBusy)return;
+  const b=$('connect');b.disabled=true;b.textContent='TESTING…';
+  setBackend(false,'Testing /api/chat …');
+  try{
+    const reply=await requestChat([
+      {role:'system',content:'You are a connection test. Reply with exactly the requested sentence.'},
+      {role:'user',content:'Reply with exactly: Vic Sound DJ connection successful.'}
+    ]);
+    setBackend(true,'✓ Connected · '+MODEL+' · real reply received.');
+    log('BACKEND OK — '+reply.slice(0,120));
+  }catch(e){
+    setBackend(false,'✕ '+e.message);
+    log('BACKEND FAIL — '+e.message);
+  }finally{
+    b.disabled=false;b.textContent='TEST & CONNECT';
+  }
+}
+async function verifyVoice(){
+  const key=$('cartesiaKey').value.trim();
+  if(!key){setVoice(false,'✕ Enter your Cartesia API key first.');return;}
+  const b=$('verifyVoice');b.disabled=true;b.textContent='VERIFYING…';
+  setVoice(false,'Testing Cartesia voice…');
+  try{
+    const info=await cartesiaVoiceGet(key);
+    const name=info?.name||'locked voice';
+    let url=null;
+    try{
+      const blob=await cartesiaTTS('Vic Sound voice check. If you can hear this, the DJ is ready.',key);
+      url=URL.createObjectURL(blob);
+      await playTtsUrl(url);
+    }finally{
+      if(url)URL.revokeObjectURL(url);
+    }
+    setVoice(true,'✓ Connected · '+CARTESIA_MODEL+' · '+name);
+    log('CARTESIA OK — voice verified: '+name);
+  }catch(e){
+    setVoice(false,'✕ '+e.message);
+    log('CARTESIA FAIL — '+e.message);
+  }finally{
+    b.disabled=false;b.textContent='VERIFY VOICE';
+  }
+}
+
+/* ---------- DJ turn handler ---------- */
+function localRecommend(message){
+  if(!tracks.length){
+    return {line:"I don’t see any music in your library yet — add a few tracks and I’ll line one up for you right away.", index:-1};
+  }
+  const mood=inferMood(message);
+  const i=chooseTrack(message, mood);
+  const name=tracks[i].name;
+  const lines=[
+    'I hear you. Let’s go with '+name+' — this one fits the mood.',
+    'Good call. I’ve lined up '+name+' for you right now.',
+    'That feeling — I’ve got just the track. Here’s '+name+'.'
+  ];
+  const line=lines[localReplyCount++%lines.length];
+  return {line, index:i};
+}
+function fallbackLine(message){
+  if(!tracks.length){
+    return {line:"Let’s keep it moving — add some tracks and I’ll line one up for you.", index:-1};
+  }
+  const mood=inferMood(message);
+  const i=chooseTrack(message, mood);
+  const name=tracks[i].name;
+  const lines=[
+    'Let’s keep the music going — here’s '+name+'.',
+    'I hear you. Let me put on '+name+' for you.',
+    'Good timing — '+name+' is up next.'
+  ];
+  const line=lines[localReplyCount++%lines.length];
+  return {line, index:i};
+}
+
+/* Voice-only: DJ reply text is NOT shown in the chat. Only the orb pulses while he speaks. */
+async function djAsk(message, fromVoice
