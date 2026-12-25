@@ -1,318 +1,448 @@
-
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Vic Sound — GroqCloud Chat Test</title>
+<meta name="theme-color" content="#050706">
+<title>Vic Sound — DJ Engine & Voice Lab</title>
 <style>
-:root{color-scheme:dark;--bg:#050706;--panel:#101512;--line:#26352b;--green:#39f58a;--muted:#9aa99f;--white:#eff8f1}
+:root{color-scheme:dark;--bg:#050706;--panel:#101512;--line:#26352b;--green:#39f58a;--muted:#9aa99f;--white:#eff8f1;--red:#ff5c6c}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at top,#102218 0,#050706 48%);color:var(--white);font:15px system-ui,Arial,sans-serif;min-height:100vh}
-.wrap{max-width:760px;margin:auto;padding:18px 14px 28px}
+main{max-width:760px;margin:auto;padding:18px 14px 28px}
+h1{font-size:22px;margin:8px 0 4px}
+h2{font-size:15px;margin:0 0 12px;color:var(--green)}
+p{color:var(--muted);line-height:1.5}
+.panel{background:#0d130fdd;border:1px solid var(--line);border-radius:17px;padding:15px;margin:13px 0;box-shadow:0 12px 32px #0005}
 .top{display:flex;align-items:center;gap:12px;margin:8px 0 20px}
 .logo{width:44px;height:44px;border-radius:50%;border:1px solid #2e8752;color:var(--green);display:grid;place-items:center;font-weight:900;box-shadow:0 0 22px #20d76a22}
-.top h1{font-size:19px;margin:0}
-.sub{font-size:12px;color:var(--muted);margin-top:3px}
-.panel{background:#0d130fdd;border:1px solid var(--line);border-radius:17px;padding:15px;margin:13px 0;box-shadow:0 12px 32px #0005}
-.panel h2{font-size:14px;margin:0 0 12px;color:var(--green);letter-spacing:.3px}
-button{border:0;border-radius:11px;padding:12px 15px;background:var(--green);color:#041108;font-weight:800;font-size:14px;cursor:pointer}
+.sub,.hint,.note{font-size:12px;color:var(--muted);line-height:1.5}
+label{display:block;margin:10px 0 6px;color:#bdc9c0;font-size:12px}
+input,button{font:inherit;border-radius:10px}
+input[type=password],input[type=file],input[type=text]{width:100%;border:1px solid #304238;background:#080d0a;color:white;padding:12px;outline:none}
+input:focus{border-color:var(--green)}
+button{border:0;border-radius:11px;padding:12px 15px;background:var(--green);color:#041108;font-weight:800;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
 .secondary{background:#18241c;color:#d9f7e3;border:1px solid #35533f}
 .row{display:flex;gap:9px;flex-wrap:wrap}
 .row button{flex:1}
-.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:17px;line-height:1.55}
-.chat{height:min(58vh,520px);min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px}
-.bubble{max-width:88%;padding:11px 13px;border-radius:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
-.bot{align-self:flex-start;background:#17231b;border:1px solid #2a4934}
-.user{align-self:flex-end;background:#174d2d;color:#effff3}
-.error{align-self:flex-start;background:#2a1717;border:1px solid #704040;color:#ffe7e7;max-width:100%;font-size:13px}
-.who{font-size:10px;color:#9eafa3;margin-bottom:4px;letter-spacing:.3px}
-.composer{display:flex;gap:8px;align-items:flex-end}
-.composer textarea{width:100%;border:1px solid #304238;border-radius:10px;background:#080d0a;color:white;padding:12px;font:inherit;outline:none;resize:vertical;min-height:48px;max-height:150px}
-.composer textarea:focus{border-color:var(--green)}
-.composer button{min-width:76px;height:48px}
-.note{font-size:11px;color:#93a198;line-height:1.5}
+.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:18px;line-height:1.55}
+.good{color:var(--green)}
+.bad{color:#ff8994}
+.track{padding:10px;border:1px solid #263a30;border-radius:10px;margin:8px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.track small{display:block;color:var(--muted)}
+.track select{max-width:125px;background:#080d0b;color:white;padding:8px;border:1px solid #34463c;border-radius:8px}
+.pill{border:1px solid #35533f;border-radius:99px;padding:4px 9px;font-size:11px;color:var(--green)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#66756b;margin-right:6px}
 .dot.ok{background:var(--green);box-shadow:0 0 9px #39f58a88}
+
+/* Custom DJ Table */
+.dj-table-wrap{overflow-x:auto;border:1px solid #263a30;border-radius:12px;background:#080d0a}
+table.dj-table{width:100%;border-collapse:collapse;font-size:12px}
+table.dj-table th{background:#121c16;color:var(--green);text-align:left;padding:10px;border-bottom:1px solid #263a30;font-weight:700}
+table.dj-table td{padding:9px 10px;border-bottom:1px solid #19261e;color:#dce8e0;vertical-align:top;word-break:break-word}
+table.dj-table tr:last-child td{border-bottom:0}
+.st-ok{color:var(--green);font-weight:700}
+.st-err{color:#ff8994;font-weight:700}
+
+/* Offline Toast */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(14px);background:#7f1d27;color:#fff;border:1px solid #ff6b7a;padding:11px 18px;border-radius:12px;font-weight:700;font-size:13px;z-index:50;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;box-shadow:0 10px 28px #0008}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Player Screen */
+#playerScreen{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 20%,#14251b,#050707 65%);z-index:5;display:flex;flex-direction:column;padding:16px;overflow:auto}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cover{width:min(72vw,330px);aspect-ratio:1;margin:7vh auto 22px;border-radius:18px;background:linear-gradient(145deg,#1a2c22,#050706);border:1px solid #34513e;display:grid;place-items:center;color:var(--green);font-size:70px;box-shadow:0 15px 60px #000}
+.playerInfo{text-align:center}
+.playerInfo h2{font-size:21px;margin-bottom:5px;color:var(--white)}
+.playerControls{display:flex;justify-content:center;gap:12px;align-items:center;margin:20px 0}
+.playerControls button{border-radius:50%;width:54px;height:54px;padding:0;font-size:19px}
+.playerControls .mainplay{width:68px;height:68px;background:var(--green);color:#061009;border:0}
+input[type=range]{width:100%;accent-color:var(--green)}
+.timeline{max-width:560px;margin:0 auto;width:100%}
+.djFab{position:fixed;right:20px;bottom:22px;min-width:150px;height:58px;border-radius:30px;background:var(--green);color:#061009;border:0;box-shadow:0 0 24px #55f28a55;font-weight:900;z-index:7}
+
+/* Chat / DJ Screen */
+#chatScreen{position:fixed;inset:0;background:#080c0a;z-index:8;display:flex;flex-direction:column;padding:16px}
+.chatHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chatBody{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px;overflow:auto;padding:18px 0}
+.chatOrb{width:82px;height:82px;flex:none;border-radius:50%;display:grid;place-items:center;background:#14271b;border:1px solid #3d7950;color:var(--green);font-weight:800;font-size:19px;box-shadow:0 0 30px #39f58a22}
+.reply{width:100%;max-width:600px;background:#111b14;border:1px solid #294432;border-radius:15px;padding:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.reply.user{background:#174d2d;align-self:flex-end}
+.reply.dj{align-self:flex-start}
+.reply .who{font-size:10px;color:#9eafa3;letter-spacing:.08em;margin-bottom:5px}
+
+/* Voice Wave Visualizer */
+.waveBox{display:none;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:#0d1711;border:1px solid #2c4a37;border-radius:12px;margin-bottom:6px}
+.waveBox.active{display:flex}
+.bars{display:flex;align-items:center;gap:4px;height:36px}
+.bar{width:5px;height:6px;border-radius:99px;background:var(--green);transition:height 55ms ease-out}
+.capTag{font-size:11px;color:#a8c5b3;font-weight:700}
+
+.chatInput{display:flex;gap:8px;padding:10px 0 4px;align-items:center}
+.chatInput input{flex:1;min-width:0}
+.chatInput button{white-space:nowrap}
+.chatInput #mic{padding:12px}
+.chatInput #mic.recording{background:#b91c1c;color:#fff}
+.chatStatus{min-height:24px;color:var(--muted);font-size:12px;text-align:center}
+.loading{display:inline-flex;align-items:center;gap:9px;color:var(--green)}
+.spinner{width:15px;height:15px;border:2px solid #31513b;border-top-color:var(--green);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hidden{display:none!important}
 </style>
 </head>
 <body>
-<main class="wrap">
-<header class="top">
-  <div class="logo">VS</div>
-  <div>
-    <h1>VIC SOUND</h1>
-    <div class="sub">GroqCloud conversation test · Qwen 3.8 27B</div>
-  </div>
-</header>
+<div id="toast" class="toast" role="alert" aria-live="polite">Low internet connection</div>
 
-<section class="panel" id="setup">
-  <h2>GROQCLOUD CONNECTION</h2>
-  <div class="row">
-    <button id="connect">TEST & CONNECT</button>
-    <button class="secondary" id="clear">CLEAR CHAT</button>
-  </div>
-  <div class="status">
-    <span class="dot" id="apiDot"></span>
-    <span id="apiStatus">Not connected — press TEST & CONNECT.</span>
-  </div>
-  <p class="note">
-    The connection test sends a real message through your Vercel backend
-    to GroqCloud. Your API key stays on the server and is not entered
-    or stored in this page.
-  </p>
-</section>
-
-<section class="panel" id="chatPanel">
-  <h2>CHAT WITH GROQCLOUD</h2>
-  <div class="chat" id="chat" aria-live="polite">
-    <div class="bubble bot">
-      <div class="who">GROQCLOUD · QWEN 3.8 27B</div>
-      Once GroqCloud is connected, you can start a conversation here.
+<main id="libraryScreen">
+  <header class="top">
+    <div class="logo">VS</div>
+    <div>
+      <h1>VIC SOUND <span style="color:var(--green)">DJ</span></h1>
+      <div class="sub">Personal Catalog Engine · /api/chat (Qwen 3.8 27B) + Cartesia Sonic 3.6</div>
     </div>
-  </div>
-  <div class="composer">
-    <textarea id="message" rows="1" placeholder="Connect GroqCloud before sending a message…" disabled></textarea>
-    <button id="send" disabled>SEND</button>
-  </div>
-  <div class="status" id="chatStatus">Waiting for a successful GroqCloud connection test.</div>
-</section>
+  </header>
 
-<p class="note">
-  Standalone text-chat test only. No DJ behaviour, music controls,
-  microphone, or speech playback. Provider: GroqCloud.
-  Model: qwen/qwen3.8-27b.
-</p>
+  <section class="panel">
+    <h2>1. YOUR PERSONAL MUSIC CATALOG</h2>
+    <input id="musicFiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple>
+    <div id="tracks"><p>Upload or select music files from your device. The DJ engine only recommends and plays from tracks currently in your catalog.</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>2. DJ ENGINE &amp; VOICE SETUP</h2>
+    <div class="row">
+      <button id="connectBackend">TEST DJ ENGINE (/api/chat)</button>
+      <button class="secondary" id="clearHistory">CLEAR DJ MEMORY</button>
+    </div>
+    <div class="status">
+      <span class="dot" id="backendDot"></span>
+      <span id="backendStatus">Not tested yet — tap TEST DJ ENGINE (/api/chat) to check your Vercel backend.</span>
+    </div>
+
+    <label for="cartesiaKey">Cartesia API Key (for speaking DJ replies)</label>
+    <input id="cartesiaKey" type="password" autocomplete="off" placeholder="Paste your Cartesia API key here">
+
+    <label for="cartesiaVoiceId">Cartesia Voice ID (Daniel Modern Assistant)</label>
+    <input id="cartesiaVoiceId" type="text" autocomplete="off" value="47c38ca4-5f35-497b-b1a3-415245fb35e1" placeholder="Voice ID">
+
+    <div class="row" style="margin-top:10px">
+      <button class="secondary" id="testVoice">TEST VOICE</button>
+      <button class="secondary" id="clearVoiceKey">CLEAR VOICE KEY</button>
+    </div>
+    <div class="status" id="voiceStatus">Voice ready to test once Cartesia API key is entered.</div>
+    <p class="note">GroqCloud requests route through your Vercel backend at <code>/api/chat</code> using <code>qwen/qwen3.8-27b</code>. Your server keeps the GroqCloud key safe; your Cartesia key stays in page memory only.</p>
+  </section>
+
+  <section class="panel">
+    <h2>3. OPEN DJ</h2>
+    <p class="hint">Load your personal tracks and open the DJ player to test mood matching, recommendations, voice input, and speech.</p>
+    <button id="openDJ">OPEN DJ PLAYER</button>
+  </section>
+
+  <section class="panel">
+    <h2>DJ ENGINE LOG TABLE</h2>
+    <div class="dj-table-wrap">
+      <table class="dj-table" id="djTable">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Component</th>
+            <th>Status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="djTableBody">
+          <tr>
+            <td>--:--:--</td>
+            <td>DJ Engine</td>
+            <td class="st-ok">Ready</td>
+            <td>Catalog-aware DJ engine initialized with /api/chat and Cartesia Sonic 3.6.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="secondary" id="copyTable">COPY TABLE</button>
+      <button class="secondary" id="clearTable">CLEAR TABLE</button>
+    </div>
+  </section>
 </main>
 
+<section id="playerScreen" class="hidden">
+  <div class="topbar">
+    <button class="secondary" id="backLibrary">← Catalog</button>
+    <strong style="color:var(--green)">VIC SOUND DJ</strong>
+    <span id="trackCount" class="sub">0 tracks</span>
+  </div>
+  <div class="cover" id="cover">V-S</div>
+  <div class="playerInfo">
+    <h2 id="songTitle">Nothing playing</h2>
+    <p id="songMood">Select tracks from your personal catalog</p>
+  </div>
+  <div class="timeline">
+    <input id="seek" type="range" min="0" max="1000" value="0">
+    <div style="display:flex;justify-content:space-between;color:#9aaca2;font-size:12px">
+      <span id="elapsed">0:00</span>
+      <span id="duration">0:00</span>
+    </div>
+  </div>
+  <div class="playerControls">
+    <button id="prevTrack" aria-label="Previous">|◀</button>
+    <button id="togglePlay" class="mainplay" aria-label="Play">▶</button>
+    <button id="nextTrack" aria-label="Next">▶|</button>
+  </div>
+  <audio id="player" preload="metadata"></audio>
+  <button id="djButton" class="djFab">Speak to DJ</button>
+</section>
+
+<section id="chatScreen" class="hidden">
+  <div class="chatHead">
+    <button class="secondary" id="closeChat">← Back to player</button>
+    <strong style="color:var(--green)">VIC SOUND DJ</strong>
+    <span class="pill" id="chatMode">DJ ENGINE</span>
+  </div>
+  <div class="chatBody" id="chatBody">
+    <div class="chatOrb">V-S</div>
+    <div class="reply dj">
+      <div class="who">VIC SOUND DJ</div>
+      <span id="djReply">Tell me what you need—like something calm, upbeat, or groovy—and I will pick from your personal catalog.</span>
+    </div>
+  </div>
+  <div id="waveBox" class="waveBox" aria-live="polite">
+    <div class="bars" id="waveBars"></div>
+    <span class="capTag" id="capTimer">0s / 25s</span>
+  </div>
+  <div class="chatStatus" id="chatStatus">Type a request or tap the mic (max 25s per turn).</div>
+  <div class="chatInput">
+    <input id="message" type="text" placeholder="Ask DJ for a mood, pick, or cheer-up track…">
+    <button class="secondary" id="mic" aria-label="Speak to DJ">🎙</button>
+    <button id="send">SEND</button>
+  </div>
+</section>
+
 <script>
-'use strict';
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
 
-const $ = id => document.getElementById(id);
+const BACKEND_ENDPOINT='/api/chat';
+const GROQ_MODEL='qwen/qwen3.8-27b';
+const CARTESIA_MODEL='sonic-3.6';
+const CARTESIA_VERSION='2026-08-14';
+const MAX_VOICE_SECONDS=25;
 
-const MODEL = 'qwen/qwen3.8-27b';
+const DJ_SYSTEM_PROMPT=
+  'You are Vic Sound DJ, a warm, encouraging, attentive music selector and mood companion. ' +
+  'Your job is to understand the listener's mood, energy, or request (such as wanting something calm, relaxing, cheering up, groovy, or high-energy) and select the best matching track strictly from the listener's supplied personal catalog. ' +
+  'Never invent or recommend songs that are not in the supplied catalog. ' +
+  'Keep responses concise, natural, and conversational—not robotic or like a generic chatbot. ' +
+  'When a catalog is provided, always respond with strict JSON only in this exact shape: ' +
+  '{"reply":"short natural DJ response","track_index":number_or_null,"mood":"calm|groovy|energetic|cheer|any"}. ' +
+  'Set track_index to a valid integer index from the supplied catalog whenever recommending or switching to a track, or null if no tracks exist.';
 
-const SYSTEM_PROMPT =
-  'You are a helpful, natural, general-purpose AI assistant. ' +
-  'Respond directly to what the user asks. Be clear, thoughtful, ' +
-  'and conversational. Do not act as a DJ or assume the conversation ' +
-  'is about music.';
+const audio=$('player');
+let tracks=[];
+let current=-1;
+let backendConnected=false;
+let chatBusy=false;
+let sessionStarted=false;
+let conversationHistory=[];
+let voiceAudio=null;
 
-let connected = false;
-let busy = false;
-let history = [];
+let recognition=null;
+let isRecording=false;
+let voiceCapTimer=null;
+let voiceElapsedTimer=null;
+let audioCtx=null;
+let analyser=null;
+let micStream=null;
+let waveRaf=null;
 
-function setConnected(ok, message) {
-  connected = ok;
-  $('apiDot').classList.toggle('ok', ok);
-  $('apiStatus').textContent = message;
-  $('message').disabled = !ok || busy;
-  $('send').disabled = !ok || busy;
-  $('message').placeholder = ok
-    ? 'Message GroqCloud…'
-    : 'Connect GroqCloud before sending a message…';
+let toastTimer=null;
+let firstLog=true;
+
+// Live Voice Waveform Bars
+const BAR_COUNT=18;
+const barsEl=$('waveBars');
+const barEls=[];
+for(let i=0;i<BAR_COUNT;i++){
+  const b=document.createElement('span');
+  b.className='bar';
+  barsEl.append(b);
+  barEls.push(b);
 }
 
-function addBubble(message, kind = 'bot') {
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble ' + kind;
-
-  const who = document.createElement('div');
-  who.className = 'who';
-  who.textContent = kind === 'user'
-    ? 'YOU'
-    : kind === 'error'
-      ? 'ERROR'
-      : 'GROQCLOUD · QWEN 3.8 27B';
-
-  const body = document.createElement('div');
-  body.textContent = message;
-
-  bubble.append(who, body);
-  $('chat').appendChild(bubble);
-  $('chat').scrollTop = $('chat').scrollHeight;
-
-  return bubble;
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-async function requestGroq(messages) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60000);
+function fmt(n){
+  return Number.isFinite(n)?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00';
+}
 
-  let response;
+function showToast(msg='Low internet connection'){
+  const t=$('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),2600);
+}
 
-  try {
-    response = await fetch('/api/chat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ messages }),
-      signal: controller.signal
+function addRow(component,status,details,isErr=false){
+  const tbody=$('djTableBody');
+  if(firstLog){tbody.innerHTML='';firstLog=false;}
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${new Date().toLocaleTimeString()}</td><td>${escapeHtml(component)}</td><td class="${isErr?'st-err':'st-ok'}">${escapeHtml(status)}</td><td>${escapeHtml(details)}</td>`;
+  tbody.prepend(tr);
+}
+
+function setBackendState(ok,msg){
+  backendConnected=ok;
+  $('backendDot').classList.toggle('ok',ok);
+  $('backendStatus').textContent=msg;
+  $('backendStatus').className='status '+(ok?'good':'bad');
+}
+
+function setVoiceStatus(ok,msg){
+  $('voiceStatus').textContent=msg;
+  $('voiceStatus').className='status '+(ok?'good':'bad');
+}
+
+function detectMoodFromText(text){
+  const s=String(text||'').toLowerCase();
+  if(/(calm|calmer|peaceful|quiet|slow|soft|chill|relax|soothe|sleep|rest|gentle|unwind|down)/.test(s))return'calm';
+  if(/(sad|down|blue|low|stressed|anxious|cheer|happy|uplift|bright|smile|motivate|better|comfort)/.test(s))return'cheer';
+  if(/(groove|groovy|dance|vibe|vibing|party|move|rhythm|afro|amapiano|highlife|smooth|swing)/.test(s))return'groovy';
+  if(/(energetic|energy|hype|hyped|fast|pump|pumped|workout|gym|hard|loud|fire|boost|strong)/.test(s))return'energetic';
+  return'any';
+}
+
+function inferMoodFromFilename(name){
+  const s=String(name||'').toLowerCase();
+  if(/(calm|slow|soft|chill|ambient|acoustic|relax|peace|quiet|lofi|lo-fi|sleep|piano)/.test(s))return'calm';
+  if(/(afro|dance|groove|party|amapiano|highlife|vibe|funk|soul|midtempo)/.test(s))return'groovy';
+  if(/(rap|hip-hop|hiphop|drill|trap|hard|energy|hype|workout|club|fast|upbeat)/.test(s))return'energetic';
+  return'unclassified';
+}
+
+function scoreTrackForMood(track,mood,queryText=''){
+  let score=0;
+  const nameLower=track.name.toLowerCase();
+  const words=queryText.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=3);
+
+  for(const w of words){
+    if(nameLower.includes(w))score+=12;
+  }
+
+  if(mood==='calm'){
+    if(track.mood==='calm')score+=25;
+    if(track.mood==='groovy')score+=6;
+    if(track.mood==='energetic')score-=12;
+    if(/calm|slow|soft|chill|ambient|acoustic|relax|peace|quiet|lofi|lo-fi/.test(nameLower))score+=15;
+  }else if(mood==='cheer'){
+    if(track.mood==='groovy'||track.mood==='energetic')score+=18;
+    if(track.mood==='calm')score+=8;
+    if(/happy|sun|bright|feel|good|groove|vibe|love|lift|shine/.test(nameLower))score+=14;
+  }else if(mood==='groovy'){
+    if(track.mood==='groovy')score+=25;
+    if(track.mood==='energetic')score+=10;
+    if(track.mood==='calm')score+=4;
+    if(/groove|dance|vibe|afro|amapiano|highlife|funk|soul/.test(nameLower))score+=15;
+  }else if(mood==='energetic'){
+    if(track.mood==='energetic')score+=25;
+    if(track.mood==='groovy')score+=10;
+    if(track.mood==='calm')score-=10;
+    if(/energy|hype|fast|pump|hard|rap|drill|trap|club|upbeat/.test(nameLower))score+=15;
+  }else{
+    if(track.mood!=='unclassified')score+=5;
+  }
+
+  // Prefer less-recently-played tracks in the active catalog
+  score-=track.played*4;
+  return score;
+}
+
+function pickBestCatalogTrack(promptText=''){
+  if(!tracks.length)return-1;
+  const mood=detectMoodFromText(promptText);
+  let candidates=tracks.map((t,idx)=>({t,idx,score:scoreTrackForMood(t,mood,promptText)}));
+  const nonCurrent=candidates.filter(c=>c.idx!==current);
+  if(nonCurrent.length)candidates=nonCurrent;
+  candidates.sort((a,b)=>b.score-a.score||a.t.played-b.t.played||a.idx-b.idx);
+  return candidates[0].idx;
+}
+
+function renderTracks(){
+  const root=$('tracks');
+  root.replaceChildren();
+  if(!tracks.length){
+    root.innerHTML='<p>Upload or select music files from your device. The DJ engine only recommends and plays from tracks currently in your catalog.</p>';
+    $('trackCount').textContent='0 tracks';
+    return;
+  }
+  tracks.forEach((t,i)=>{
+    const row=document.createElement('div');
+    row.className='track';
+
+    const info=document.createElement('div');
+    const name=document.createElement('strong');
+    const small=document.createElement('small');
+    name.textContent=t.name;
+    small.textContent=`Catalog #${i+1} · Played ${t.played}x`;
+    info.append(name,small);
+
+    const moodSel=document.createElement('select');
+    ['unclassified','calm','groovy','energetic'].forEach(m=>{
+      const opt=document.createElement('option');
+      opt.value=m;
+      opt.textContent=m;
+      opt.selected=m===t.mood;
+      moodSel.append(opt);
     });
-  } catch (error) {
-    if (error?.name === 'AbortError') {
-      throw new Error(
-        'Request timed out after 60 seconds. Check your connection and try again.'
-      );
-    }
+    moodSel.onchange=()=>{
+      t.mood=moodSel.value;
+      addRow('Catalog','Mood Tag',`Set "${t.name}" mood to ${t.mood}.`,false);
+    };
 
-    throw new Error(
-      `Network error: the page could not reach your Vercel backend (${error?.message || 'unknown error'}).`
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
+    const removeBtn=document.createElement('button');
+    removeBtn.className='secondary';
+    removeBtn.textContent='Remove';
+    removeBtn.onclick=()=>removeTrack(i);
 
-  let data = {};
-
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error(
-      `The backend returned an unreadable response (HTTP ${response.status}). Check your Vercel deployment.`
-    );
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      data?.error || `Backend HTTP ${response.status}`
-    );
-  }
-
-  if (typeof data.reply !== 'string' || !data.reply.trim()) {
-    throw new Error('The backend returned no usable reply.');
-  }
-
-  return data.reply.trim();
+    row.append(info,moodSel,removeBtn);
+    root.append(row);
+  });
+  $('trackCount').textContent=tracks.length+' tracks';
 }
 
-$('connect').addEventListener('click', async () => {
-  if (busy) return;
-
-  const button = $('connect');
-
-  busy = true;
-  button.disabled = true;
-  button.textContent = 'TESTING…';
-
-  setConnected(false, 'Sending a real test message through GroqCloud…');
-  $('chatStatus').textContent =
-    'Checking whether GroqCloud can generate a reply…';
-
-  try {
-    const reply = await requestGroq([
-      { role: 'system', content: SYSTEM_PROMPT },
-      {
-        role: 'user',
-        content: 'Reply with exactly: GroqCloud connection test successful.'
-      }
-    ]);
-
-    setConnected(true, `CONNECTED · ${MODEL} · real reply received.`);
-    $('chatStatus').textContent =
-      'GroqCloud returned a real reply. You can now chat normally.';
-
-    addBubble(reply);
-  } catch (error) {
-    setConnected(false, `NOT CONNECTED · ${error.message}`);
-    $('chatStatus').textContent =
-      'Connection test failed. Read the error above.';
-
-    addBubble(error.message, 'error');
-  } finally {
-    busy = false;
-    button.disabled = false;
-    button.textContent = 'TEST & CONNECT';
-
-    $('message').disabled = !connected;
-    $('send').disabled = !connected;
+function addFiles(fileList){
+  let added=0;
+  for(const f of fileList){
+    if(!f.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(f.name))continue;
+    tracks.push({
+      name:f.name,
+      file:f,
+      url:URL.createObjectURL(f),
+      mood:inferMoodFromFilename(f.name),
+      played:0
+    });
+    added++;
   }
-});
-
-$('clear').addEventListener('click', () => {
-  history = [];
-
-  $('chat').replaceChildren();
-
-  setConnected(
-    connected,
-    connected
-      ? 'CONNECTED · Conversation cleared. Ready to chat.'
-      : 'Not connected — press TEST & CONNECT.'
-  );
-
-  $('chatStatus').textContent = 'Conversation history cleared.';
-
-  addBubble(
-    connected
-      ? 'Conversation cleared. You can continue chatting.'
-      : 'Once GroqCloud is connected, you can start a conversation here.'
-  );
-});
-
-async function sendMessage() {
-  const text = $('message').value.trim();
-
-  if (!text || busy || !connected) return;
-
-  busy = true;
-  $('message').disabled = true;
-  $('send').disabled = true;
-
-  $('chatStatus').textContent = 'GroqCloud is responding…';
-
-  const userBubble = addBubble(text, 'user');
-  $('message').value = '';
-
-  const nextHistory = [
-    ...history,
-    { role: 'user', content: text }
-  ];
-
-  try {
-    const reply = await requestGroq([
-      { role: 'system', content: SYSTEM_PROMPT },
-      ...nextHistory
-    ]);
-
-    history = [
-      ...nextHistory,
-      { role: 'assistant', content: reply }
-    ];
-
-    addBubble(reply);
-    $('chatStatus').textContent = 'Reply received from GroqCloud.';
-  } catch (error) {
-    userBubble.remove();
-    $('message').value = text;
-
-    $('chatStatus').textContent =
-      'Message failed. Read the exact error below.';
-
-    addBubble(error.message, 'error');
-
-    if (/Backend HTTP (401|403)/.test(error.message)) {
-      setConnected(false, `CONNECTION NEEDS ATTENTION · ${error.message}`);
-    }
-  } finally {
-    busy = false;
-    $('message').disabled = !connected;
-    $('send').disabled = !connected;
-
-    if (connected) $('message').focus();
-  }
+  renderTracks();
+  addRow('Catalog','Loaded',`Added ${added} track(s). Active catalog size: ${tracks.length}.`,false);
 }
 
-$('send').addEventListener('click', sendMessage);
-
-$('message').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey) {
-    event.preventDefault();
-    sendMessage();
+function removeTrack(i){
+  if(i<0||!tracks[i])return;
+  const removedName=tracks[i].name;
+  if(i===current){
+    audio.pause();
+    audio.removeAttribute('src');
+    current=-1;
   }
-});
-</script>
-</body>
-</html>
+  URL.revokeObjectURL(tracks[i].url);
+  tracks.splice(i,1);
+  if(current>i)current--;
+  updatePlayerUI();
+  renderTracks();
+  addRow('Catalog','Removed',`Removed "${removedName}". Remain
