@@ -633,4 +633,92 @@ async function startMic(){
   },TURN_CAP_MS);
 }
 
+
 /* ---------- events ---------- */
+$('musicFiles').onchange=e=>{addFiles(e.target.files);e.target.value='';};
+$('connect').onclick=connectBackend;
+$('clearChat').onclick=()=>{
+  history=[];
+  $('chatBody').innerHTML=INITIAL_CHAT;
+  $('chatStatus').textContent='Conversation cleared.';
+  log('Chat history cleared.');
+};
+$('verifyVoice').onclick=verifyVoice;
+$('clearVoiceKey').onclick=()=>{
+  $('cartesiaKey').value='';
+  setVoice(false,'Cartesia key cleared. Not verified.');
+  log('Cartesia key cleared.');
+};
+$('openDJ').onclick=openPlayer;
+$('backLibrary').onclick=()=>{
+  $('playerScreen').classList.add('hidden');
+  $('libraryScreen').classList.remove('hidden');
+};
+$('djButton').onclick=showChat;
+$('closeChat').onclick=()=>{
+  $('chatScreen').classList.add('hidden');
+  $('playerScreen').classList.remove('hidden');
+};
+$('send').onclick=()=>{
+  const m=$('message').value.trim();
+  if(!m)return;
+  $('message').value='';
+  djAsk(m);
+};
+$('message').onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();$('send').click();}
+};
+$('mic').onclick=()=>{
+  if(micState.listening){finishMic();return;}
+  startMic();
+};
+
+$('togglePlay').onclick=()=>{
+  if(current<0)playIndex(0);
+  else if(audio.paused)audio.play().catch(()=>{});
+  else audio.pause();
+};
+$('prevTrack').onclick=()=>playIndex(current<=0?tracks.length-1:current-1);
+$('nextTrack').onclick=()=>next();
+audio.onplay=updatePlayer;
+audio.onpause=updatePlayer;
+audio.onended=()=>next();
+audio.ontimeupdate=()=>{
+  if(audio.duration){
+    $('seek').value=audio.currentTime/audio.duration*1000;
+    $('elapsed').textContent=fmt(audio.currentTime);
+    $('duration').textContent=fmt(audio.duration);
+  }
+};
+$('seek').oninput=()=>{
+  if(audio.duration)audio.currentTime=Number($('seek').value)/1000*audio.duration;
+};
+
+$('copyDiagnostics').onclick=async()=>{
+  const report=logs.join('\n')+'\nBackend: '+$('backendStatus').textContent+'\nVoice: '+$('voiceStatus').textContent+'\nUser agent: '+navigator.userAgent;
+  try{await navigator.clipboard.writeText(report);log('Diagnostics copied.');}
+  catch(e){$('diagnostics').textContent=report;log('Clipboard unavailable; copy the visible report manually.');}
+};
+$('clearDiagnostics').onclick=()=>{
+  logs.length=0;
+  $('diagnostics').textContent='Log cleared.';
+  log('Diagnostics log restarted.');
+};
+
+window.addEventListener('online',()=>log('Internet connection detected.'));
+window.addEventListener('offline',()=>log('Device is offline. Backend chat needs internet; local playback remains available.'));
+window.addEventListener('error',e=>log('Browser error: '+e.message));
+window.addEventListener('unhandledrejection',e=>log('Unhandled rejection: '+String(e.reason)));
+
+/* ---------- init ---------- */
+$('voiceIdLabel').textContent=CARTESIA_VOICE_ID;
+$('chatMode').textContent='LOCAL MODE';
+if(TEMP_CARTESIA_KEY){
+  $('cartesiaKey').value=TEMP_CARTESIA_KEY;
+  log('Temporary Cartesia key loaded from source (test only).');
+}
+log('DJ Lab initialised. Backend: /api/chat · '+MODEL+'. Voice: Cartesia '+CARTESIA_MODEL+' (locked voice ID).');
+})();
+</script>
+</body>
+</html>
