@@ -326,4 +326,96 @@ async function speak(text){
   if(!text)return false;
   const key=$('cartesiaKey').value.trim();
   if(!key){
-    $('chatStatus').textContent='Ca
+    $('chatStatus').textContent='Cartesia key missing — the DJ reply is text only.';
+    log('TTS skipped: no Cartesia key.');
+    return false;
+  }
+  const wasPlaying=!audio.paused&&!audio.ended;
+  const oldVol=audio.volume;
+  const micBtn=$('mic'),sendBtn=$('send');
+  micBtn.disabled=true;sendBtn.disabled=true;
+  if(wasPlaying){await fade(0);audio.pause();}
+  let url=null;
+  try{
+    const blob=await cartesiaTTS(text,key);
+    url=URL.createObjectURL(blob);
+    await playTtsUrl(url);
+    return true;
+  }catch(e){
+    log('Cartesia TTS failed: '+e.message);
+    $('chatStatus').textContent='The DJ voice could not speak this reply: '+e.message;
+    return false;
+  }finally{
+    if(url)URL.revokeObjectURL(url);
+    micBtn.disabled=false;sendBtn.disabled=false;
+    if(wasPlaying){
+      audio.volume=0;
+      await audio.play().catch(()=>{});
+      await fade(oldVol);
+    }else{
+      audio.volume=oldVol;
+    }
+  }
+}
+
+/* ---------- chat UI ---------- */
+function addBubble(text,kind='dj'){
+  const div=document.createElement('div');div.className='reply '+kind;
+  const who=document.createElement('div');who.className='who';
+  who.textContent=kind==='user'?'YOU':'VIC SOUND DJ';
+  const body=document.createElement('div');body.textContent=text;
+  div.append(who,body);
+  $('chatBody').append(div);
+  $('chatBody').scrollTop=$('chatBody').scrollHeight;
+  return div;
+}
+function loading(on,msg='DJ is thinking…'){
+  const s=$('chatStatus');
+  s.innerHTML=on?'<span class="loading"><i class="spinner"></i>'+msg+'</span>':msg;
+  $('send').disabled=on;$('mic').disabled=on;$('message').disabled=on;
+}
+
+/* ---------- connection / voice verification ---------- */
+async function connectBackend(){
+  if(chatBusy)return;
+  const b=$('connect');b.disabled=true;b.textContent='TESTING…';
+  setBackend(false,'Testing /api/chat …');
+  try{
+    const reply=await requestChat([
+      {role:'system',content:'You are a connection test. Reply with exactly the requested sentence.'},
+      {role:'user',content:'Reply with exactly: Vic Sound DJ connection successful.'}
+    ]);
+    setBackend(true,'✓ Connected · '+MODEL+' · real reply received.');
+    log('BACKEND OK — '+reply.slice(0,120));
+  }catch(e){
+    setBackend(false,'✕ '+e.message);
+    log('BACKEND FAIL — '+e.message);
+  }finally{
+    b.disabled=false;b.textContent='TEST & CONNECT';
+  }
+}
+async function verifyVoice(){
+  const key=$('cartesiaKey').value.trim();
+  if(!key){setVoice(false,'✕ Enter your Cartesia API key first.');return;}
+  const b=$('verifyVoice');b.disabled=true;b.textContent='VERIFYING…';
+  setVoice(false,'Testing Cartesia voice…');
+  try{
+    const info=await cartesiaVoiceGet(key);
+    const name=info?.name||'locked voice';
+    let url=null;
+    try{
+      const blob=await cartesiaTTS('Vic Sound voice check. If you can hear this, the DJ is ready.',key);
+      url=URL.createObjectURL(blob);
+      await playTtsUrl(url);
+    }finally{
+      if(url)URL.revokeObjectURL(url);
+    }
+    setVoice(true,'✓ Connected · '+CARTESIA_MODEL+' · '+name);
+    log('CARTESIA OK — voice verified: '+name);
+  }catch(e){
+    setVoice(false,'✕ '+e.message);
+    log('CARTESIA FAIL — '+e.message);
+  }finally{
+    b.disabled=false;b.textContent='VERIFY VOICE';
+  }
+      }
