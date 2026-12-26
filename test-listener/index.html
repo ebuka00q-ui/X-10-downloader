@@ -1,8 +1,944 @@
-<!doctype html>
-<html>
 
-<h1>Look love you too much. but I don't know if you like me </h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080b09">
+<title>Vic Sound API Diagnostic Centre</title>
 
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #080b09;
+  --panel: #111813;
+  --line: #2b3b30;
+  --green: #91ffad;
+  --red: #ff7777;
+  --yellow: #ffd477;
+  --muted: #9aab9f;
+  --white: #edf5ef;
+}
 
-  
-</html>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at top, #17291c, var(--bg) 55%);
+  color: var(--white);
+  font: 15px/1.5 system-ui, Arial, sans-serif;
+}
+
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 20px 13px 55px;
+}
+
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.logo {
+  border: 1px solid #4b7957;
+  border-radius: 12px;
+  padding: 9px 11px;
+  color: var(--green);
+  font-weight: 900;
+}
+
+.tag {
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--green);
+  font-weight: 800;
+}
+
+h1 {
+  font-size: clamp(23px, 5vw, 34px);
+  margin: 2px 0;
+}
+
+h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+p { color: var(--muted); margin: 6px 0; }
+
+.panel {
+  background: linear-gradient(145deg, #121b15, #0c120e);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 15px;
+  margin-top: 14px;
+}
+
+.notice {
+  border-left: 3px solid var(--yellow);
+  background: #211b0e;
+  padding: 10px;
+  border-radius: 7px;
+  color: #f3dfb2;
+  font-size: 13px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+label {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+input {
+  width: 100%;
+  background: #080d0a;
+  border: 1px solid #34463a;
+  border-radius: 9px;
+  padding: 11px;
+  color: white;
+  font: inherit;
+}
+
+button {
+  background: #14251a;
+  color: var(--green);
+  border: 1px solid #46634c;
+  border-radius: 9px;
+  padding: 10px 13px;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--green);
+  color: #07110a;
+}
+
+button:disabled { opacity: .45; }
+
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.stat {
+  background: #080e0a;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px;
+}
+
+.stat b {
+  display: block;
+  font-size: 22px;
+}
+
+.stat small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.green { color: var(--green); }
+.red { color: var(--red); }
+.yellow { color: var(--yellow); }
+.blue { color: #8bc5ff; }
+
+.tablewrap {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 10px;
+}
+
+table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  background: #0b100d;
+}
+
+th, td {
+  padding: 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #263229;
+  font-size: 13px;
+}
+
+th {
+  background: #142018;
+  color: #bdcbbf;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+tr:last-child td { border: 0; }
+
+.detail {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #c4d0c7;
+}
+
+.status {
+  font-weight: 900;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.log {
+  background: #080d0a;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 230px;
+  overflow: auto;
+  font: 12px/1.5 monospace;
+  color: #c6d4ca;
+}
+
+.progress {
+  height: 6px;
+  background: #263229;
+  border-radius: 10px;
+  margin-top: 12px;
+  overflow: hidden;
+}
+
+.bar {
+  height: 100%;
+  width: 0;
+  background: var(--green);
+}
+
+audio {
+  width: 100%;
+  max-width: 350px;
+}
+
+ul {
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media(max-width:580px) {
+  .fields { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  main { padding: 14px 9px 40px; }
+  .panel { padding: 12px; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header>
+  <div class="logo">V-S</div>
+  <div>
+    <div class="tag">VIC SOUND · TEST LISTENER</div>
+    <h1>API Diagnostic Centre</h1>
+    <p>Test the deployed backend and identify problems.</p>
+  </div>
+</header>
+
+<section class="panel">
+  <h2>Before testing</h2>
+
+  <div class="notice">
+    This page will not display or copy your secret values.
+    Your Creator password is used only in memory for protected
+    route checks. The tests will not create database records,
+    upload files or delete files.
+  </div>
+
+  <div class="fields">
+    <div>
+      <label for="password">Creator password (optional)</label>
+      <input
+        id="password"
+        type="password"
+        autocomplete="off"
+        placeholder="Enter Creator password"
+      >
+    </div>
+
+    <div>
+      <label>Current deployment</label>
+      <input id="origin" readonly>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="run">
+      Run all safe tests
+    </button>
+
+    <button id="stop" disabled>
+      Stop after current test
+    </button>
+
+    <button id="copy">
+      Copy report
+    </button>
+
+    <button id="download">
+      Download report
+    </button>
+  </div>
+
+  <div class="progress">
+    <div class="bar" id="bar"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <b id="total">0</b>
+      <small>RECORDED</small>
+    </div>
+
+    <div class="stat">
+      <b class="green" id="pass">0</b>
+      <small>PASS</small>
+    </div>
+
+    <div class="stat">
+      <b class="red" id="fail">0</b>
+      <small>FAIL</small>
+    </div>
+
+    <div class="stat">
+      <b class="yellow" id="other">0</b>
+      <small>WARN / NOT TESTED</small>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Full test record</h2>
+
+  <p>
+    Every test records its result, HTTP evidence,
+    likely cause and next check.
+  </p>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Service / test</th>
+          <th>Result</th>
+          <th>Evidence and explanation</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+
+      <tbody id="rows">
+        <tr>
+          <td colspan="4">No tests yet.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Cartesia voice sample</h2>
+
+  <p>
+    Five sentences will be sent to the existing
+    /api/dj-voice route.
+  </p>
+
+  <div class="log" id="sample">
+Hello, welcome to Vic Sound.
+I am your music companion.
+Tell me what kind of music you feel like hearing today.
+I can help you discover songs in the Vic Sound catalogue.
+Let's make this listening session a good one.
+  </div>
+
+  <div class="actions">
+    <button id="voice">Generate voice sample</button>
+  </div>
+
+  <audio id="audio" controls></audio>
+
+  <p id="voiceInfo">Voice test has not run.</p>
+</section>
+
+<section class="panel">
+  <h2>Activity log</h2>
+  <div class="log" id="activity">Diagnostic page ready.</div>
+</section>
+
+<section class="panel">
+  <h2>Checks requiring additional backend support</h2>
+
+  <ul>
+    <li>Check every Vercel environment variable without exposing its value.</li>
+    <li>Verify both Backblaze B2 buckets and their access permissions.</li>
+    <li>Inspect the Supabase table structures and required columns.</li>
+    <li>Perform a real test upload and cleanup after we agree on the procedure.</li>
+  </ul>
+
+  <p>
+    These checks will not be falsely marked PASS just because
+    an API route responds.
+  </p>
+</section>
+
+<p style="text-align:center;font-size:11px;color:#718077">
+  Vic Sound internal diagnostic
+</p>
+
+</main>
+
+<script>
+(() => {
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const origin = location.origin;
+$("origin").value = origin;
+
+const records = [];
+
+let stopped = false;
+let running = false;
+let audioUrl = null;
+
+const sample =
+"Hello, welcome to Vic Sound. " +
+"I am your music companion. " +
+"Tell me what kind of music you feel like hearing today. " +
+"I can help you discover songs in the Vic Sound catalogue. " +
+"Let's make this listening session a good one.";
+
+function log(message) {
+  $("activity").textContent =
+    "[" + new Date().toLocaleTimeString() + "] " +
+    message + "\n" + $("activity").textContent;
+}
+
+function clean(value) {
+  return String(value ?? "")
+    .replace(/Bearer\s+[^\s]+/gi, "Bearer [REDACTED]")
+    .replace(
+      /(api[_-]?key|secret|password|token)(["'\s:=]+)[^,"'\s}]+/gi,
+      "$1$2[REDACTED]"
+    )
+    .slice(0, 1800);
+}
+
+function explain(status, body) {
+  const message =
+    typeof body === "string"
+      ? body
+      : body?.error || body?.message || "";
+
+  if (status === 400) {
+    return "HTTP 400: The route rejected the request. " +
+      "Check the request format and validation rules. " + clean(message);
+  }
+
+  if (status === 401) {
+    return "HTTP 401: Creator authorization failed. " +
+      "Check the password and CREATOR_ACCESS_PASSWORD in Vercel. " +
+      "The password itself is not recorded.";
+  }
+
+  if (status === 403) {
+    return "HTTP 403: Permission denied. Check credential " +
+      "permissions, bucket policies or route authorization. " + clean(message);
+  }
+
+  if (status === 404) {
+    return "HTTP 404: Route or requested record not found. " +
+      "Check deployment and required database records. " + clean(message);
+  }
+
+  if (status === 405) {
+    return "HTTP 405: Wrong HTTP method for this route.";
+  }
+
+  if (status === 429) {
+    return "HTTP 429: Provider quota or rate limit. " +
+      "Check provider usage.";
+  }
+
+  if (status >= 500) {
+    return "HTTP " + status +
+      ": Backend or upstream error. Possible causes include " +
+      "missing environment variables, Supabase query/schema errors, " +
+      "invalid provider credentials or provider outage. " +
+      "Check Vercel Function Logs. Public error: " + clean(message);
+  }
+
+  return "HTTP " + status + ". " + clean(message);
+}
+
+async function request(url, options = {}, timeout = 25000) {
+  const controller = new AbortController();
+
+  const timer = setTimeout(
+    () => controller.abort(),
+    timeout
+  );
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      cache: "no-store"
+    });
+
+    const type = response.headers.get("content-type") || "";
+
+    let body;
+
+    if (type.includes("application/json")) {
+      body = await response.json().catch(() => ({
+        error: "Invalid JSON response"
+      }));
+    } else if (type.includes("audio/")) {
+      body = await response.blob();
+    } else {
+      body = await response.text();
+    }
+
+    return { response, type, body };
+
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw Error(
+        "Request timed out. Check deployment response time, " +
+        "internet connection or upstream timeout."
+      );
+    }
+
+    throw Error(
+      "Network error: " + error.message +
+      ". Check internet, DNS, TLS and Vercel availability."
+    );
+
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function headers() {
+  const result = {
+    "Content-Type": "application/json"
+  };
+
+  if ($("password").value) {
+    result["x-creator-password"] = $("password").value;
+  }
+
+  return result;
+}
+
+function record(name, status, detail, duration) {
+  records.push({
+    name,
+    status,
+    detail: clean(detail),
+    duration: duration + " ms",
+    time: new Date().toISOString()
+  });
+
+  render();
+
+  log(status + " — " + name + " — " + detail);
+}
+
+function render() {
+  const rows = $("rows");
+  rows.innerHTML = "";
+
+  records.forEach(item => {
+    const tr = document.createElement("tr");
+
+    const name = document.createElement("td");
+    name.textContent = item.name;
+
+    const status = document.createElement("td");
+    const badge = document.createElement("b");
+
+    badge.className =
+      "status " +
+      (item.status === "PASS"
+        ? "green"
+        : item.status === "FAIL"
+          ? "red"
+          : item.status === "WARNING"
+            ? "yellow"
+            : "blue");
+
+    badge.textContent = item.status.replace("_", " ");
+    status.appendChild(badge);
+
+    const detail = document.createElement("td");
+    detail.className = "detail";
+    detail.textContent = item.detail;
+
+    const duration = document.createElement("td");
+    duration.textContent = item.duration;
+
+    tr.append(name, status, detail, duration);
+    rows.appendChild(tr);
+  });
+
+  const pass = records.filter(x => x.status === "PASS").length;
+  const fail = records.filter(x => x.status === "FAIL").length;
+
+  $("total").textContent = records.length;
+  $("pass").textContent = pass;
+  $("fail").textContent = fail;
+  $("other").textContent = records.length - pass - fail;
+
+  $("bar").style.width =
+    Math.min(100, records.length / 13 * 100) + "%";
+}
+
+async function api(path, method = "GET", body) {
+  const options = {
+    method,
+    headers: headers()
+  };
+
+  if (body) {
+    options.body = JSON.stringify(body);
+  }
+
+  const result = await request(path, options);
+  const response = result.response;
+
+  if (!response.ok) {
+    throw Error(explain(response.status, result.body));
+  }
+
+  if (!result.type.includes("application/json")) {
+    throw Error(
+      "Received something other than JSON. " +
+      "Vercel may be serving a fallback page instead of the API."
+    );
+  }
+
+  return result.body;
+}
+
+async function runOne(name, fn) {
+  if (stopped) return;
+
+  const start = performance.now();
+
+  try {
+    const result = await fn();
+
+    record(
+      name,
+      result.status || "PASS",
+      result.detail || "Completed.",
+      Math.round(performance.now() - start)
+    );
+
+  } catch (error) {
+    record(
+      name,
+      "FAIL",
+      error.message,
+      Math.round(performance.now() - start)
+    );
+  }
+}
+
+async function run() {
+  if (running) return;
+
+  running = true;
+  stopped = false;
+
+  records.length = 0;
+  render();
+
+  $("run").disabled = true;
+  $("stop").disabled = false;
+
+  const tests = [
+
+    [
+      "Vercel · API route reachability",
+      async () => {
+        const result = await request("/api/dj-config");
+
+        if (!result.response.ok) {
+          throw Error(
+            explain(result.response.status, result.body)
+          );
+        }
+
+        if (!result.type.includes("application/json")) {
+          throw Error("API route did not return JSON.");
+        }
+
+        return {
+          detail:
+            "GET /api/dj-config returned HTTP " +
+            result.response.status +
+            " and JSON. Deployment route responds."
+        };
+      }
+    ],
+
+    [
+      "Supabase · active DJ configuration",
+      async () => {
+        const data = await api("/api/dj-config");
+
+        if (!data.configuration) {
+          throw Error(
+            "No configuration returned. Check whether an active " +
+            "dj_configuration row exists."
+          );
+        }
+
+        return {
+          detail:
+            "Active DJ configuration successfully read through " +
+            "the backend. Public-safe configuration returned."
+        };
+      }
+    ],
+
+    [
+      "Supabase · releases table",
+      async () => {
+        const data = await api("/api/releases");
+
+        if (!Array.isArray(data.releases)) {
+          throw Error("Expected a releases array.");
+        }
+
+        return {
+          detail:
+            "Release query succeeded. Listener-visible releases: " +
+            data.releases.length +
+            ". This does not inspect every database column."
+        };
+      }
+    ],
+
+    [
+      "Supabase · songs table",
+      async () => {
+        const data = await api("/api/songs");
+
+        if (!Array.isArray(data.songs)) {
+          throw Error("Expected a songs array.");
+        }
+
+        return {
+          detail:
+            "Song query succeeded. Listener-visible songs: " +
+            data.songs.length +
+            ". Linked-release visibility filtering was exercised."
+        };
+      }
+    ],
+
+    [
+      "Creator authentication · releases",
+      async () => {
+        if (!$("password").value) {
+          return {
+            status: "NOT_TESTED",
+            detail: "No Creator password entered."
+          };
+        }
+
+        const data = await api("/api/releases");
+
+        return {
+          detail:
+            "Creator header accepted. Returned releases: " +
+            (data.releases?.length ?? "unknown")
+        };
+      }
+    ],
+
+    [
+      "Creator authentication · songs",
+      async () => {
+        if (!$("password").value) {
+          return {
+            status: "NOT_TESTED",
+            detail: "No Creator password entered."
+          };
+        }
+
+        const data = await api("/api/songs");
+
+        return {
+          detail:
+            "Creator header accepted. Returned songs: " +
+            (data.songs?.length ?? "unknown")
+        };
+      }
+    ],
+
+    [
+      "Backblaze · music bucket URL signing",
+      async () => {
+        if (!$("password").value) {
+          return {
+            status: "NOT_TESTED",
+            detail: "Creator password required. No request made."
+          };
+        }
+
+        const data = await api(
+          "/api/storage",
+          "POST",
+          {
+            action: "create-upload-url",
+            asset: "music",
+            contentType: "audio/mpeg"
+          }
+        );
+
+        if (!data.uploadUrl || !data.storageKey) {
+          throw Error("No upload URL or storage key returned.");
+        }
+
+        return {
+          status: "WARNING",
+          detail:
+            "Music bucket signed upload URL generated. " +
+            "This proves URL signing works, NOT that a real upload " +
+            "or bucket listing works. No file was uploaded."
+        };
+      }
+    ],
+
+    [
+      "Backblaze · covers bucket URL signing",
+      async () => {
+        if (!$("password").value) {
+          return {
+            status: "NOT_TESTED",
+            detail: "Creator password required. No request made."
+          };
+        }
+
+        const data = await api(
+          "/api/storage",
+          "POST",
+          {
+            action: "create-upload-url",
+            asset: "cover",
+            contentType: "image/png"
+          }
+        );
+
+        if (!data.uploadUrl || !data.storageKey) {
+          throw Error("No cover upload URL returned.");
+        }
+
+        return {
+          status: "WARNING",
+          detail:
+            "Cover bucket signed URL generated. " +
+            "Actual upload and bucket listing are not verified."
+        };
+      }
+    ],
+
+    [
+      "Backblaze · actual bucket access",
+      async () => ({
+        status: "NOT_TESTED",
+        detail:
+          "The current storage API has no bucket HeadBucket or " +
+          "bucket-list diagnostic action. A protected server-side " +
+          "check is needed for both B2 buckets."
+      })
+    ],
+
+    [
+      "Vercel · environment variable audit",
+      async () => ({
+        status: "NOT_TESTED",
+        detail:
+          "Browser JavaScript cannot inspect server environment " +
+          "variables. A protected server-side diagnostic must " +
+          "report present/missing only, never secret values."
+      })
+    ],
+
+    [
+      "GroqCloud · live completion",
+      async () => {
+        const data = await api(
+          "/api/chat",
+          "POST",
+          {
+            messages: [
+              {
+                role: "user",
+                content:
+                  "Please reply with exactly: Vic Sound Groq test successful."
+              }
+            ]
+          }
+        );
+
+        if (
+          typeof data.reply !== "string" ||
+          !data.reply.trim()
+        ) {
+          throw Error(
+            "No reply returned. Check active DJ configuration, " +
+            "Supabase catalogue queries, GROQ_API_KEY and Groq model availability."
+          );
+        }
+
+        return {
+          detail:
+            "Live Groq response received: " +
+            data.reply.slice(0, 450)
+        };
+      }
+    ],
+
+    [
+      "Cartesia · five-sentence MP3 generation",
+      async () => {
+        const result = await request(
+          "/api/
