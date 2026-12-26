@@ -1,594 +1,145 @@
-    <!-- SECTION 1: DOCUMENT START, PAGE DESIGN, AND MAIN LAYOUT-->
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#050805">
-    <title>Vic Sound API Diagnostic Centre</title>
-    <style>
-    :root {
-      color-scheme: dark;
-      --bg:#050805; --panel:#101610; --line:#263326;
-      --green:#39f56b; --muted:#9ba99c; --red:#ff6262;
-      --yellow:#f4ca55; --white:#f2f7f2;
-    }
-    * { box-sizing:border-box; }
-    body {
-      margin:0; padding:18px; background:var(--bg); color:var(--white);
-      font-family:Arial,sans-serif; line-height:1.5;
-    }
-    main { max-width:900px; margin:auto; }
-    header { padding:12px 0 20px; }
-    h1 { font-size:25px; margin:0 0 5px; color:var(--green); }
-    h2 { font-size:18px; margin:0 0 12px; }
-    p { color:var(--muted); font-size:14px; }
-    .panel {
-      background:var(--panel); border:1px solid var(--line);
-      border-radius:13px; padding:16px; margin:14px 0;
-    }
-    input {
-      display:block; width:100%; padding:13px; margin:8px 0 12px;
-      background:#080d08; color:white; border:1px solid #405340;
-      border-radius:8px; font-size:16px;
-    }
-    button {
-      background:var(--green); color:#061006; border:0; border-radius:8px;
-      padding:12px 15px; font-weight:bold; font-size:14px; margin:4px 4px 4px 0;
-    }
-    button.secondary { background:#263326; color:white; }
-    button:disabled { opacity:.45; }
-    .small { font-size:12px; }
-    .status { font-weight:bold; font-size:13px; }
-    .pass { color:var(--green); }
-    .fail { color:var(--red); }
-    .warn { color:var(--yellow); }
-    .muted { color:var(--muted); }
-    table { width:100%; border-collapse:collapse; font-size:13px; }
-    th,td { text-align:left; padding:10px 7px; border-bottom:1px solid var(--line); vertical-align:top; }
-    th { color:var(--muted); }
-    #log {
-      white-space:pre-wrap; overflow-wrap:anywhere; max-height:230px;
-      overflow:auto; background:#080d08; padding:12px; border-radius:8px;
-      font:12px monospace; color:#c7d6c7;
-    }
-    .counts { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; }
-    .counts strong { color:var(--green); }
-    .note {
-      border-left:3px solid var(--yellow); padding:8px 12px;
-      background:#171609; color:#e6dcae; font-size:13px;
-    }
-    </style>
-    </head>
-    <body>
-    <main>
-    <header>
-      <h1>VIC SOUND</h1>
-      <div class="muted">API Diagnostic Centre</div>
-      <p>Test the backend connections before continuing with the Creator system.</p>
-    </header>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080b09">
+<title>Vic Sound — Backend Test</title>
+<style>
+:root{color-scheme:dark;--bg:#080b09;--panel:#111713;--line:#26342b;--green:#39f28b;--muted:#9ba99f;--red:#ff6b6b;--yellow:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef7f0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:22px 16px 18px;background:#0d130f;border-bottom:1px solid var(--line)}
+.wrap{width:min(900px,100%);margin:auto;padding:0 14px}
+h1{font-size:23px;margin:0;color:var(--green)}header p{margin:6px 0 0;color:var(--muted);font-size:13px}
+main{padding:18px 0 50px}.panel,.endpoint{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:15px;margin-bottom:13px}
+h2{font-size:16px;margin:0 0 10px}label{display:block;color:#c7d4ca;font-size:13px;margin:10px 0 5px}
+input,select,textarea{width:100%;background:#080d0a;color:#f1f7f2;border:1px solid #35483a;border-radius:8px;padding:11px;font:inherit}
+textarea{min-height:105px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+button{background:var(--green);color:#06130b;border:0;border-radius:8px;padding:10px 14px;font-weight:750;cursor:pointer}
+button.secondary{background:#26352b;color:#eaf5ed}button:disabled{opacity:.55;cursor:wait}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:130px}
+.small{font-size:12px;color:var(--muted)}.status{font-weight:700;font-size:13px;margin:9px 0 4px}.pending{color:var(--yellow)}.ok{color:var(--green)}.bad{color:var(--red)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#070a08;border:1px solid #243129;padding:10px;border-radius:8px;font-size:12px;max-height:260px;overflow:auto;margin:8px 0 0}
+.endpoint h3{font-size:15px;margin:0}.path{font-family:ui-monospace,monospace;color:var(--green);font-size:12px}
+.endpoint-top{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.endpoint .controls{display:grid;grid-template-columns:105px 1fr auto;gap:8px;margin-top:10px}
+@media(max-width:520px){.endpoint .controls{grid-template-columns:1fr 1fr}.endpoint .controls button{grid-column:1/-1}}
+.notice{border-left:3px solid var(--yellow);padding:8px 11px;background:#1b1a11;color:#e9dfbb;font-size:12px;margin-top:10px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:12px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>VIC-SOUND / BACKEND TEST</h1>
+<p>Standalone diagnostic page · Uses root-level /api routes · No dependency on the test-listener folder</p>
+</div></header>
+<main class="wrap">
+<section class="panel">
+<h2>Connection and Creator access</h2>
+<div class="small">This page and the API must be deployed from the repository root. The password is kept only in this page's memory and sent in the request header when you run a test. It is never printed in the results.</div>
+<label for="creatorPassword">Creator access password (optional for public tests)</label>
+<input id="creatorPassword" type="password" autocomplete="off" placeholder="Enter the exact Vercel CREATOR_ACCESS_PASSWORD">
+<div class="row" style="margin-top:10px">
+<button id="runAll">Run public API checks</button>
+<button class="secondary" id="clearResults">Clear results</button>
+</div>
+<div id="origin" class="small" style="margin-top:10px"></div>
+<div class="notice">Do not paste API keys or Supabase service-role keys here. Only enter the Creator access password if you want to test Creator authorization.</div>
+</section>
 
-    <section class="panel">
-      <h2>Deployment information</h2>
-      <div class="small">Website address</div>
-      <div id="origin" class="muted"></div>
-      <p>This page tests the API routes on the same Vercel deployment.</p>
-    </section>
+<section class="panel">
+<h2>API endpoint checks</h2>
+<p class="small">Each request goes to the root path, for example <code>/api/dj-config</code>, even though this HTML file is separate from the main Listener. GET is used by default. Choose POST and enter the expected JSON body when an endpoint requires it.</p>
+<div id="endpoints"></div>
+</section>
 
-    //== SECTION 2: CREATOR PASSWORD VERIFICATION
-    <section class="panel">
-      <h2>Creator password verification</h2>
-      <p>Enter the exact value saved in Vercel as <b>CREATOR_ACCESS_PASSWORD</b>.</p>
-      <input id="creatorPassword" type="password" autocomplete="off"
-        placeholder="Enter Creator password">
-      <button id="verifyPassword">Verify Creator Password</button>
-      <div id="passwordResult" class="status muted">Not tested yet.</div>
-      <p class="small">Your password is sent only in the authentication header to your own backend. It is never displayed in the report or returned to this page.</p>
-    </section>
+<section class="panel">
+<h2>How this page connects to the project</h2>
+<ul class="small">
+<li>HTML location: repository root (for example <code>/backend-test.html</code>).</li>
+<li>API location: repository root <code>/api/</code>.</li>
+<li>Dependencies: root <code>package.json</code>; Vercel installs these during deployment.</li>
+<li>All API URLs in this page begin with <code>/api/</code>, not <code>api/</code> or <code>/test-listener/api/</code>.</li>
+</ul>
+</section>
+</main>
+<footer>Vic Sound diagnostic · Results show response status and safe response text only.</footer>
+<script>
+"use strict";
 
-    //== SECTION 3: PHONE FINGERPRINT AND PASSKEY COMPATIBILITY
-    <section class="panel">
-      <h2>Fingerprint / passkey compatibility</h2>
-      <p>A phone's existing fingerprint can approve a Vic Sound passkey, but Vic Sound must register that passkey first.</p>
-      <button id="checkBiometric" class="secondary">Check Phone Support</button>
-      <div id="biometricResult" class="status muted">Not tested yet.</div>
-      <div class="note" style="margin-top:12px">
-        This browser check cannot prove that your fingerprint specifically will be used. Android may approve a passkey using fingerprint, face recognition, or the phone's screen lock, depending on its settings.
+const endpoints = [
+  {name:"DJ configuration",path:"/api/dj-config",method:"GET",body:"",note:"GET checks the public active DJ configuration. If a Creator password is entered, it is sent as x-creator-password."},
+  {name:"Releases",path:"/api/releases",method:"GET",body:"",note:"GET checks the releases endpoint. Creator password is included when supplied."},
+  {name:"Songs",path:"/api/songs",method:"GET",body:"",note:"GET checks the songs endpoint. Creator password is included when supplied."},
+  {name:"DJ chat",path:"/api/chat",method:"POST",body:JSON.stringify({message:"Hello DJ. Reply with a short connection test."},null,2),note:"Example POST body provided. Adjust it if your chat endpoint expects different fields."},
+  {name:"DJ voice",path:"/api/dj-voice",method:"POST",body:JSON.stringify({text:"Vic Sound voice connection test."},null,2),note:"Example POST body provided. This may generate audio and consume voice-provider usage."},
+  {name:"Storage signing",path:"/api/storage",method:"POST",body:JSON.stringify({action:"upload",type:"music",fileName:"vic-sound-test.mp3",contentType:"audio/mpeg"},null,2),note:"Example only. The storage endpoint may require a different action or field names. This test requests a signed URL; it does not upload a file."}
+];
+
+const root = document.getElementById("endpoints");
+const safeText = value => String(value ?? "").replace(/(Bearer\\s+)[^\\s"'`]+/gi,"$1[REDACTED]").replace(/((?:api[_-]?key|service[_-]?role[_-]?key|application[_-]?key|secret|password)\\s*["']?\\s*[:=]\\s*["']?)[^\\s"',}]+/gi,"$1[REDACTED]");
+document.getElementById("origin").textContent = "Current page: " + location.origin + location.pathname;
+
+function renderEndpoints(){
+  root.innerHTML = "";
+  endpoints.forEach((ep,i)=>{
+    const card=document.createElement("article");
+    card.className="endpoint";
+    card.innerHTML=`
+      <div class="endpoint-top"><div><h3>${ep.name}</h3><div class="path">${ep.path}</div></div><div class="status pending" id="status-${i}">NOT RUN</div></div>
+      <div class="small">${ep.note}</div>
+      <div class="controls">
+        <select id="method-${i}" aria-label="HTTP method"><option>GET</option><option>POST</option><option>PATCH</option></select>
+        <input id="body-${i}" aria-label="JSON request body" value="">
+        <button id="test-${i}">Test endpoint</button>
       </div>
-      <table style="margin-top:12px">
-        <tr><td>Passkey registration</td><td class="warn">NOT TESTED — backend endpoint required</td></tr>
-        <tr><td>Repeat passkey authentication</td><td class="warn">NOT TESTED — backend endpoint required</td></tr>
-      </table>
-      <p class="small">We have not yet added the WebAuthn challenge, registration, credential-storage, and verification routes. This page will not pretend those operations have succeeded.</p>
-    </section>
+      <details style="margin-top:8px"><summary class="small">Edit / view JSON body</summary><textarea id="json-${i}" spellcheck="false"></textarea></details>
+      <pre id="result-${i}" hidden></pre>`;
+    root.appendChild(card);
+    document.getElementById(`method-${i}`).value=ep.method;
+    document.getElementById(`body-${i}`).value=ep.body ? "JSON body below" : "No request body";
+    document.getElementById(`json-${i}`).value=ep.body;
+    document.getElementById(`test-${i}`).addEventListener("click",()=>runEndpoint(i));
+  });
+}
 
-    //== SECTION 4: DIAGNOSTIC CONTROLS, COUNTERS, RESULTS, VOICE PLAYER, AND LOG
-    <section class="panel">
-      <h2>Run backend diagnostics</h2>
-      <p>Provider tests make real requests to GroqCloud and Cartesia. Cartesia generates a short audio sample. Storage tests request signed upload URLs only; they do not upload or delete files.</p>
-      <button id="runAll">Run All Available Tests</button>
-      <button id="stopTests" class="secondary" disabled>Stop After Current Test</button>
-      <button id="copyReport" class="secondary">Copy Report</button>
-      <button id="downloadReport" class="secondary">Download Report</button>
-      <div class="counts" style="margin:14px 0">
-        <span>PASS: <strong id="passCount">0</strong></span>
-        <span>FAIL: <strong id="failCount">0</strong></span>
-        <span>WARNING: <strong id="warnCount">0</strong></span>
-        <span>NOT TESTED: <strong id="skipCount">0</strong></span>
-      </div>
-      <div id="overall" class="status muted">Waiting to start.</div>
-    </section>
+async function runEndpoint(i){
+  const ep=endpoints[i], button=document.getElementById(`test-${i}`), status=document.getElementById(`status-${i}`), output=document.getElementById(`result-${i}`);
+  const method=document.getElementById(`method-${i}`).value;
+  const raw=document.getElementById(`json-${i}`).value.trim();
+  const password=document.getElementById("creatorPassword").value;
+  const headers={"Accept":"application/json"};
+  if(password) headers["x-creator-password"]=password;
+  const options={method,headers,cache:"no-store"};
+  if(!["GET","HEAD"].includes(method)){
+    headers["Content-Type"]="application/json";
+    if(raw){try{options.body=JSON.stringify(JSON.parse(raw));}catch(e){status.textContent="INVALID JSON";status.className="status bad";output.hidden=false;output.textContent="The request body is not valid JSON: "+e.message;return;}}
+  }
+  button.disabled=true;status.textContent="RUNNING…";status.className="status pending";output.hidden=false;output.textContent="Sending request to "+ep.path;
+  try{
+    const response=await fetch(ep.path,options);
+    const text=await response.text();
+    let formatted=text;
+    try{formatted=JSON.stringify(JSON.parse(text),null,2);}catch(_){}
+    status.textContent=`HTTP ${response.status} ${response.ok?"— RESPONSE RECEIVED":"— REQUEST FAILED"}`;
+    status.className="status "+(response.ok?"ok":"bad");
+    output.textContent=safeText(formatted || "(empty response)");
+  }catch(error){
+    status.textContent="NETWORK / FETCH ERROR";status.className="status bad";
+    output.textContent=safeText(error && error.message ? error.message : String(error));
+  }finally{button.disabled=false;}
+}
 
-    <section class="panel">
-      <h2>Detailed test results</h2>
-      <table>
-        <thead><tr><th>Test</th><th>Status</th><th>Details</th></tr></thead>
-        <tbody id="results">
-          <tr><td colspan="3" class="muted">No tests have been run.</td></tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section class="panel">
-      <h2>Cartesia voice playback</h2>
-      <p>The voice test is included in the full diagnostic run. If it succeeds, the generated audio will appear here.</p>
-      <audio id="voicePlayer" controls style="width:100%;display:none"></audio>
-      <div id="voiceStatus" class="muted small">No voice sample generated yet.</div>
-    </section>
-
-    <section class="panel">
-      <h2>Activity log</h2>
-      <div id="log">Diagnostic page loaded.</div>
-    </section>
-
-    <footer>
-      Vic Sound diagnostic page. No database records are created or modified by these tests.
-    </footer>
-    </main>
-
-    //== SECTION 5: JAVASCRIPT SETUP, SAFE REQUESTS, AND PASSWORD TEST
-    <script>
-    "use strict";
-
-    const $ = id => document.getElementById(id);
-    const origin = location.origin;
-    $("origin").textContent = origin;
-
-    let results = [];
-    let running = false;
-    let stopped = false;
-    let voiceObjectUrl = null;
-
-    function log(message) {
-      const time = new Date().toLocaleTimeString();
-      $("log").textContent += "\n[" + time + "] " + message;
-      $("log").scrollTop = $("log").scrollHeight;
-    }
-
-    function safeError(error) {
-      return String(error && error.message ? error.message : error)
-        .replace(/https?:\/\/\S+/g, "[URL hidden]")
-        .slice(0,350);
-    }
-
-    function updateCounts() {
-      const count = status => results.filter(item => item.status === status).length;
-      $("passCount").textContent = count("PASS");
-      $("failCount").textContent = count("FAIL");
-      $("warnCount").textContent = count("WARNING");
-      $("skipCount").textContent = count("NOT TESTED");
-    }
-
-    function addResult(name, status, details, duration) {
-      const item = {
-        name, status, details,
-        duration_ms: duration == null ? null : duration
-      };
-      results.push(item);
-
-      const row = document.createElement("tr");
-      const nameCell = document.createElement("td");
-      const statusCell = document.createElement("td");
-      const detailCell = document.createElement("td");
-
-      nameCell.textContent = name;
-      statusCell.textContent = status;
-      statusCell.className =
-        status === "PASS" ? "pass" :
-        status === "FAIL" ? "fail" :
-        status === "WARNING" ? "warn" : "muted";
-      detailCell.textContent = details +
-        (duration == null ? "" : " (" + duration + " ms)");
-
-      row.append(nameCell, statusCell, detailCell);
-      $("results").appendChild(row);
-      updateCounts();
-      log(status + ": " + name + " — " + details);
-    }
-
-    async function request(path, options = {}) {
-      const response = await fetch(path, {
-        cache: "no-store",
-        ...options
-      });
-
-      const contentType = response.headers.get("content-type") || "";
-
-      if (contentType.includes("audio/")) {
-        const blob = await response.blob();
-        if (!response.ok) {
-          throw new Error("HTTP " + response.status + " from " + path);
-        }
-        return { response, blob };
-      }
-
-      const raw = await response.text();
-      let data = null;
-      try { data = raw ? JSON.parse(raw) : {}; }
-      catch { data = { message: raw.slice(0,250) }; }
-
-      if (!response.ok) {
-        const message = data && (data.error || data.message);
-        throw new Error("HTTP " + response.status +
-          (message ? ": " + String(message).slice(0,220) : ""));
-      }
-
-      return { response, data };
-    }
-
-    function creatorHeaders() {
-      const password = $("creatorPassword").value;
-      return password ? { "x-creator-password": password } : {};
-    }
-
-    $("verifyPassword").addEventListener("click", async () => {
-      const password = $("creatorPassword").value;
-      if (!password) {
-        $("passwordResult").textContent = "Enter your Creator password first.";
-        $("passwordResult").className = "status warn";
-        return;
-      }
-
-      $("verifyPassword").disabled = true;
-      $("passwordResult").textContent = "Checking with your backend...";
-      $("passwordResult").className = "status muted";
-
-      try {
-        const result = await request("/api/dj-config", {
-          method: "GET",
-          headers: { "x-creator-password": password }
-        });
-
-        if (result.data && result.data.configuration) {
-          $("passwordResult").textContent = "PASSWORD VERIFIED — backend accepted the Creator password.";
-          $("passwordResult").className = "status pass";
-          log("Creator password accepted by /api/dj-config.");
-        } else {
-          $("passwordResult").textContent = "Request succeeded, but the expected Creator configuration was not returned. Check the API response.";
-          $("passwordResult").className = "status warn";
-        }
-      } catch (error) {
-        $("passwordResult").textContent =
-          "PASSWORD NOT VERIFIED — " + safeError(error);
-        $("passwordResult").className = "status fail";
-        log("Creator password verification failed: " + safeError(error));
-      } finally {
-        $("verifyPassword").disabled = false;
-      }
-    });
-
-    //== SECTION 6: WEBAUTHN / PHONE SUPPORT CHECK
-    $("checkBiometric").addEventListener("click", async () => {
-      const output = $("biometricResult");
-      output.textContent = "Checking browser and device support...";
-      output.className = "status muted";
-
-      if (!window.isSecureContext) {
-        output.textContent = "Unavailable: WebAuthn requires a secure context (HTTPS or localhost).";
-        output.className = "status fail";
-        log("WebAuthn check requires a secure context.");
-        return;
-      }
-
-      if (!window.PublicKeyCredential) {
-        output.textContent = "This browser does not expose the WebAuthn API.";
-        output.className = "status fail";
-        log("WebAuthn API is unavailable.");
-        return;
-      }
-
-      try {
-        let platformAvailable = false;
-
-        if (PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
-          platformAvailable =
-            await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-        }
-
-        if (platformAvailable) {
-          output.textContent =
-            "SUPPORTED — a platform authenticator is available. It may use fingerprint, face recognition, or screen lock.";
-          output.className = "status pass";
-          log("A platform authenticator is available.");
-        } else {
-          output.textContent =
-            "WebAuthn is supported, but a platform authenticator was not confirmed by this browser.";
-          output.className = "status warn";
-          log("WebAuthn exists, but platform authenticator was not confirmed.");
-        }
-      } catch (error) {
-        output.textContent = "Support check error: " + safeError(error);
-        output.className = "status warn";
-        log("WebAuthn support check error: " + safeError(error));
-      }
-    });
-
-    //== SECTION 7: API TEST RUNNER AND EXISTING BACKEND ENDPOINT TESTS
-    async function test(name, callback) {
-      if (stopped) return;
-      const start = performance.now();
-      try {
-        const detail = await callback();
-        addResult(name, "PASS", detail || "Request completed successfully.", Math.round(performance.now()-start));
-      } catch (error) {
-        addResult(name, "FAIL", safeError(error), Math.round(performance.now()-start));
-      }
-    }
-
-    async function runDiagnostics() {
-      if (running) return;
-
-      running = true;
-      stopped = false;
-      results = [];
-      $("results").innerHTML = "";
-      $("log").textContent = "Starting diagnostic tests...";
-      $("runAll").disabled = true;
-      $("stopTests").disabled = false;
-      $("overall").textContent = "Tests running...";
-      $("voiceStatus").textContent = "Waiting for voice test...";
-
-      const password = $("creatorPassword").value;
-      const authHeaders = creatorHeaders();
-
-      await test("Public DJ configuration", async () => {
-        const r = await request("/api/dj-config");
-        if (!r.data || !r.data.configuration) {
-          throw new Error("Response did not contain configuration.");
-        }
-        return "Public DJ configuration endpoint responded.";
-      });
-
-      await test("Listener releases endpoint", async () => {
-        const r = await request("/api/releases");
-        if (!r.data || !Array.isArray(r.data.releases)) {
-          throw new Error("Expected a releases array.");
-        }
-        return "Endpoint returned " + r.data.releases.length + " release(s).";
-      });
-
-      await test("Listener songs endpoint", async () => {
-        const r = await request("/api/songs");
-        if (!r.data || !Array.isArray(r.data.songs)) {
-          throw new Error("Expected a songs array.");
-        }
-        return "Endpoint returned " + r.data.songs.length + " song(s).";
-      });
-
-      if (password && !stopped) {
-        await test("Creator password authentication", async () => {
-          const r = await request("/api/dj-config", {
-            headers: authHeaders
-          });
-          if (!r.data || !r.data.configuration) {
-            throw new Error("Creator configuration was not returned.");
-          }
-          return "Creator password accepted. Secret configuration values were not displayed.";
-        });
-
-        await test("Creator releases access", async () => {
-          const r = await request("/api/releases", {
-            headers: authHeaders
-          });
-          if (!r.data || !Array.isArray(r.data.releases)) {
-            throw new Error("Expected Creator releases array.");
-          }
-          return "Creator releases endpoint responded.";
-        });
-
-        await test("Creator songs access", async () => {
-          const r = await request("/api/songs", {
-            headers: authHeaders
-          });
-          if (!r.data || !Array.isArray(r.data.songs)) {
-            throw new Error("Expected Creator songs array.");
-          }
-          return "Creator songs endpoint responded.";
-        });
-
-        await test("Backblaze B2 music upload URL signing", async () => {
-          const r = await request("/api/storage", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...authHeaders
-            },
-            body: JSON.stringify({
-              action:"create-upload-url",
-              asset:"music",
-              contentType:"audio/mpeg"
-            })
-          });
-          if (!r.data || !r.data.uploadUrl || !r.data.storageKey) {
-            throw new Error("Expected uploadUrl and storageKey in response.");
-          }
-          return "Backend generated a music upload URL. No file was uploaded.";
-        });
-
-        await test("Backblaze B2 cover upload URL signing", async () => {
-          const r = await request("/api/storage", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...authHeaders
-            },
-            body: JSON.stringify({
-              action:"create-upload-url",
-              asset:"cover",
-              contentType:"image/png"
-            }),
-            });
-          if (!r.data || !r.data.uploadUrl || !r.data.storageKey) {
-            throw new Error("Expected uploadUrl and storageKey in response.");
-          }
-          return "Backend generated a cover upload URL. No file was uploaded.";
-        });
-      } else if (!stopped) {
-        addResult(
-          "Creator-only tests",
-          "NOT TESTED",
-          "Enter the Creator password to test protected routes and B2 upload URL signing."
-        );
-      }
-
-      //== SECTION 8: GROQ, CARTESIA, AND REMAINING NOT-TESTED CHECKS
-      if (!stopped) {
-        await test("GroqCloud DJ response", async () => {
-          const r = await request("/api/chat", {
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({
-              messages:[{
-                role:"user",
-                content:"Reply with one short sentence confirming that the Vic Sound DJ connection test is working."
-              }]
-            })
-          });
-          if (!r.data || typeof r.data.reply !== "string" || !r.data.reply.trim()) {
-            throw new Error("Expected a non-empty reply from Groq.");
-          }
-          return "Groq returned a reply (" + r.data.reply.length + " characters).";
-        });
-      }
-
-      if (!stopped) {
-        await test("Cartesia five-sentence voice generation", async () => {
-          const sample =
-            "Hello, and welcome to Vic Sound. " +
-            "Your music library is being checked. " +
-            "The DJ voice connection is now being tested. " +
-            "This is the fourth sentence of the sample. " +
-            "If you can hear this, the voice test has generated audio successfully.";
-
-          const r = await request("/api/dj-voice", {
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({text:sample})
-          });
-
-          if (!r.blob || r.blob.size < 100) {
-            throw new Error("Audio response was empty or too small.");
-          }
-
-          if (voiceObjectUrl) URL.revokeObjectURL(voiceObjectUrl);
-          voiceObjectUrl = URL.createObjectURL(r.blob);
-          $("voicePlayer").src = voiceObjectUrl;
-          $("voicePlayer").style.display = "block";
-          $("voiceStatus").textContent =
-            "Audio generated successfully. Press Play to listen. File size: " +
-            r.blob.size + " bytes.";
-          return "Cartesia generated an audio response (" + r.blob.size + " bytes).";
-        });
-      }
-
-      if (!stopped) {
-        addResult(
-          "Vercel environment variable audit",
-          "NOT TESTED",
-          "No safe environment-audit endpoint exists yet. A server endpoint must check variable presence without revealing values."
-        );
-        addResult(
-          "Backblaze B2 bucket access verification",
-          "NOT TESTED",
-          "A signed upload URL does not prove bucket access. A protected server-side HeadBucket test is still required."
-        );
-        addResult(
-          "Complete Supabase schema audit",
-          "NOT TESTED",
-          "Existing API requests check selected database queries, not every required table, column, or relationship."
-        );
-        addResult(
-          "Passkey registration",
-          "NOT TESTED",
-          "WebAuthn registration and secure credential-storage endpoints have not been added."
-        );
-        addResult(
-          "Passkey repeat authentication",
-          "NOT TESTED",
-          "A registered Vic Sound credential and server-side challenge verification are required first."
-        );
-      }
-
-      if (stopped) {
-        $("overall").textContent = "Stopped after the current test. Some tests were not run.";
-        $("overall").className = "status warn";
-        log("Testing stopped by user.");
-      } else {
-        const failures = results.filter(x => x.status === "FAIL").length;
-        $("overall").textContent = failures
-          ? "Completed with " + failures + " failed test(s). Review the detailed results."
-          : "Available tests completed. Review warnings and NOT TESTED items.";
-        $("overall").className = failures ? "status warn" : "status pass";
-      }
-
-      $("runAll").disabled = false;
-      $("stopTests").disabled = true;
-      running = false;
-    }
-
-    //== SECTION 9: REPORT COPY, REPORT DOWNLOAD, AND DOCUMENT END
-    $("runAll").addEventListener("click", runDiagnostics);
-    $("stopTests").addEventListener("click", () => {
-      stopped = true;
-      $("stopTests").disabled = true;
-    });
-
-    function makeReport() {
-      return {
-        project:"Vic Sound",
-        page:"test-listener/index.html",
-        deployment:origin,
-        generated_at:new Date().toISOString(),
-        security_note:"Passwords, API keys, signed URLs, and secret configuration values are excluded.",
-        results
-      };
-    }
-
-    $("copyReport").addEventListener("click", async () => {
-      const report = JSON.stringify(makeReport(), null, 2);
-      try {
-        await navigator.clipboard.writeText(report);
-        log("Diagnostic report copied. No password or secret values were included.");
-        $("overall").textContent = "Report copied.";
-      } catch {
-        $("overall").textContent = "Clipboard access was blocked. Use Download Report instead.";
-      }
-    });
-
-    $("downloadReport").addEventListener("click", () => {
-      const blob = new Blob(
-        [JSON.stringify(makeReport(), null, 2)],
-        {type:"application/json"}
-      );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "vic-sound-diagnostic-report.json";
-      a.click();
-      URL.revokeObjectURL(url);
-      log("Diagnostic report download requested.");
-    });
-    </script>
-    </body>
-    </html>
-    
+document.getElementById("runAll").addEventListener("click",async()=>{
+  for(let i=0;i<endpoints.length;i++){
+    // The chat, voice and storage examples may invoke provider actions; run them individually instead.
+    if(i<3) await runEndpoint(i);
+  }
+});
+document.getElementById("clearResults").addEventListener("click",()=>{
+  endpoints.forEach((_,i)=>{document.getElementById(`status-${i}`).textContent="NOT RUN";document.getElementById(`status-${i}`).className="status pending";document.getElementById(`result-${i}`).hidden=true;document.getElementById(`result-${i}`).textContent="";});
+});
+renderEndpoints();
+</script>
+</body>
+</html>
