@@ -1,9 +1,12 @@
 
 const { createClient } = require('@supabase/supabase-js');
+
 const {
   S3Client,
   PutObjectCommand,
-  GetObjectCommand
+  GetObjectCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand
 } = require('@aws-sdk/client-s3');
 
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -104,6 +107,30 @@ function configurationIsValid() {
   );
 }
 
+function validStorageKey(asset, key, contentType) {
+  if (
+    typeof key !== 'string' ||
+    typeof contentType !== 'string'
+  ) {
+    return false;
+  }
+
+  const extension = FILE_TYPES[asset]?.[contentType];
+
+  if (!extension) return false;
+
+  const folder = asset === 'music' ? 'audio' : 'artwork';
+
+  const escapedExtension = extension.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const pattern = new RegExp(
+    `^${folder}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.${escapedExtension}$`,
+    'i'
+  );
+
+  return pattern.test(key);
+}
+
 async function getSongObject(songId, asset) {
   const { data: song, error } = await supabase
     .from('songs')
@@ -113,37 +140,12 @@ async function getSongObject(songId, asset) {
 
   if (error || !song) return null;
 
-  if (asset === 'audio') {
-    if (!song.audio_storage_key) return null;
+  if (asset === 'audio' || asset === 'cover') {
+    const key = asset === 'audio'
+      ? song.audio_storage_key
+      : song.cover_storage_key;
 
-    if (song.status !== 'published') return null;
-
-    if (song.release_id) {
-      const { data: release, error: releaseError } = await supabase
-        .from('releases')
-        .select('id, status')
-        .eq('id', song.release_id)
-        .maybeSingle();
-
-      if (
-        releaseError ||
-        !release ||
-        release.status !== 'published'
-      ) {
-        return null;
-      }
-    }
-
-    return {
-      bucket: MUSIC_BUCKET,
-      key: song.audio_storage_key
-    };
-  }
-
-  if (asset === 'cover') {
-    if (!song.cover_storage_key) return null;
-
-    if (song.status !== 'published') return null;
+    if (!key || song.status !== 'published') return null;
 
     if (song.release_id) {
       const { data: release, error: releaseError } = await supabase
@@ -162,8 +164,8 @@ async function getSongObject(songId, asset) {
     }
 
     return {
-      bucket: COVERS_BUCKET,
-      key: song.cover_storage_key
+      bucket: asset === 'audio' ? MUSIC_BUCKET : COVERS_BUCKET,
+      key
     };
   }
 
@@ -215,7 +217,6 @@ module.exports = async function handler(req, res) {
     const isCreator = creatorAuthorized(req);
 
     // ACTION 1: Create a private upload URL.
-    // Creator authorization is required.
 
     if (action === 'create-upload-url') {
       if (!isCreator) {
@@ -241,7 +242,6 @@ module.exports = async function handler(req, res) {
       }
 
       const bucket = getBucket(asset);
-
       const folder = asset === 'music' ? 'audio' : 'artwork';
 
       const key = `${folder}/${crypto.randomUUID()}.${extension}`;
@@ -250,7 +250,7 @@ module.exports = async function handler(req, res) {
         Bucket: bucket,
         Key: key,
         ContentType: contentType,
-        CacheControl: 'private, max-age=0, no-cache'
+        CacheControl: 'private, no-store'
       });
 
       const uploadUrl = await getSignedUrl(
@@ -271,7 +271,94 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // ACTION 2: Create a temporary download URL.
+    // ACTION 2: Verify an uploaded file.
+    // Creator authorization is required.
+    // Files exceeding the limit or with the wrong type are deleted.
+
+    if (action === 'verify-upload') {
+      if (!isCreator) {
+        return res.status(401).json({
+          error: 'Creator authorization required.'
+        });
+      }
+
+      const { asset, storageKey, contentType } = body;
+
+      if (!['music', 'cover'].includes(asset)) {
+        return res.status(400).json({
+          error: 'Asset must be music or cover.'
+        });
+      }
+
+      if (!validStorageKey(asset, storageKey, contentType)) {
+        return res.status(400).json({
+          error: 'Invalid upload details.'
+        });
+      }
+
+      const bucket = getBucket(asset);
+
+      let uploaded;
+
+      try {
+        uploaded = await s3.send(
+          new HeadObjectCommand({
+            Bucket: bucket,
+            Key: storageKey
+          })
+        );
+      } catch (error) {
+        if (
+          error.name === 'NotFound' ||
+          error.name === 'NoSuchKey' ||
+          error.$metadata?.httpStatusCode === 404
+        ) {
+          return res.status(404).json({
+            error: 'Uploaded file was not found.'
+          });
+        }
+
+        throw error;
+      }
+
+      const actualSize = Number(uploaded.ContentLength);
+      const actualType = uploaded.ContentType;
+
+      const sizeIsValid =
+        Number.isSafeInteger(actualSize) &&
+        actualSize > 0 &&
+        actualSize <= MAX_FILE_SIZES[asset];
+
+      const typeIsValid = actualType === contentType;
+
+      if (!sizeIsValid || !typeIsValid) {
+        await s3.send(
+          new DeleteObjectCommand({
+            Bucket: bucket,
+            Key: storageKey
+          })
+        );
+
+        return res.status(400).json({
+          error: !sizeIsValid
+            ? 'File exceeds the allowed size or is empty. The uploaded file was deleted.'
+            : 'Uploaded file type does not match. The uploaded file was deleted.'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        verified: true,
+        asset,
+        storageKey,
+        contentType: actualType,
+        fileSizeBytes: actualSize,
+        maxFileSizeBytes: MAX_FILE_SIZES[asset],
+        message: 'Upload verified successfully.'
+      });
+    }
+
+    // ACTION 3: Create a temporary download URL.
     // Listener can access published assets only.
     // Creator can access existing assets too.
 
@@ -290,11 +377,13 @@ module.exports = async function handler(req, res) {
           });
         }
 
+        const numericSongId = Number(songId);
+
         if (isCreator) {
           const { data: song, error } = await supabase
             .from('songs')
             .select('id, audio_storage_key, cover_storage_key')
-            .eq('id', Number(songId))
+            .eq('id', numericSongId)
             .maybeSingle();
 
           if (error || !song) {
@@ -317,7 +406,7 @@ module.exports = async function handler(req, res) {
             : null;
         } else {
           object = await getSongObject(
-            Number(songId),
+            numericSongId,
             asset === 'audio' ? 'audio' : 'cover'
           );
         }
@@ -366,7 +455,8 @@ module.exports = async function handler(req, res) {
         s3,
         new GetObjectCommand({
           Bucket: object.bucket,
-          Key: object.key
+          Key: object.key,
+          ResponseCacheControl: 'private, no-store'
         }),
         { expiresIn: DOWNLOAD_EXPIRY }
       );
