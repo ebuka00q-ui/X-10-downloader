@@ -81,6 +81,31 @@ function creatorAuthorized(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
+function validUUID(value) {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+function validDateOnly(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+  ) {
+    return false;
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 function validateSong(data, creating = false) {
   if (
     !data ||
@@ -104,8 +129,10 @@ function validateSong(data, creating = false) {
 
   if (
     creating &&
-    (!data.title || typeof data.title !== 'string' ||
-      !data.title.trim())
+    (
+      typeof data.title !== 'string' ||
+      !data.title.trim()
+    )
   ) {
     return 'A song title is required.';
   }
@@ -152,6 +179,10 @@ function validateSong(data, creating = false) {
     }
   }
 
+  if (typeof data.title === 'string' && !data.title.trim()) {
+    return 'Song title cannot be empty.';
+  }
+
   for (const field of [
     'track_number',
     'disc_number',
@@ -164,8 +195,10 @@ function validateSong(data, creating = false) {
 
     if (
       !Number.isSafeInteger(data[field]) ||
-      data[field] < (field === 'duration_seconds' ||
-        field === 'audio_file_size_bytes' ? 0 : 1)
+      data[field] < (
+        field === 'duration_seconds' ||
+        field === 'audio_file_size_bytes' ? 0 : 1
+      )
     ) {
       return `${field} has an invalid number.`;
     }
@@ -184,26 +217,23 @@ function validateSong(data, creating = false) {
   if (
     data.release_id !== undefined &&
     data.release_id !== null &&
-    (
-      typeof data.release_id !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.release_id)
-    )
+    !validUUID(data.release_id)
   ) {
     return 'Invalid release ID.';
   }
 
-  if (data.release_date !== undefined && data.release_date !== null) {
-    if (
-      typeof data.release_date !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(data.release_date) ||
-      Number.isNaN(Date.parse(data.release_date))
-    ) {
-      return 'Release date must use YYYY-MM-DD format.';
-    }
+  if (
+    data.release_date !== undefined &&
+    data.release_date !== null &&
+    !validDateOnly(data.release_date)
+  ) {
+    return 'Release date must be a real date in YYYY-MM-DD format.';
   }
 
-  if (data.synced_lyrics !== undefined &&
-      data.synced_lyrics !== null) {
+  if (
+    data.synced_lyrics !== undefined &&
+    data.synced_lyrics !== null
+  ) {
     if (
       typeof data.synced_lyrics !== 'object' ||
       JSON.stringify(data.synced_lyrics).length > 100000
@@ -215,8 +245,10 @@ function validateSong(data, creating = false) {
   return null;
 }
 
-async function checkPublishedRelease(releaseId) {
-  if (!releaseId) return true;
+async function getReleaseStatus(releaseId) {
+  if (!releaseId) {
+    return { exists: true, published: true };
+  }
 
   const { data, error } = await supabase
     .from('releases')
@@ -225,10 +257,13 @@ async function checkPublishedRelease(releaseId) {
     .maybeSingle();
 
   if (error || !data) {
-    return false;
+    return { exists: false, published: false };
   }
 
-  return data.status === 'published';
+  return {
+    exists: true,
+    published: data.status === 'published'
+  };
 }
 
 function hidePrivateStorageFields(song) {
@@ -280,6 +315,12 @@ module.exports = async function handler(req, res) {
       const songId = req.query?.id;
       const releaseId = req.query?.release_id;
 
+      if (releaseId && !validUUID(releaseId)) {
+        return res.status(400).json({
+          error: 'Invalid release ID.'
+        });
+      }
+
       let query = supabase
         .from('songs')
         .select(isCreator ? '*' : PUBLIC_FIELDS)
@@ -293,7 +334,9 @@ module.exports = async function handler(req, res) {
         query = query.eq('release_id', releaseId);
       }
 
-      if (songId) {
+      // Individual song lookup.
+
+      if (songId !== undefined) {
         const numericId = Number(songId);
 
         if (
@@ -323,10 +366,28 @@ module.exports = async function handler(req, res) {
           });
         }
 
+        // IMPORTANT:
+        // A Listener must not retrieve a published song
+        // belonging to an unpublished release.
+
+        if (!isCreator && data.release_id) {
+          const release = await getReleaseStatus(data.release_id);
+
+          if (!release.exists || !release.published) {
+            return res.status(404).json({
+              error: 'Song not found.'
+            });
+          }
+        }
+
         return res.status(200).json({
-          song: isCreator ? data : hidePrivateStorageFields(data)
+          song: isCreator
+            ? data
+            : hidePrivateStorageFields(data)
         });
       }
+
+      // Song collection lookup.
 
       const { data, error } = await query.limit(300);
 
@@ -339,9 +400,6 @@ module.exports = async function handler(req, res) {
       }
 
       let result = data || [];
-
-      // Listener must not receive songs attached to
-      // unpublished releases.
 
       if (!isCreator) {
         const linkedReleaseIds = [
@@ -361,7 +419,10 @@ module.exports = async function handler(req, res) {
               .eq('status', 'published');
 
           if (releaseError) {
-            console.error('Published release check failed:', releaseError.message);
+            console.error(
+              'Published release check failed:',
+              releaseError.message
+            );
 
             return res.status(500).json({
               error: 'Unable to verify song availability.'
@@ -404,17 +465,21 @@ module.exports = async function handler(req, res) {
         status: song.status || 'draft'
       };
 
-      // Never allow a song to be published under
-      // an unpublished release.
+      // Confirm that a linked release actually exists.
 
-      if (
-        newSong.status === 'published' &&
-        newSong.release_id
-      ) {
-        const releaseIsPublished =
-          await checkPublishedRelease(newSong.release_id);
+      if (newSong.release_id) {
+        const release = await getReleaseStatus(newSong.release_id);
 
-        if (!releaseIsPublished) {
+        if (!release.exists) {
+          return res.status(400).json({
+            error: 'The selected release does not exist.'
+          });
+        }
+
+        if (
+          newSong.status === 'published' &&
+          !release.published
+        ) {
           return res.status(400).json({
             error: 'The linked release must be published before this song can be published.'
           });
@@ -422,7 +487,7 @@ module.exports = async function handler(req, res) {
       }
 
       // Do not supply an ID.
-      // Supabase automatically generates songs.id.
+      // Supabase generates songs.id automatically.
 
       const { data, error } = await supabase
         .from('songs')
@@ -487,11 +552,22 @@ module.exports = async function handler(req, res) {
           ? updates.release_id
           : existing.release_id;
 
-      if (nextStatus === 'published' && nextReleaseId) {
-        const releaseIsPublished =
-          await checkPublishedRelease(nextReleaseId);
+      // Validate the selected release, including when
+      // changing a song's release while it is still a draft.
 
-        if (!releaseIsPublished) {
+      if (nextReleaseId) {
+        const release = await getReleaseStatus(nextReleaseId);
+
+        if (!release.exists) {
+          return res.status(400).json({
+            error: 'The selected release does not exist.'
+          });
+        }
+
+        if (
+          nextStatus === 'published' &&
+          !release.published
+        ) {
           return res.status(400).json({
             error: 'The linked release must be published before this song can be published.'
           });
