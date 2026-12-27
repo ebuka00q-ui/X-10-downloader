@@ -3,613 +3,475 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VIC-SOUND Creator Diagnostic</title>
+<title>B2 Upload Isolation Test</title>
 <style>
   :root { --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2; --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; }
   * { box-sizing:border-box; }
-  body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  h1 { font-size:1.25rem; margin:0 0 4px; }
-  h2 { font-size:1rem; margin:18px 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-  .card { background:var(--card); border:1px solid #232a33; border-radius:12px; padding:14px; margin:0 0 14px; }
-  label { display:block; margin:10px 0 4px; color:var(--muted); font-size:.85rem; }
-  input, textarea, select, button { width:100%; padding:10px; border-radius:8px; border:1px solid #2c3540; background:#0f1419; color:var(--text); font:inherit; }
-  input[type=file] { padding:8px; }
-  button { background:#1f6feb; border-color:#1f6feb; color:#fff; font-weight:600; cursor:pointer; margin-top:12px; }
+  body { margin:0; padding:14px; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
+  h1 { font-size:1.15rem; margin:0 0 4px; }
+  h2 { font-size:.95rem; margin:16px 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .card { background:var(--card); border:1px solid #232a33; border-radius:10px; padding:12px; margin:0 0 12px; }
+  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.82rem; }
+  input, select, button, textarea { width:100%; padding:9px; border-radius:8px; border:1px solid #2c3540; background:#0f1419; color:var(--text); font:inherit; }
+  button { background:#1f6feb; border-color:#1f6feb; color:#fff; font-weight:600; cursor:pointer; margin-top:8px; }
   button.secondary { background:#2c3540; border-color:#3a4552; }
   button.danger { background:#8b1e1e; border-color:#8b1e1e; }
   button:disabled { opacity:.45; cursor:not-allowed; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; }
-  .row > * { flex:1 1 160px; }
-  .status { font-weight:700; }
+  .status { font-weight:700; margin:8px 0 0; font-size:.9rem; }
   .PASS { color:var(--ok); } .FAIL { color:var(--fail); } .WARNING { color:var(--warn); } .IN_PROGRESS { color:#5dade2; } .WAITING { color:var(--muted); }
-  #log { max-height:340px; overflow:auto; background:#0a0d11; border:1px solid #232a33; border-radius:8px; padding:10px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; }
-  .meta { color:var(--muted); font-size:.8rem; }
-  audio, img.preview { width:100%; margin-top:8px; border-radius:8px; background:#0a0d11; }
-  .tag { display:inline-block; padding:2px 6px; border-radius:4px; background:#232a33; font-size:.75rem; margin-left:6px; }
-  @media (max-width:520px) { body { padding:10px; } .card { padding:12px; } }
+  #log { max-height:300px; overflow:auto; background:#0a0d11; border:1px solid #232a33; border-radius:8px; padding:9px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; }
+  .kv { display:grid; grid-template-columns:max-content 1fr; gap:2px 10px; font:12px/1.6 ui-monospace, monospace; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; word-break:break-all; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > * { flex:1 1 150px; }
+  .tag { display:inline-block; padding:1px 6px; border-radius:4px; background:#232a33; font-size:.72rem; margin-left:4px; }
+  .warn-box { background:#2a2410; border:1px solid #5a4a10; padding:10px; border-radius:8px; color:#f1c40f; font-size:.85rem; margin-top:8px; }
+  code { background:#0a0d11; padding:1px 5px; border-radius:4px; font-size:.85em; }
 </style>
 </head>
 <body>
 
-<h1>VIC-SOUND Creator Diagnostic</h1>
-<p class="meta">Real end‑to‑end test: Android file → Vercel auth → B2 signed upload → B2 verify → Supabase → Listener retrieval/playback.</p>
+<h1>B2 Upload Isolation Test</h1>
+<p style="color:var(--muted);font-size:.85rem;margin:0 0 10px">Proves the Backblaze B2 signed‑URL upload path independently of the Creator, Supabase, or the Listener. Uses only <code>/api/storage</code>.</p>
 
-<!-- 01 AUTH -->
-<h2>01 — Creator authentication</h2>
+<h2>1 · Creator authentication</h2>
 <div class="card">
-  <label for="password">Creator password (not stored, not logged)</label>
-  <input id="password" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
+  <label for="pw">Creator password (not stored, not logged)</label>
+  <input id="pw" type="password" autocomplete="off">
   <button id="btnAuth" onclick="checkAuth()">Verify authentication</button>
   <p id="authStatus" class="status WAITING">Not checked.</p>
 </div>
 
-<!-- 02 MUSIC -->
-<h2>02 — Music file (max 100 MB)</h2>
+<h2>2 · Test file</h2>
 <div class="card">
-  <label for="musicInput">Audio file — MP3, M4A, AAC, WAV, FLAC, OGG, WEBM</label>
-  <input id="musicInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm" onchange="onMusicPicked(this.files[0])">
-  <label for="musicFallback">Fallback — browse all files (Android picker may hide audio)</label>
-  <input id="musicFallback" type="file" accept="*/*" onchange="onMusicPicked(this.files[0])">
-  <p id="musicInfo" class="meta">No audio selected.</p>
-  <audio id="musicPreview" controls hidden></audio>
-</div>
-
-<!-- 03 COVER -->
-<h2>03 — Cover image (optional, max 10 MB)</h2>
-<div class="card">
-  <label for="coverInput">JPEG, PNG or WebP</label>
-  <input id="coverInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onchange="onCoverPicked(this.files[0])">
-  <p id="coverInfo" class="meta">No cover selected.</p>
-  <img id="coverPreview" class="preview" hidden>
-</div>
-
-<!-- 04 METADATA -->
-<h2>04 — Song information</h2>
-<div class="card">
+  <label>Source</label>
   <div class="row">
-    <div><label>Title *</label><input id="title" placeholder="Required"></div>
-    <div><label>Artist *</label><input id="artist" placeholder="Required"></div>
+    <button id="btnGen" class="secondary" onclick="useGenerated()">Use generated 1 KB blob</button>
+    <button id="btnPick" class="secondary" onclick="document.getElementById('picker').click()">Pick a real file…</button>
   </div>
-  <div class="row">
-    <div><label>Featured artist</label><input id="featuredArtist"></div>
-    <div><label>Album / release</label><input id="releaseName"></div>
-  </div>
-  <div class="row">
-    <div><label>Genre</label><input id="genre" placeholder="e.g. Afrobeats"></div>
-    <div><label>Mood</label><input id="mood" placeholder="e.g. Energetic"></div>
-  </div>
-  <div class="row">
-    <div><label>Release date (YYYY-MM-DD)</label><input id="releaseDate" type="date"></div>
-    <div><label>Track number</label><input id="trackNumber" type="number" min="1"></div>
-    <div><label>Disc number</label><input id="discNumber" type="number" min="1"></div>
-  </div>
-  <div class="row">
-    <div><label>ISRC</label><input id="isrc"></div>
-    <div><label>Status</label><select id="status"><option value="draft">draft</option><option value="published">published</option><option value="archived">archived</option></select></div>
-  </div>
-  <div class="row">
-    <div><label><input type="checkbox" id="isExplicit" style="width:auto"> Explicit</label></div>
-    <div><label><input type="checkbox" id="isPremium" style="width:auto"> Premium</label></div>
-  </div>
+  <input id="picker" type="file" accept="*/*" hidden onchange="onPick(this.files[0])">
+  <label for="ct">Content-Type (must be in the backend's FILE_TYPES map)</label>
+  <select id="ct">
+    <option value="audio/mpeg">audio/mpeg (MP3)</option>
+    <option value="audio/mp4">audio/mp4 (M4A)</option>
+    <option value="audio/wav">audio/wav</option>
+    <option value="audio/flac">audio/flac</option>
+    <option value="audio/ogg">audio/ogg</option>
+    <option value="image/jpeg">image/jpeg (cover asset)</option>
+    <option value="image/png">image/png (cover asset)</option>
+    <option value="image/webp">image/webp (cover asset)</option>
+  </select>
+  <label for="asset">Asset type (sent to create-upload-url)</label>
+  <select id="asset">
+    <option value="music">music</option>
+    <option value="cover">cover</option>
+  </select>
+  <p id="fileInfo" class="status WAITING">No file selected.</p>
 </div>
 
-<!-- 05 GLISS JSON -->
-<h2>05 — Gliss lyrics JSON (optional)</h2>
+<h2>3 · Create upload URL</h2>
 <div class="card">
-  <label for="glissInput">Paste original Gliss JSON, or upload the original file</label>
-  <textarea id="glissInput" rows="5" placeholder='{"tokens":[...]} or [...]'></textarea>
-  <input id="glissFile" type="file" accept=".json,application/json" onchange="onGlissFile(this.files[0])">
-  <p id="glissInfo" class="meta">No lyrics imported.</p>
+  <button id="btn1" onclick="createUploadUrl()" disabled>POST /api/storage create-upload-url</button>
+  <p id="s1" class="status WAITING">Waiting.</p>
+  <dl id="s1info" class="kv"></dl>
 </div>
 
-<!-- 06 UPLOAD -->
-<h2>06 — Upload and save</h2>
+<h2>4 · Signed headers &amp; direct PUT</h2>
 <div class="card">
-  <button id="btnUpload" onclick="runUploadAndSave()">Upload audio + cover, then save song</button>
-  <p id="stageSummary" class="meta">Waiting.</p>
+  <p style="color:var(--muted);font-size:.82rem;margin-top:0">The browser sends an <code>OPTIONS</code> preflight automatically. JS cannot inspect it directly; this section records what the browser was about to send, and how the PUT ended.</p>
+  <button id="btn2" onclick="directPut()" disabled>PUT directly to B2</button>
+  <p id="s2" class="status WAITING">Waiting.</p>
+  <dl id="s2info" class="kv"></dl>
+  <div id="warnBox" class="warn-box" hidden></div>
 </div>
 
-<!-- 07 LISTENER -->
-<h2>07 — Listener verification</h2>
+<h2>5 · Verify the object exists in B2</h2>
 <div class="card">
-  <button id="btnListener" onclick="testListener()" class="secondary">Run Listener retrieval + playback test</button>
-  <p id="listenerSummary" class="meta">Not tested.</p>
-  <audio id="listenerAudio" controls hidden></audio>
-  <img id="listenerCover" class="preview" hidden>
+  <button id="btn3" onclick="verifyUpload()" disabled>POST /api/storage verify-upload</button>
+  <p id="s3" class="status WAITING">Waiting.</p>
+  <dl id="s3info" class="kv"></dl>
 </div>
 
-<!-- 08 DELETE -->
-<h2>08 — Delete test song</h2>
+<h2>6 · Clean up the test object</h2>
 <div class="card">
-  <p class="meta">Permanently deletes the saved test song record and its B2 audio/cover objects. Only use for diagnostic songs.</p>
-  <button id="btnDelete" onclick="deleteTestSong()" class="danger">Delete saved test song</button>
-  <p id="deleteSummary" class="meta">No saved song to delete.</p>
+  <p style="color:var(--muted);font-size:.82rem;margin-top:0">Delete the test object from B2 so it does not linger.</p>
+  <button id="btn4" class="danger" onclick="cleanup()" disabled>Delete test object</button>
+  <p id="s4" class="status WAITING">No object created yet.</p>
+  <dl id="s4info" class="kv"></dl>
+  <p style="color:var(--muted);font-size:.8rem;margin-top:10px">Manual fallback if the cleanup endpoint is not deployed:</p>
+  <pre style="background:#0a0d11;border:1px solid #232a33;border-radius:6px;padding:8px;font-size:12px;overflow:auto" id="cliCmd">b2 rm b2://vic-sound-music/&lt;storage-key&gt;</pre>
 </div>
 
-<!-- 09 LOG -->
-<h2>09 — Diagnostic log</h2>
+<h2>7 · Diagnostic log</h2>
 <div class="card">
   <div id="log"></div>
   <div class="row" style="margin-top:10px">
-    <button onclick="copyLogs()" class="secondary">Copy logs</button>
-    <button onclick="downloadJSON()" class="secondary">Download JSON</button>
-    <button onclick="downloadTXT()" class="secondary">Download TXT</button>
+    <button class="secondary" onclick="copyLogs()">Copy</button>
+    <button class="secondary" onclick="downloadLogs()">Download JSON</button>
   </div>
 </div>
 
 <script>
 /* ============================================================
-   VIC-SOUND DIAGNOSTIC — CLIENT
-   All API contracts verified against api/storage.js and api/songs.js.
+   B2 UPLOAD ISOLATION TEST
+   Only touches /api/storage and the new cleanup endpoint.
+   Never logs full signed URLs, credentials, or the password.
    ============================================================ */
 
-const MAX_MUSIC = 100 * 1024 * 1024;
-const MAX_COVER = 10 * 1024 * 1024;
-const AUDIO_EXT = { mp3:'audio/mpeg', m4a:'audio/mp4', aac:'audio/aac', wav:'audio/wav', flac:'audio/flac', ogg:'audio/ogg', webm:'audio/webm' };
-const IMAGE_EXT = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' };
-
-let state = {
+const state = {
   authOk: false,
-  musicFile: null,
-  musicMeta: null,
-  coverFile: null,
-  coverMeta: null,
-  glissOriginal: null,
-  glissTokenCount: null,
-  songId: null,
-  storage: {}, // audioKey, coverKey, audioContentType, coverContentType
+  file: null,
+  fileMeta: null,
+  uploadUrl: null,
+  storageKey: null,
+  signedHeaders: [],
+  contentType: null,
+  asset: null,
+  putSentHeaders: null,
+  putStarted: false,
+  uploadVerified: false,
   logs: [],
-  listenerTested: false,
 };
 
-function el(id) { return document.getElementById(id); }
+const $ = id => document.getElementById(id);
+const now = () => new Date().toISOString();
+const fmtBytes = b => b >= 1048576 ? (b/1048576).toFixed(2)+' MB'
+                     : b >= 1024 ? (b/1024).toFixed(1)+' KB'
+                     : b + ' B';
 
-function now() { return new Date().toISOString(); }
-
-/* ---------- DIAGNOSTIC LOGGER ---------- */
-function log(stage, operation, status, details) {
-  const entry = {
-    time: now(),
-    stage, operation, status,
-    ...details,
-  };
-  state.logs.push(entry);
-  const d = details || {};
-  const lines = [
-    `[${entry.time}] ${stage} — ${operation} — ${status}`,
-    d.httpMethod ? `  HTTP: ${d.httpMethod} ${d.endpoint || ''}` : null,
-    d.httpStatus ? `  Status: ${d.httpStatus}` : null,
-    d.error ? `  Error: ${d.error}` : null,
-    d.diagnosticId ? `  Diagnostic ID: ${d.diagnosticId}` : null,
-    d.elapsedMs != null ? `  Elapsed: ${d.elapsedMs} ms` : null,
-    d.context ? `  Context: ${d.context}` : null,
+function log(stage, op, status, extra = {}) {
+  const e = { time: now(), stage, op, status, ...extra };
+  state.logs.push(e);
+  const x = extra;
+  const parts = [
+    `[${e.time}] ${stage} — ${op} — ${status}`,
+    x.httpMethod ? `  HTTP ${x.httpMethod} ${x.endpoint || ''}` : null,
+    x.httpStatus != null ? `  Status: ${x.httpStatus}` : null,
+    x.error ? `  Error: ${x.error}` : null,
+    x.context ? `  Context: ${x.context}` : null,
   ].filter(Boolean).join('\n');
-  el('log').textContent += lines + '\n\n';
-  el('log').scrollTop = el('log').scrollHeight;
-  return entry;
+  $('log').textContent += parts + '\n';
+  $('log').scrollTop = $('log').scrollHeight;
 }
 
-function setStatus(id, text, cls) {
-  const e = el(id);
+function setS(id, text, cls) {
+  const e = $(id);
   e.textContent = text;
   e.className = 'status ' + cls;
 }
 
-/* ---------- AUTH ---------- */
+function setKV(id, pairs) {
+  const el = $(id);
+  el.innerHTML = '';
+  for (const [k, v] of pairs) {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v == null ? '—' : String(v);
+    el.appendChild(dt); el.appendChild(dd);
+  }
+}
+
+/* ---------- 1. AUTH ---------- */
 async function checkAuth() {
-  const pw = el('password').value;
-  if (!pw) {
-    setStatus('authStatus', 'FAIL — password is empty.', 'FAIL');
-    log('AUTH', 'check', 'FAIL', { error: 'No password entered' });
-    state.authOk = false;
-    return;
-  }
-  setStatus('authStatus', 'Checking…', 'IN_PROGRESS');
-  const t0 = performance.now();
+  const pw = $('pw').value;
+  if (!pw) { setS('authStatus', 'FAIL — empty password.', 'FAIL'); return; }
+  setS('authStatus', 'Checking…', 'IN_PROGRESS');
   try {
-    const res = await fetch('/api/songs', { method: 'GET', headers: { 'x-creator-password': pw } });
-    const elapsed = Math.round(performance.now() - t0);
-    if (res.ok) {
+    const r = await fetch('/api/songs', { headers: { 'x-creator-password': pw } });
+    if (r.ok) {
       state.authOk = true;
-      setStatus('authStatus', 'PASS — Creator authentication accepted.', 'PASS');
-      log('AUTH', 'GET /api/songs', 'PASS', { httpMethod:'GET', endpoint:'/api/songs', httpStatus:res.status, elapsedMs:elapsed });
+      setS('authStatus', 'PASS — authentication accepted.', 'PASS');
+      log('AUTH', 'GET /api/songs', 'PASS', { httpMethod:'GET', endpoint:'/api/songs', httpStatus:r.status });
+      $('btn1').disabled = false;
     } else {
-      let body = '';
-      try { body = await res.text(); } catch (_) {}
-      state.authOk = false;
-      setStatus('authStatus', `FAIL — server returned ${res.status}. ${body.slice(0,200)}`, 'FAIL');
-      log('AUTH', 'GET /api/songs', 'FAIL', { httpMethod:'GET', endpoint:'/api/songs', httpStatus:res.status, elapsedMs:elapsed, error: body.slice(0,300) });
+      const t = await r.text().catch(()=> '');
+      setS('authStatus', `FAIL — HTTP ${r.status}: ${t.slice(0,150)}`, 'FAIL');
+      log('AUTH', 'GET /api/songs', 'FAIL', { httpStatus:r.status, error:t.slice(0,300) });
     }
   } catch (e) {
-    state.authOk = false;
-    setStatus('authStatus', 'FAIL — network/browser error. See log.', 'FAIL');
-    log('AUTH', 'GET /api/songs', 'FAIL', { error: e.message, context: 'fetch threw' });
+    setS('authStatus', `FAIL — network: ${e.message}`, 'FAIL');
+    log('AUTH', 'GET /api/songs', 'FAIL', { error:e.message });
   }
 }
 
-/* ---------- FILE PICKERS ---------- */
-function extOf(name) {
-  const i = name.lastIndexOf('.');
-  return i >= 0 ? name.slice(i + 1).toLowerCase() : '';
+/* ---------- 2. FILE ---------- */
+function useGenerated() {
+  const blob = new Blob([new Uint8Array(1024)], { type: $('ct').value });
+  const f = new File([blob], `diag-test-${Date.now()}.bin`, { type: $('ct').value });
+  acceptFile(f);
 }
 
-function onMusicPicked(file) {
-  if (!file) { setStatus('musicInfo', 'No file selected.', 'WAITING'); return; }
-  const ext = extOf(file.name);
-  let mime = file.type || '';
-  let inferred = false;
-  if (!mime && AUDIO_EXT[ext]) { mime = AUDIO_EXT[ext]; inferred = true; }
-  const sizeOk = file.size > 0 && file.size <= MAX_MUSIC;
-  const extOk = !!AUDIO_EXT[ext];
-  if (!extOk) {
-    setStatus('musicInfo', `FAIL — unsupported extension .${ext}. File: ${file.name}`, 'FAIL');
-    log('FILE', 'music validation', 'FAIL', { error: `Unsupported extension .${ext}`, context: file.name });
-    return;
-  }
-  if (!sizeOk) {
-    setStatus('musicInfo', `FAIL — file size ${fmt(file.size)} is outside 1–100 MB.`, 'FAIL');
-    log('FILE', 'music validation', 'FAIL', { error: 'Size limit', context: `${file.name} ${fmt(file.size)}` });
-    return;
-  }
-  state.musicFile = file;
-  state.musicMeta = { name:file.name, ext, mime, mimeInferred:inferred, size:file.size };
-  setStatus('musicInfo', `PASS — ${file.name} · ${ext.toUpperCase()} · ${mime || 'unknown MIME'} · ${fmt(file.size)}${inferred?' (MIME inferred)':''}`, 'PASS');
-  const a = el('musicPreview'); a.src = URL.createObjectURL(file); a.hidden = false;
-  log('FILE', 'music validation', 'PASS', { context: `${file.name} | ${mime} | ${file.size} bytes` });
+function onPick(f) {
+  if (!f) return;
+  acceptFile(f);
 }
 
-function onCoverPicked(file) {
-  if (!file) { setStatus('coverInfo', 'No cover selected.', 'WAITING'); return; }
-  const ext = extOf(file.name);
-  let mime = file.type || '';
-  let inferred = false;
-  if (!mime && IMAGE_EXT[ext]) { mime = IMAGE_EXT[ext]; inferred = true; }
-  if (!IMAGE_EXT[ext]) {
-    setStatus('coverInfo', `FAIL — unsupported image extension .${ext}.`, 'FAIL');
-    log('FILE', 'cover validation', 'FAIL', { error: `Unsupported image .${ext}` });
-    return;
-  }
-  if (file.size <= 0 || file.size > MAX_COVER) {
-    setStatus('coverInfo', `FAIL — cover size ${fmt(file.size)} outside 1–10 MB.`, 'FAIL');
-    log('FILE', 'cover validation', 'FAIL', { error: 'Cover size', context: fmt(file.size) });
-    return;
-  }
-  state.coverFile = file;
-  state.coverMeta = { name:file.name, ext, mime, mimeInferred:inferred, size:file.size };
-  setStatus('coverInfo', `PASS — ${file.name} · ${ext.toUpperCase()} · ${mime || 'unknown'} · ${fmt(file.size)}`, 'PASS');
-  const img = el('coverPreview'); img.src = URL.createObjectURL(file); img.hidden = false;
-  log('FILE', 'cover validation', 'PASS', { context: `${file.name} | ${mime} | ${file.size} bytes` });
+function acceptFile(f) {
+  state.file = f;
+  state.fileMeta = { name: f.name, size: f.size, type: f.type || $('ct').value };
+  setS('fileInfo', `Selected: ${f.name} · ${fmtBytes(f.size)} · ${f.type || '(no MIME)'}`, 'PASS');
+  log('FILE', 'accept', 'PASS', { context: `${f.name} | ${f.size}B | ${f.type}` });
 }
 
-function fmt(b) { return b >= 1048576 ? (b/1048576).toFixed(2)+' MB' : (b/1024).toFixed(1)+' KB'; }
-
-/* ---------- GLISS JSON ---------- */
-function onGlissFile(file) {
-  if (!file) return;
-  const r = new FileReader();
-  r.onload = () => parseGliss(r.result);
-  r.onerror = () => log('GLISS', 'read file', 'FAIL', { error: 'FileReader error' });
-  r.readAsText(file);
-}
-
-function parseGliss(text) {
-  if (!text || !text.trim()) { state.glissOriginal = null; return; }
-  let parsed;
-  try { parsed = JSON.parse(text); }
-  catch (e) { setStatus('glissInfo', `FAIL — invalid JSON: ${e.message}`, 'FAIL'); log('GLISS', 'parse', 'FAIL', { error: e.message }); return; }
-  if (typeof parsed !== 'object' || parsed === null) {
-    setStatus('glissInfo', 'FAIL — JSON must be an object or array.', 'FAIL');
-    log('GLISS', 'validate', 'FAIL', { error: 'Not object/array' });
-    return;
-  }
-  const size = JSON.stringify(parsed).length;
-  if (size > 100000) {
-    setStatus('glissInfo', `FAIL — JSON is ${size} chars; limit is 100 KB.`, 'FAIL');
-    log('GLISS', 'validate', 'FAIL', { error: 'Exceeds 100 KB', context: size });
-    return;
-  }
-  let count = 0;
-  if (Array.isArray(parsed)) count = parsed.length;
-  else if (Array.isArray(parsed.tokens)) count = parsed.tokens.length;
-  else if (Array.isArray(parsed.words)) count = parsed.words.length;
-  else count = Object.keys(parsed).length;
-  state.glissOriginal = parsed;
-  state.glissTokenCount = count;
-  setStatus('glissInfo', `PASS — valid JSON, ${count} top‑level entries, ${size} chars.`, 'PASS');
-  log('GLISS', 'import', 'PASS', { context: `${count} entries, ${size} chars` });
-}
-
-/* ---------- UPLOAD SEQUENCE ---------- */
-async function runUploadAndSave() {
+/* ---------- 3. CREATE UPLOAD URL ---------- */
+async function createUploadUrl() {
   if (!state.authOk) { alert('Authenticate first.'); return; }
-  if (!state.musicFile) { alert('Select an audio file.'); return; }
-  const title = el('title').value.trim();
-  if (!title) { alert('Title is required.'); return; }
+  if (!state.file) { alert('Pick or generate a file first.'); return; }
 
-  const pw = el('password').value;
-  el('btnUpload').disabled = true;
-  setStatus('stageSummary', 'Starting upload sequence…', 'IN_PROGRESS');
+  const pw = $('pw').value;
+  const asset = $('asset').value;
+  const contentType = $('ct').value;
+  state.asset = asset;
+  state.contentType = contentType;
 
-  try {
-    // 1. Audio signed URL
-    const audioSigned = await createUploadUrl('music', state.musicMeta.mime, pw);
-    if (!audioSigned) throw new Error('Audio signed URL failed');
-    // 2. PUT audio
-    await putToSignedUrl(audioSigned.uploadUrl, state.musicFile, state.musicMeta.mime, 'audio');
-    // 3. Verify audio
-    const audioVerify = await verifyUpload('music', audioSigned.storageKey, state.musicMeta.mime, pw);
-    if (!audioVerify) throw new Error('Audio verification failed');
+  $('btn1').disabled = true;
+  $('btn2').disabled = true;
+  setS('s1', 'Requesting signed URL…', 'IN_PROGRESS');
 
-    // 4. Cover (optional)
-    let coverKey = null, coverMime = null;
-    if (state.coverFile) {
-      const coverSigned = await createUploadUrl('cover', state.coverMeta.mime, pw);
-      await putToSignedUrl(coverSigned.uploadUrl, state.coverFile, state.coverMeta.mime, 'cover');
-      await verifyUpload('cover', coverSigned.storageKey, state.coverMeta.mime, pw);
-      coverKey = coverSigned.storageKey;
-      coverMime = state.coverMeta.mime;
-    }
-
-    // 5. Save song record
-    const song = buildSongPayload(audioSigned.storageKey, coverKey, coverMime);
-    const saved = await saveSong(song, pw);
-    if (!saved) throw new Error('Supabase save failed');
-    state.songId = saved.id;
-    state.storage = { audioKey: audioSigned.storageKey, coverKey, audioMime: state.musicMeta.mime };
-
-        // 6. Read back
-    await readBackSong(saved.id, pw);
-
-    setStatus('stageSummary', `PASS — song saved (ID ${saved.id}). Ready for Listener test.`, 'PASS');
-    el('btnListener').disabled = false;
-    el('btnDelete').disabled = false;
-    setStatus('deleteSummary', `Saved song ID: ${saved.id}. Use delete only for this test song.`, 'WAITING');
-  } catch (e) {
-    setStatus('stageSummary', `FAIL — ${e.message}. See log.`, 'FAIL');
-    log('UPLOAD', 'sequence', 'FAIL', { error: e.message });
-  } finally {
-    el('btnUpload').disabled = false;
-  }
-}
-
-async function createUploadUrl(asset, contentType, pw) {
   const t0 = performance.now();
-  const res = await fetch('/api/storage', {
-    method:'POST',
-    headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
-    body: JSON.stringify({ action:'create-upload-url', asset, contentType }),
-  });
-  const elapsed = Math.round(performance.now() - t0);
-  let body = {};
-  try { body = await res.json(); } catch (_) {}
-  if (!res.ok || !body.uploadUrl || !body.storageKey) {
-    log('B2', `create-upload-url (${asset})`, 'FAIL', { httpMethod:'POST', endpoint:'/api/storage', httpStatus:res.status, elapsedMs:elapsed, error: body.error || 'Missing uploadUrl/storageKey' });
-    return null;
-  }
-  log('B2', `create-upload-url (${asset})`, 'PASS', { httpMethod:'POST', endpoint:'/api/storage', httpStatus:res.status, elapsedMs:elapsed, context:`key=${body.storageKey} type=${contentType}` });
-  return body;
-}
-
-function putToSignedUrl(url, file, contentType, label) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', url);
-    xhr.setRequestHeader('Content-Type', contentType);
-    xhr.upload.onprogress = e => {
-      if (e.lengthComputable) {
-        const pct = Math.round((e.loaded / e.total) * 100);
-        setStatus('stageSummary', `${label} upload: ${pct}%`, 'IN_PROGRESS');
-      }
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        log('B2', `direct PUT (${label})`, 'PASS', { httpStatus:xhr.status, context:`${fmt(file.size)} uploaded` });
-        resolve();
-      } else {
-        log('B2', `direct PUT (${label})`, 'FAIL', { httpStatus:xhr.status, error:xhr.responseText?.slice(0,200) || 'Non‑2xx response' });
-        reject(new Error(`PUT ${label} failed: ${xhr.status}`));
-      }
-    };
-    xhr.onerror = () => {
-      log('B2', `direct PUT (${label})`, 'FAIL', { error:'Browser network/CORS error', context:`origin=${location.origin} → ${new URL(url).host}` });
-      reject(new Error(`PUT ${label} network error`));
-    };
-    xhr.ontimeout = () => reject(new Error(`PUT ${label} timeout`));
-    xhr.send(file);
-  });
-}
-
-async function verifyUpload(asset, storageKey, contentType, pw) {
-  const res = await fetch('/api/storage', {
-    method:'POST',
-    headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
-    body: JSON.stringify({ action:'verify-upload', asset, storageKey, contentType }),
-  });
-  let body = {};
-  try { body = await res.json(); } catch (_) {}
-  if (!res.ok || !body.verified) {
-    log('B2', `verify-upload (${asset})`, 'FAIL', { httpStatus:res.status, error: body.error || 'Not verified' });
-    return null;
-  }
-  log('B2', `verify-upload (${asset})`, 'PASS', { httpStatus:res.status, context:`${body.fileSizeBytes} bytes` });
-  return body;
-}
-
-function buildSongPayload(audioKey, coverKey, coverMime) {
-  const payload = {
-    title: el('title').value.trim(),
-    artist: el('artist').value.trim(),
-    status: el('status').value,
-    audio_storage_key: audioKey,
-    audio_mime_type: state.musicMeta.mime,
-    audio_file_size_bytes: state.musicFile.size,
-  };
-  if (coverKey) {
-    payload.cover_storage_key = coverKey;
-    payload.cover_url = null; // storage key is authoritative
-  }
-  const opt = (id, field) => { const v = el(id).value.trim(); if (v) payload[field] = v; };
-  opt('featuredArtist','featured_artist'); // if backend rejects unknown field, remove — see note
-  opt('genre','genre'); opt('mood','mood'); opt('releaseDate','release_date');
-  opt('isrc','isrc');
-  if (el('trackNumber').value) payload.track_number = Number(el('trackNumber').value);
-  if (el('discNumber').value) payload.disc_number = Number(el('discNumber').value);
-  payload.is_explicit = el('isExplicit').checked;
-  payload.is_premium = el('isPremium').checked;
-  if (state.glissOriginal) {
-    payload.synced_lyrics = state.glissOriginal;
-    payload.lyrics_format = 'json';
-  }
-  return payload;
-}
-
-async function saveSong(song, pw) {
-  const res = await fetch('/api/songs', {
-    method:'POST',
-    headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
-    body: JSON.stringify({ song }),
-  });
-  let body = {};
-  try { body = await res.json(); } catch (_) {}
-  if (!res.ok || !body.song) {
-    log('DB', 'POST /api/songs', 'FAIL', { httpStatus:res.status, error: body.error || 'Save failed' });
-    return null;
-  }
-  log('DB', 'POST /api/songs', 'PASS', { httpStatus:res.status, context:`songId=${body.song.id}` });
-  return body.song;
-}
-
-async function readBackSong(id, pw) {
-  const res = await fetch(`/api/songs?id=${id}`, { headers:{ 'x-creator-password':pw } });
-  const body = await res.json();
-  if (!res.ok || !body.song) {
-    log('DB', 'read‑back', 'FAIL', { httpStatus:res.status, error: body.error });
-    return null;
-  }
-  const s = body.song;
-  const checks = [];
-  const eq = (a,b,label) => checks.push({ label, ok: a === b, got:a, want:b });
-  eq(s.title, el('title').value.trim(), 'title');
-  eq(s.artist, el('artist').value.trim(), 'artist');
-  eq(s.audio_storage_key, state.storage.audioKey, 'audio_storage_key');
-  if (state.storage.coverKey) eq(s.cover_storage_key, state.storage.coverKey, 'cover_storage_key');
-  if (state.glissOriginal) {
-    eq(JSON.stringify(s.synced_lyrics), JSON.stringify(state.glissOriginal), 'synced_lyrics JSON');
-    eq(s.lyrics_format, 'json', 'lyrics_format');
-  }
-  const fails = checks.filter(c => !c.ok);
-  if (fails.length) {
-    log('DB', 'read‑back compare', 'FAIL', { error: fails.map(f=>`${f.label}: got ${f.got} want ${f.want}`).join('; ') });
-  } else {
-    log('DB', 'read‑back compare', 'PASS', { context:`${checks.length} fields matched` });
-  }
-  return s;
-}
-
-/* ---------- LISTENER TEST ---------- */
-async function testListener() {
-  if (!state.songId) { alert('Save a song first.'); return; }
-  setStatus('listenerSummary', 'Testing Listener route…', 'IN_PROGRESS');
-  const pw = el('password').value;
   try {
-    // public catalogue
-    const catRes = await fetch('/api/songs');
-    const cat = await catRes.json();
-    const isDraft = el('status').value === 'draft';
-    const found = (cat.songs || []).some(s => s.id === state.songId);
-    if (isDraft && !found) {
-      log('LISTENER', 'public catalogue', 'PASS', { context:'Draft intentionally not public' });
-    } else if (!isDraft && !found) {
-      throw new Error('Published song missing from public catalogue');
-    } else {
-      log('LISTENER', 'public catalogue', 'PASS', { context:'Song visible' });
-    }
-
-    // audio download URL — asset is "audio", not "music"
-    const dlRes = await fetch('/api/storage', {
-      method:'POST', headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
-      body: JSON.stringify({ action:'get-download-url', asset:'audio', songId: state.songId }),
+    const res = await fetch('/api/storage', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'x-creator-password': pw },
+      body: JSON.stringify({ action:'create-upload-url', asset, contentType }),
     });
-    const dl = await dlRes.json();
-    if (!dlRes.ok || !dl.downloadUrl) throw new Error(dl.error || 'Audio download URL failed');
-    log('LISTENER', 'audio download URL', 'PASS', { context:'URL obtained (not logged)' });
-
-    // Range request
-    const range = await fetch(dl.downloadUrl, { headers:{ Range:'bytes=0-1023' } });
-    if (range.status !== 206 && range.status !== 200) throw new Error(`Audio range HTTP ${range.status}`);
-    const ct = range.headers.get('content-type') || '';
-    if (!ct.startsWith('audio/')) throw new Error(`Wrong audio content type: ${ct}`);
-    log('LISTENER', 'audio bytes', 'PASS', { context:`${ct}, ${range.status}` });
-
-    // Playback
-    const audio = el('listenerAudio');
-    audio.src = dl.downloadUrl; audio.hidden = false;
-    await audio.play().catch(() => {});
-    log('LISTENER', 'playback', 'PASS', { context:'audio element play() called' });
-
-    // Cover
-    if (state.storage.coverKey) {
-      const cRes = await fetch('/api/storage', {
-        method:'POST', headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
-        body: JSON.stringify({ action:'get-download-url', asset:'song-cover', songId: state.songId }),
-      });
-      const cDl = await cRes.json();
-      if (cRes.ok && cDl.downloadUrl) {
-        const img = el('listenerCover'); img.src = cDl.downloadUrl; img.hidden = false;
-        log('LISTENER', 'cover retrieval', 'PASS', {});
-      } else {
-        log('LISTENER', 'cover retrieval', 'WARNING', { error: cDl.error || 'No cover URL' });
-      }
+    const elapsed = Math.round(performance.now() - t0);
+    let body = {};
+    try { body = await res.json(); } catch (_) {}
+    if (!res.ok) {
+      setS('s1', `FAIL — HTTP ${res.status}: ${(body.error || '').slice(0,200)}`, 'FAIL');
+      log('SIGNED-URL', 'create-upload-url', 'FAIL', { httpStatus:res.status, elapsedMs:elapsed, error: body.error || 'non-2xx' });
+      $('btn1').disabled = false;
+      return;
+    }
+    if (!body.uploadUrl || !body.storageKey) {
+      setS('s1', 'FAIL — response missing uploadUrl or storageKey.', 'FAIL');
+      log('SIGNED-URL', 'create-upload-url', 'FAIL', { elapsedMs:elapsed, error: 'missing required fields' });
+      $('btn1').disabled = false;
+      return;
     }
 
-    state.listenerTested = true;
-    setStatus('listenerSummary', 'PASS — catalogue, audio bytes and playback verified.', 'PASS');
+    state.uploadUrl = body.uploadUrl;
+    state.storageKey = body.storageKey;
+
+    // ---- Parse the signed headers (names only; no credential values) ----
+    let signed = [];
+    try {
+      const u = new URL(body.uploadUrl);
+      const raw = u.searchParams.get('X-Amz-SignedHeaders') || '';
+      signed = raw.split(';').filter(Boolean);
+    } catch (_) {}
+    state.signedHeaders = signed;
+
+    // ---- Determine destination host (safe to log) ----
+    let destHost = '';
+    try { destHost = new URL(body.uploadUrl).host; } catch (_) {}
+
+    setKV('s1info', [
+      ['storageKey', body.storageKey],
+      ['asset', body.asset || asset],
+      ['contentType', body.contentType || contentType],
+      ['expiresAt', body.expiresAt || '(not returned)'],
+      ['maxFileSizeBytes', body.maxFileSizeBytes || '(not returned)'],
+      ['destinationHost', destHost],
+      ['signedHeaders', signed.join(', ') || '(none)'],
+    ]);
+
+    // ---- Warn if signed headers contain anything unexpected ----
+    const knownSafe = ['host', 'content-type', 'cache-control'];
+    const unknown = signed.filter(h => !knownSafe.includes(h.toLowerCase()));
+    if (unknown.length) {
+      const wb = $('warnBox');
+      wb.hidden = false;
+      wb.textContent = `Signed headers include ${unknown.join(', ')} — the browser must send these exactly, and the CORS rule must allow them. They are not handled automatically by this tester.`;
+      log('SIGNED-URL', 'signed-header check', 'WARNING', { context: `unknown signed headers: ${unknown.join(', ')}` });
+    } else {
+      $('warnBox').hidden = true;
+    }
+
+    setS('s1', `PASS — signed URL created. Signed headers: ${signed.join(', ') || '(none)'}.`, 'PASS');
+    log('SIGNED-URL', 'create-upload-url', 'PASS', {
+      httpStatus: res.status,
+      elapsedMs: elapsed,
+      context: `key=${body.storageKey}, signedHeaders=${signed.join(',')}, destHost=${destHost}`,
+    });
+
+    $('btn2').disabled = false;
+    $('btn1').disabled = true;
+
+    // Prep CLI hint
+    $('cliCmd').textContent = `b2 rm b2://vic-sound-music/${body.storageKey}`;
+    $('btn4').disabled = false;
   } catch (e) {
-    setStatus('listenerSummary', `FAIL — ${e.message}. See log.`, 'FAIL');
-    log('LISTENER', 'verification', 'FAIL', { error: e.message });
+    setS('s1', `FAIL — ${e.message}`, 'FAIL');
+    log('SIGNED-URL', 'create-upload-url', 'FAIL', { error: e.message });
+    $('btn1').disabled = false;
   }
 }
 
-/* ---------- DELETE ---------- */
+/* ---------- 4. DIRECT PUT ---------- */
+function directPut() {
+  if (!state.uploadUrl || !state.file) { alert('Create the signed URL first.'); return; }
 
-/* ---------- DELETE ---------- */
-async function deleteTestSong() {
-  if (!state.songId) { alert('No saved song.'); return; }
-  if (!confirm(`Permanently delete diagnostic song ID ${state.songId} and its B2 files?`)) return;
-  const pw = el('password').value;
-  setStatus('deleteSummary', 'Deleting…', 'IN_PROGRESS');
-  const res = await fetch('/api/delete-song', {
-    method:'POST', headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
-    body: JSON.stringify({ songId: state.songId }),
-  });
-  const body = await res.json().catch(()=>({}));
-  if (!res.ok) {
-    setStatus('deleteSummary', `FAIL — ${body.error || res.status}`, 'FAIL');
-    log('DELETE', 'song', 'FAIL', { httpStatus:res.status, error: body.error });
-    return;
+  // Decide the exact headers to send based on what's signed.
+  const sendHeaders = {};
+  sendHeaders['Content-Type'] = state.contentType;
+  if (state.signedHeaders.includes('cache-control')) {
+    sendHeaders['Cache-Control'] = 'private, no-store';
   }
-  setStatus('deleteSummary', `PASS — deleted. DB:${body.deleted.database}, audio:${body.deleted.audio}, cover:${body.deleted.cover}`, 'PASS');
-  log('DELETE', 'song', 'PASS', { context: JSON.stringify(body.deleted) });
-  state.songId = null;
+  state.putSentHeaders = sendHeaders;
+
+  let destHost = '';
+  try { destHost = new URL(state.uploadUrl).host; } catch (_) {}
+  const crossOrigin = location.host !== destHost;
+
+  setKV('s2info', [
+    ['origin', location.origin],
+    ['destHost', destHost],
+    ['crossOrigin', crossOrigin],
+    ['browserOnline', navigator.onLine],
+    ['fileSize', fmtBytes(state.file.size)],
+    ['aboutToSend', Object.entries(sendHeaders).map(([k,v]) => `${k}: ${v}`).join(' | ')],
+  ]);
+
+  setS('s2', 'Sending PUT to B2 (preflight may run first)…', 'IN_PROGRESS');
+  $('btn2').disabled = true;
+  state.putStarted = false;
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('PUT', state.uploadUrl, true);
+  for (const [k, v] of Object.entries(sendHeaders)) xhr.setRequestHeader(k, v);
+
+  xhr.upload.onloadstart = () => {
+    state.putStarted = true;
+  };
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      const pct = Math.round((e.loaded / e.total) * 100);
+      setS('s2', `Uploading… ${pct}% (${fmtBytes(e.loaded)} / ${fmtBytes(e.total)})`, 'IN_PROGRESS');
+    }
+  };
+
+  xhr.onload = () => {
+    const status = xhr.status;
+    if (status >= 200 && status < 300) {
+      setS('s2', `PASS — B2 accepted the PUT (HTTP ${status}).`, 'PASS');
+      log('B2-PUT', 'direct PUT', 'PASS', { httpStatus:status, context: `destHost=${destHost}, sent=${Object.keys(sendHeaders).join(',')}` });
+      $('btn3').disabled = false;
+    } else {
+      const body = (xhr.responseText || '').slice(0, 400);
+      setS('s2', `FAIL — HTTP ${status}. ${body}`, 'FAIL');
+      log('B2-PUT', 'direct PUT', 'FAIL', { httpStatus:status, error: body || 'non-2xx', context: `destHost=${destHost}` });
+      // If B2 responded with a body, it's usually an XML error; try to extract <Code>.
+      const code = (body.match(/<Code>([^<]+)<\/Code>/) || [])[1];
+      if (code) log('B2-PUT', 'error code', 'FAIL', { error: code });
+    }
+  };
+
+  xhr.onerror = () => {
+    // Usually status 0 with no body on CORS rejection.
+    const body = (() => { try { return (xhr.responseText || '').slice(0, 400); } catch (_) { return ''; } })();
+    const started = state.putStarted;
+    let explanation;
+    if (started) {
+      explanation = 'The request began (upload progress was observed) and then failed. The preflight succeeded; the failure is a mid-upload or server-side problem.';
+    } else {
+      explanation = 'No progress event fired, so the browser likely blocked the request at the OPTIONS preflight stage. This is the typical CORS-rejection signature.';
+    }
+    setS('s2', `FAIL — browser network/CORS error. ${explanation}`, 'FAIL');
+    log('B2-PUT', 'direct PUT', 'FAIL', {
+      httpStatus: 0,
+      error: body || 'no response exposed by browser',
+      context: [
+        `origin=${location.origin}`,
+        `destHost=${destHost}`,
+        `preflightFailure=${!started}`,
+        `signedHeaders=${state.signedHeaders.join(',')}`,
+        `sentHeaders=${Object.keys(sendHeaders).join(',')}`,
+        `online=${navigator.onLine}`,
+      ].join(' | '),
+    });
+    if (!started) {
+      const wb = $('warnBox');
+      wb.hidden = false;
+      wb.textContent =
+        'The browser blocked the PUT before any response was available. ' +
+        'This is almost always a CORS preflight rejection on the vic-sound-music bucket. ' +
+        'Check: (a) allowedOrigins includes ' + location.origin + '; ' +
+        '(b) allowedOperations includes s3_put; ' +
+        '(c) allowedHeaders includes every name in X-Amz-SignedHeaders (' + state.signedHeaders.join(', ') + '). ' +
+        'Exact browser reason is not exposed to JavaScript; use DevTools Network tab for details.';
+    }
+  };
+
+  xhr.ontimeout = () => {
+    setS('s2', 'FAIL — PUT timed out.', 'FAIL');
+    log('B2-PUT', 'direct PUT', 'FAIL', { error: 'timeout' });
+  };
+
+  xhr.timeout = 120000;
+  xhr.send(state.file);
 }
 
-/* ---------- EXPORT ---------- */
-function copyLogs() {
-  const txt = state.logs.map(e => JSON.stringify(e)).join('\n');
-  navigator.clipboard.writeText(txt).then(()=>alert('Logs copied.'), ()=>alert('Copy failed.'));
+/* ---------- 5. VERIFY UPLOAD ---------- */
+async function verifyUpload() {
+  if (!state.storageKey) { alert('Create an upload URL first.'); return; }
+  const pw = $('pw').value;
+  $('btn3').disabled = true;
+  setS('s3', 'Verifying…', 'IN_PROGRESS');
+
+  const t0 = performance.now();
+  try {
+    const res = await fetch('/api/storage', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'x-creator-password': pw },
+      body: JSON.stringify({
+        action: 'verify-upload',
+        asset: state.asset,
+        storageKey: state.storageKey,
+        contentType: state.contentType,
+      }),
+    });
+    const elapsed = Math.round(performance.now() - t0);
+    let body = {};
+    try { body = await res.json(); } catch (_) {}
+
+    setKV('s3info', [
+      ['verified', body.verified],
+      ['storageKey', body.storageKey],
+      ['bucket', body.bucket || '(not returned)'],
+      ['fileSizeBytes', body.fileSizeBytes],
+      ['contentType', body.contentType],
+      ['etag', body.etag || '(not returned)'],
+      ['elapsedMs', elapsed],
+    ]);
+
+    if (!res.ok || !body.verified) {
+      setS('s3', `FAIL — verification rejected. ${(body.error||'').slice(0,200)}`, 'FAIL');
+      log('B2-VERIFY', 'verify-upload', 'FAIL', { httpStatus: res.status, elapsedMs: elapsed, error: body.error || 'not verified' });
+      $('btn3').disabled = false;
+      return;
+    }
+
+    const sizeOk = state.file ? body.fileSizeBytes === state.file.size : true;
+    const typeOk = body.contentType === state.contentType;
+    if (!sizeOk || !typeOk) {
+      setS('s3', `WARNING — verified, but metadata differs (size ${sizeOk?'ok':'mismatch'}, type ${typeOk?'ok':'mismatch'}).`, 'WARNING');
+      log('B2-VERIFY', 'verify-upload', 'WARNING', {
+        httpStatus: res.status,
+        context: `expected size=${state.file?.size}, got=${body.fileSizeBytes}; expected type=${state.contentType}, got=${body.contentType}`,
+      });
+    } else {
+      state.uploadVerified = true;
+      setS('s3', `PASS — object exists in B2 (${fmtBytes(body.fileSizeBytes)}, ${body.contentType}).`, 'PASS');
+      log('B2-VERIFY', 'verify-upload', 'PASS', { httpStatus: res.status, elapsedMs: elapsed, context: `${body.fileSizeBytes}B | ${body.contentType}` });
+    }
+  } catch (e) {
+    setS('s3', `FAIL — ${e.message}`, 'FAIL');
+    log('B2-VERIFY', 'verify-upload', 'FAIL', { error: e.message });
+    $('btn3').disabled = false;
+  }
 }
 
-function downloadJSON() {
-  const report = { generated: now(), origin: location.origin, userAgent: navigator.userAgent, logs: state.logs };
-  const blob = new Blob([JSON.stringify(report, null, 2)], { type:'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vic-sound-diagnostic.json'; a.click();
-}
-
-function downloadTXT() {
-  const lines = state.logs.map(e => `[${e.time}] ${e.stage} ${e.operation} ${e.status} ${e.error||''}`);
-  const blob = new Blob([lines.join('\n')], { type:'text/plain' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vic-sound-diagnostic.txt'; a.click();
-}
-</script>
-</body>
-</html>
+/* ---------- 6. CLEANUP ---------- */
+async function clea
