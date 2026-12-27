@@ -1,57 +1,813 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#050705">
-  <title>Vic Sound — Listener Lab</title>
-  <link rel="stylesheet" href="./ii.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050805">
+<title>VIC SOUND — Listener Mini Test</title>
+
+<style>
+:root {
+  --bg: #050805;
+  --panel: #101510;
+  --panel2: #171e17;
+  --green: #39ff75;
+  --muted: #899489;
+  --border: #263126;
+  --white: #f3fff4;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--white);
+  font-family: Arial, sans-serif;
+  padding-bottom: 105px;
+}
+button, input { font: inherit; }
+button { cursor: pointer; }
+header {
+  padding: 20px 17px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+.logo span { color: var(--green); }
+.small-label {
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 1.5px;
+}
+main { padding: 18px 15px; max-width: 700px; margin: auto; }
+h1 { font-size: 25px; margin: 5px 0 7px; }
+.subtitle { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 24px 0 12px;
+}
+.section-head h2 { font-size: 17px; margin: 0; }
+.muted { color: var(--muted); font-size: 12px; }
+.status {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+.status.error { color: #ff8888; }
+.status.good { color: var(--green); }
+.song-list { display: grid; gap: 10px; }
+.song {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px;
+}
+.cover {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--panel2);
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+  font-weight: bold;
+}
+.song-info { min-width: 0; flex: 1; }
+.song-info strong {
+  display: block;
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.song-info small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  font-size: 12px;
+}
+.actions { display: flex; gap: 6px; }
+.btn {
+  border: 1px solid var(--border);
+  color: var(--white);
+  background: var(--panel2);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 12px;
+}
+.btn.primary {
+  background: var(--green);
+  color: #061008;
+  border-color: var(--green);
+  font-weight: bold;
+}
+.btn:disabled { opacity: .5; cursor: wait; }
+.empty {
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.release {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px;
+  margin-bottom: 12px;
+}
+.release h3 { margin: 0 0 5px; font-size: 16px; }
+.release .release-tracks { margin-top: 12px; }
+.tabs {
+  display: flex;
+  gap: 8px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tab {
+  flex: 1;
+  min-width: 75px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  padding: 10px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.tab.active {
+  color: var(--green);
+  border-color: var(--green);
+}
+.page { display: none; }
+.page.active { display: block; }
+
+/* Mini player */
+#player {
+  position: fixed;
+  z-index: 10;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #101710;
+  border-top: 1px solid var(--border);
+  padding: 10px 13px calc(10px + env(safe-area-inset-bottom));
+}
+.player-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.player-cover {
+  width: 42px;
+  height: 42px;
+  border-radius: 7px;
+  background: var(--panel2);
+  object-fit: cover;
+}
+.player-info { flex: 1; min-width: 0; }
+.player-info strong {
+  display: block;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.player-info small { color: var(--muted); font-size: 11px; }
+.player-controls { display: flex; gap: 7px; }
+.player-controls button {
+  border: 0;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  background: var(--panel2);
+  color: var(--white);
+}
+.player-controls .play { background: var(--green); color: #061008; }
+.progress-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+input[type="range"] { flex: 1; accent-color: var(--green); }
+
+/* Lyrics */
+.overlay {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  background: #050805;
+  padding: 18px 16px;
+  overflow-y: auto;
+}
+.overlay.open { display: block; }
+.overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: -18px;
+  background: #050805;
+  padding: 12px 0;
+}
+.overlay-head h2 { font-size: 17px; margin: 0; }
+#lyricsContent {
+  max-width: 600px;
+  margin: 35px auto;
+  padding-bottom: 60px;
+}
+.lyric-line {
+  color: #667166;
+  font-size: 19px;
+  line-height: 1.8;
+  margin: 17px 0;
+  transition: color .2s;
+}
+.lyric-line.active { color: white; }
+.lyric-word.active {
+  color: var(--green);
+  font-weight: bold;
+}
+
+/* DJ */
+.dj-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 14px;
+}
+#chatMessages {
+  min-height: 180px;
+  max-height: 45vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 13px;
+}
+.message {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--panel2);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 90%;
+  white-space: pre-wrap;
+}
+.message.user {
+  align-self: flex-end;
+  background: #17351f;
+}
+.message.dj { align-self: flex-start; }
+.chat-input {
+  display: flex;
+  gap: 7px;
+}
+.chat-input input {
+  min-width: 0;
+  flex: 1;
+  background: #080d08;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  color: white;
+  outline: none;
+}
+.chat-input input:focus { border-color: var(--green); }
+footer {
+  text-align: center;
+  color: #566056;
+  font-size: 10px;
+  padding: 22px 0;
+}
+</style>
 </head>
+
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="Vic Sound Listener Lab"><span class="brand-mark">V</span><span>VIC<span class="green">SOUND</span></span></a>
-    <span class="lab-tag">LISTENER LAB · TEST BUILD</span>
-    <span id="connection" class="connection"><i></i> Connecting</span>
-  </header>
+<header>
+  <div>
+    <div class="logo">VIC<span>SOUND</span></div>
+    <div class="small-label">LISTENER MINI TEST</div>
+  </div>
+  <button class="btn" onclick="loadAll()">↻ Refresh</button>
+</header>
 
-  <main>
-    <section id="homeView" class="view active">
-      <div class="hero">
-        <p class="eyebrow">YOUR MUSIC SPACE</p>
-        <h1>Listen to what<br><span class="green">moves you.</span></h1>
-        <p class="muted">Music published by Vic Sound Creator appears here automatically.</p>
-      </div>
-      <div class="section-head"><div><p class="eyebrow">YOUR CATALOGUE</p><h2>Home</h2></div><button class="quiet-btn" id="refreshBtn">↻ Refresh</button></div>
-      <div id="homeSongs" class="song-list"><div class="empty loading">Loading published music…</div></div>
-    </section>
+<nav class="tabs">
+  <button class="tab active" data-page="home">Home</button>
+  <button class="tab" data-page="latest">Latest</button>
+  <button class="tab" data-page="dj">DJ</button>
+</nav>
 
-    <section id="latestView" class="view">
-      <div class="page-heading"><p class="eyebrow">FRESH RELEASES</p><h1>Latest</h1><p class="muted">Published releases and their tracks.</p></div>
-      <div id="latestReleases"><div class="empty loading">Loading releases…</div></div>
-    </section>
-
-    <section id="djView" class="view">
-      <div class="page-heading"><p class="eyebrow">YOUR LISTENING COMPANION</p><h1>DJ <span class="green">Vic</span></h1><p class="muted">Talk about your mood, discover music in the published catalogue.</p></div>
-      <div id="djMessages" class="dj-messages"><div class="dj-bubble assistant">Hey! I'm here. Tell me what kind of music or mood you're in.</div></div>
-      <div class="dj-compose"><input id="djInput" type="text" maxlength="2000" placeholder="Talk to your DJ…" autocomplete="off"><button id="djSend" class="primary-btn">Send</button></div>
-      <p id="djStatus" class="small muted"></p>
-    </section>
-  </main>
-
-  <nav class="bottom-nav">
-    <button class="nav-btn active" data-view="homeView"><span>⌂</span>Home</button>
-    <button class="nav-btn" data-view="latestView"><span>◷</span>Latest</button>
-    <button class="nav-btn" data-view="djView"><span>✳</span>DJ</button>
-  </nav>
-
-  <section id="lyricsScreen" class="lyrics-screen" aria-hidden="true">
-    <div class="lyrics-top"><button id="closeLyrics" class="icon-btn" aria-label="Close lyrics">←</button><div><strong>LYRICS</strong><small id="lyricsSongName">Now playing</small></div><span class="sync-pill">GLISS SYNC</span></div>
-    <div id="lyricsContent" class="lyrics-content"><p class="muted">Select a song to view its lyrics.</p></div>
-    <div class="lyrics-player"><div class="mini-meta"><strong id="miniTitle">No song selected</strong><small id="miniArtist">—</small></div><div class="player-controls"><button id="prevBtn" class="icon-btn">|‹</button><button id="playBtn" class="play-btn">▶</button><button id="nextBtn" class="icon-btn">›|</button></div><div class="progress-row"><span id="currentTime">0:00</span><input id="seekBar" type="range" min="0" max="1000" value="0"><span id="totalTime">0:00</span></div></div>
+<main>
+  <section class="page active" id="home">
+    <h1>Your music.</h1>
+    <div class="subtitle">Listen to music published through VIC SOUND Creator.</div>
+    <div id="homeStatus" class="status">Connecting to VIC SOUND...</div>
+    <div class="section-head">
+      <h2>All music</h2>
+      <span class="muted" id="songCount">0 songs</span>
+    </div>
+    <div class="song-list" id="homeSongs"></div>
   </section>
 
-  <audio id="audio" preload="metadata"></audio>
-  <div id="toast" class="toast" role="status"></div>
-  <script src="./ww.js"></script>
-</body>
-</html>
+  <section class="page" id="latest">
+    <h1>Latest releases</h1>
+    <div class="subtitle">Music releases published by VIC SOUND Creator.</div>
+    <div id="latestStatus" class="status">Loading releases...</div>
+    <div id="releaseList"></div>
+  </section>
+
+  <section class="page" id="dj">
+    <h1>Speak to DJ</h1>
+    <div class="subtitle">Your VIC SOUND DJ assistant.</div>
+    <div class="dj-box" style="margin-top:18px">
+      <div id="chatMessages">
+        <div class="message dj">What's happening? I'm here. Talk to me about music.</div>
+      </div>
+      <form class="chat-input" id="chatForm">
+        <input id="chatInput" placeholder="Talk to your DJ..." autocomplete="off">
+        <button class="btn primary" id="sendBtn">Send</button>
+      </form>
+      <div class="muted" id="djStatus" style="margin-top:10px">
+        DJ connection ready to test.
+      </div>
+    </div>
+  </section>
+
+  <footer>VIC SOUND · TEMPORARY LISTENER TEST</footer>
+</main>
+
+<div id="player">
+  <div class="player-top">
+    <img id="playerCover" class="player-cover" alt="" src="">
+    <div class="player-info">
+      <strong id="playerTitle">Nothing playing</strong>
+      <small id="playerArtist">Choose a song to begin</small>
+    </div>
+    <div class="player-controls">
+      <button onclick="openLyrics()" title="Lyrics">♫</button>
+      <button class="play" id="playButton" onclick="togglePlay()">▶</button>
+    </div>
+  </div>
+  <div class="progress-row">
+    <span id="currentTime">0:00</span>
+    <input type="range" id="progress" min="0" max="100" value="0">
+    <span id="duration">0:00</span>
+  </div>
+</div>
+
+<div class="overlay" id="lyricsOverlay">
+  <div class="overlay-head">
+    <div>
+      <h2>Lyrics</h2>
+      <div class="muted" id="lyricsSongName"></div>
+    </div>
+    <button class="btn" onclick="closeLyrics()">Close ✕</button>
+  </div>
+  <div id="lyricsContent"></div>
+</div>
+
+<audio id="audio" preload="none"></audio>
+
+<script>
+const API = "";
+const audio = document.getElementById("audio");
+
+let songs = [];
+let releases = [];
+let currentSong = null;
+let lyricLines = [];
+let activeLyricLine = -1;
+let chatHistory = [];
+
+const $ = id => document.getElementById(id);
+
+function setStatus(id, message, type = "") {
+  const el = $(id);
+  el.textContent = message;
+  el.className = "status " + type;
+}
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(API + path, options);
+  let data;
+
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    data = await response.json();
+  } else {
+    data = await response.text();
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data && data.error ? data.error : "Request failed (" + response.status + ")"
+    );
+  }
+  return data;
+}
+
+function escapeText(value) {
+  return String(value ?? "");
+}
+
+function getSongTitle(song) {
+  return song.title || song.name || "Untitled song";
+}
+
+function getArtist(song) {
+  return song.artist || song.artist_name || "Unknown artist";
+}
+
+function getSongId(song) {
+  return song.id ?? song.song_id;
+}
+
+function getReleaseId(song) {
+  return song.release_id ?? song.releaseId;
+}
+
+function getReleaseTitle(release) {
+  return release.title || release.name || "Untitled release";
+}
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds)) return "0:00";
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return mins + ":" + String(secs).padStart(2, "0");
+}
+
+async function getSignedUrl(asset, songId, releaseId) {
+  const body = { action: "get-download-url", asset };
+
+  if (songId !== undefined && songId !== null) body.songId = songId;
+  if (releaseId !== undefined && releaseId !== null) body.releaseId = releaseId;
+
+  const result = await apiRequest("/api/storage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  if (!result.success || !(result.downloadUrl || result.url)) {
+    throw new Error(result.error || "The storage service did not return a URL.");
+  }
+
+  return result.downloadUrl || result.url;
+}
+
+async function getCover(song) {
+  try {
+    const id = getSongId(song);
+    if (id === undefined || id === null) return "";
+    return await getSignedUrl("song-cover", id);
+  } catch (error) {
+    return "";
+  }
+}
+
+function makeSongCard(song) {
+  const card = document.createElement("div");
+  card.className = "song";
+
+  const cover = document.createElement("div");
+  cover.className = "cover";
+  cover.textContent = "VS";
+
+  const info = document.createElement("div");
+  info.className = "song-info";
+
+  const title = document.createElement("strong");
+  title.textContent = getSongTitle(song);
+
+  const artist = document.createElement("small");
+  artist.textContent = getArtist(song);
+
+  info.append(title, artist);
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+
+  const play = document.createElement("button");
+  play.className = "btn primary";
+  play.textContent = "Play";
+  play.onclick = () => playSong(song);
+
+  const download = document.createElement("button");
+  download.className = "btn";
+  download.textContent = "↓";
+  download.title = "Download";
+  download.onclick = () => downloadSong(song, download);
+
+  actions.append(play, download);
+  card.append(cover, info, actions);
+
+  getCover(song).then(url => {
+    if (!url) return;
+    const img = document.createElement("img");
+    img.className = "cover";
+    img.alt = "";
+    img.src = url;
+    cover.replaceWith(img);
+  });
+
+  return card;
+}
+
+async function loadAll() {
+  setStatus("homeStatus", "Loading published music...");
+  setStatus("latestStatus", "Loading releases...");
+
+  try {
+    const [songData, releaseData] = await Promise.all([
+      apiRequest("/api/songs"),
+      apiRequest("/api/releases")
+    ]);
+
+    songs = Array.isArray(songData.songs) ? songData.songs : [];
+    releases = Array.isArray(releaseData.releases) ? releaseData.releases : [];
+
+    renderSongs();
+    renderReleases();
+
+    setStatus(
+      "homeStatus",
+      songs.length
+        ? "Music loaded successfully."
+        : "No published songs yet. Publish a song through Creator to see it here.",
+      songs.length ? "good" : ""
+    );
+
+    setStatus(
+      "latestStatus",
+      releases.length
+        ? "Releases loaded successfully."
+        : "No published releases yet.",
+      releases.length ? "good" : ""
+    );
+  } catch (error) {
+    setStatus("homeStatus", "Could not load music: " + error.message, "error");
+    setStatus("latestStatus", "Could not load releases: " + error.message, "error");
+  }
+}
+
+function renderSongs() {
+  $("homeSongs").replaceChildren();
+  $("songCount").textContent = songs.length + (songs.length === 1 ? " song" : " songs");
+
+  if (!songs.length) {
+    $("homeSongs").innerHTML =
+      '<div class="empty">Your music collection is empty right now.<br>Published Creator songs will appear here.</div>';
+    return;
+  }
+
+  songs.forEach(song => $("homeSongs").appendChild(makeSongCard(song)));
+}
+
+function renderReleases() {
+  const container = $("releaseList");
+  container.replaceChildren();
+
+  if (!releases.length) {
+    container.innerHTML =
+      '<div class="empty">No releases have been published yet.</div>';
+    return;
+  }
+
+  releases.forEach(release => {
+    const card = document.createElement("div");
+    card.className = "release";
+
+    const title = document.createElement("h3");
+    title.textContent = getReleaseTitle(release);
+
+    const description = document.createElement("div");
+    description.className = "muted";
+    description.textContent = release.artist || release.description || "VIC SOUND release";
+
+    const trackBox = document.createElement("div");
+    trackBox.className = "release-tracks";
+
+    const linkedSongs = songs.filter(song =>
+      String(getReleaseId(song)) === String(release.id)
+    );
+
+    if (!linkedSongs.length) {
+      const empty = document.createElement("div");
+      empty.className = "muted";
+      empty.textContent = "No published tracks found in this release.";
+      trackBox.appendChild(empty);
+    } else {
+      linkedSongs.forEach(song => trackBox.appendChild(makeSongCard(song)));
+    }
+
+    card.append(title, description, trackBox);
+    container.appendChild(card);
+  });
+}
+
+async function playSong(song) {
+  const id = getSongId(song);
+  if (id === undefined || id === null) {
+    alert("This song has no valid ID.");
+    return;
+  }
+
+  try {
+    $("playerTitle").textContent = "Loading song...";
+    $("playerArtist").textContent = getArtist(song);
+
+    const url = await getSignedUrl("audio", id);
+
+    currentSong = song;
+    audio.src = url;
+    audio.load();
+
+    $("playerTitle").textContent = getSongTitle(song);
+    $("playerArtist").textContent = getArtist(song);
+
+    const cover = await getCover(song);
+    $("playerCover").src = cover;
+
+    await audio.play();
+    $("playButton").textContent = "Ⅱ";
+    prepareLyrics(song);
+  } catch (error) {
+    $("playerTitle").textContent = "Playback failed";
+    $("playerArtist").textContent = error.message;
+    alert("Could not play this song: " + error.message);
+  }
+}
+
+async function downloadSong(song, button) {
+  const id = getSongId(song);
+  if (id === undefined || id === null) {
+    alert("This song has no valid ID.");
+    return;
+  }
+
+  const oldText = button.textContent;
+  button.disabled = true;
+  button.textContent = "...";
+
+  try {
+    const url = await getSignedUrl("audio", id);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = (getSongTitle(song) || "vic-sound-song") + ".mp3";
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (error) {
+    alert("Download failed: " + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = oldText;
+  }
+}
+
+function togglePlay() {
+  if (!audio.src) return;
+
+  if (audio.paused) {
+    audio.play().then(() => {
+      $("playButton").textContent = "Ⅱ";
+    }).catch(() => {});
+  } else {
+    audio.pause();
+    $("playButton").textContent = "▶";
+  }
+}
+
+audio.addEventListener("play", () => $("playButton").textContent = "Ⅱ");
+audio.addEventListener("pause", () => $("playButton").textContent = "▶");
+
+audio.addEventListener("timeupdate", () => {
+  const duration = audio.duration || 0;
+  const current = audio.currentTime || 0;
+
+  $("currentTime").textContent = formatTime(current);
+  $("duration").textContent = formatTime(duration);
+  $("progress").value = duration ? (current / duration) * 100 : 0;
+
+  updateLyricHighlight(current);
+});
+
+audio.addEventListener("ended", () => {
+  $("playButton").textContent = "▶";
+});
+
+$("progress").addEventListener("input", event => {
+  if (audio.duration) {
+    audio.currentTime = (Number(event.target.value) / 100) * audio.duration;
+  }
+});
+
+/* Lyrics: accepts Gliss-style timestamped JSON.
+   Supports an array or an object containing a words array. */
+
+function parseLyrics(song) {
+  let raw = song.synced_lyrics;
+
+  if (raw) {
+    if (typeof raw === "string") {
+      try { raw = JSON.parse(raw); }
+      catch (error) { raw = null; }
+    }
+
+    let words = Array.isArray(raw) ? raw :
+      (raw && Array.isArray(raw.words) ? raw.words : null);
+
+    if (words && words.length) {
+      return words.map(item => ({
+        start: Number(item.start ?? item.startTime ?? item.start_time ?? 0),
+        end: Number(item.end ?? item.endTime ?? item.end_time ?? 0),
+        text: String(item.text ?? item.word ?? "")
+      })).filter(item => item.text);
+    }
+  }
+
+  return null;
+}
+
+function prepareLyrics(song) {
+  const words = parseLyrics(song);
+  lyricLines = [];
+  activeLyricLine = -1;
+
+  if (words) {
+    let line = [];
+
+    words.forEach((word, index) => {
+      const previous = line[line.length - 1];
+      const pause = previous ? word.start - previous.end : 0;
+
+      if (line.length && (pause > 0.8 || line.length >= 8)) {
+        lyricLines.push(line);
+        line = [];
+      }
+
+      line.push(word);
+    });
+
+    if (line.length) lyricLines.push(line);
+  }
+
+  renderLyrics(song);
+}
+
+function renderLyrics(song) {
+  $("lyricsSongName").textContent = getSongTitle(song);
+  const content = $("lyricsContent");
+  content.replaceChildren();
+
+  if (lyricLines.length) {
+    lyricLines.forEach((line, lineIndex) => {
+      const p = document.createElement("p");
+      p.className = "lyric-line";
+      p.dataset.line = lineIndex;
+
+      line.forEach((word, wordIndex) => {
+        const span = document.createElement("span");
+        span.className = "lyric-word";
+        span.textContent = word.text;
+        span.dataset.start = word.start;
+        span.dataset.end = word.end;
+        span.dataset.word = wordIndex;
+        p.appendChild(span);
+        if (wordIndex < line.length - 1) p.appendChild(document.createTextNode(" "));
+      });
+
+      content.appendChild(p);
+    });
+    return;
+  }
+
+  const plain = song.lyrics;
+  const p = document.createElement("p");
+  p.cla
