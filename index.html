@@ -1,1313 +1,448 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#020807">
-<title>VIC-SOUND Creator Test</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VIC-SOUND Creator Diagnostic</title>
 <style>
-:root {
-  color-scheme: dark;
-  --bg:#020807;
-  --panel:#08130f;
-  --panel2:#0d1d16;
-  --green:#00f5a0;
-  --text:#effff7;
-  --muted:#8aa99a;
-  --red:#ff6262;
-  --border:#183b2c;
-}
-
-* { box-sizing:border-box; }
-
-body {
-  margin:0;
-  padding:18px 14px 50px;
-  background:var(--bg);
-  color:var(--text);
-  font-family:Arial,sans-serif;
-}
-
-main {
-  width:100%;
-  max-width:720px;
-  margin:auto;
-}
-
-header {
-  padding:18px 4px 22px;
-}
-
-header h1 {
-  margin:0;
-  color:var(--green);
-  font-size:25px;
-}
-
-header p {
-  color:var(--muted);
-  font-size:13px;
-}
-
-section {
-  background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:15px;
-  padding:16px;
-  margin-bottom:15px;
-}
-
-h2 {
-  font-size:17px;
-  margin:0 0 13px;
-}
-
-h3 {
-  font-size:14px;
-  margin:14px 0 8px;
-}
-
-p,small {
-  color:var(--muted);
-  line-height:1.5;
-}
-
-label {
-  display:block;
-  font-size:12px;
-  color:var(--muted);
-  margin:13px 0 6px;
-}
-
-input,select,textarea {
-  width:100%;
-  min-height:45px;
-  padding:11px;
-  border-radius:9px;
-  border:1px solid var(--border);
-  background:#030b07;
-  color:var(--text);
-  font-size:14px;
-}
-
-input[type=file] {
-  padding:10px;
-}
-
-button {
-  border:0;
-  border-radius:9px;
-  padding:13px 15px;
-  min-height:44px;
-  background:var(--green);
-  color:#00150c;
-  font-weight:700;
-  cursor:pointer;
-}
-
-button:disabled {
-  opacity:.45;
-  cursor:not-allowed;
-}
-
-button.secondary {
-  background:#173528;
-  color:var(--text);
-  border:1px solid var(--border);
-}
-
-button.danger {
-  background:#641f26;
-  color:white;
-}
-
-.actions {
-  display:flex;
-  flex-wrap:wrap;
-  gap:9px;
-  margin-top:13px;
-}
-
-.actions button {
-  flex:1;
-}
-
-.status {
-  padding:11px;
-  border-radius:9px;
-  background:#06110c;
-  border:1px solid var(--border);
-  margin-top:10px;
-  font-size:13px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-}
-
-.good { color:var(--green); }
-.bad { color:var(--red); }
-.warn { color:#ffd477; }
-
-.muted { color:var(--muted); }
-
-.token-preview {
-  min-height:90px;
-  max-height:260px;
-  overflow:auto;
-  padding:13px;
-  background:#030b07;
-  border:1px solid var(--border);
-  border-radius:10px;
-  line-height:2.2;
-  overflow-wrap:anywhere;
-}
-
-.token {
-  display:inline;
-  padding:3px 2px;
-  border-radius:4px;
-}
-
-.token.active {
-  color:#00150c;
-  background:var(--green);
-  font-weight:bold;
-}
-
-.track {
-  border:1px solid var(--border);
-  border-radius:10px;
-  padding:12px;
-  margin:9px 0;
-  background:var(--panel2);
-}
-
-.track strong {
-  display:block;
-  overflow-wrap:anywhere;
-}
-
-audio {
-  width:100%;
-  margin-top:12px;
-}
-
-.hidden { display:none !important; }
-
-hr {
-  border:0;
-  border-top:1px solid var(--border);
-  margin:16px 0;
-}
-
-footer {
-  text-align:center;
-  color:var(--muted);
-  font-size:11px;
-  padding:20px 0;
-}
+  :root { --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2; --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size:1.25rem; margin:0 0 4px; }
+  h2 { font-size:1rem; margin:18px 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .card { background:var(--card); border:1px solid #232a33; border-radius:12px; padding:14px; margin:0 0 14px; }
+  label { display:block; margin:10px 0 4px; color:var(--muted); font-size:.85rem; }
+  input, textarea, select, button { width:100%; padding:10px; border-radius:8px; border:1px solid #2c3540; background:#0f1419; color:var(--text); font:inherit; }
+  input[type=file] { padding:8px; }
+  button { background:#1f6feb; border-color:#1f6feb; color:#fff; font-weight:600; cursor:pointer; margin-top:12px; }
+  button.secondary { background:#2c3540; border-color:#3a4552; }
+  button.danger { background:#8b1e1e; border-color:#8b1e1e; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .row > * { flex:1 1 160px; }
+  .status { font-weight:700; }
+  .PASS { color:var(--ok); } .FAIL { color:var(--fail); } .WARNING { color:var(--warn); } .IN_PROGRESS { color:#5dade2; } .WAITING { color:var(--muted); }
+  #log { max-height:340px; overflow:auto; background:#0a0d11; border:1px solid #232a33; border-radius:8px; padding:10px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; }
+  .meta { color:var(--muted); font-size:.8rem; }
+  audio, img.preview { width:100%; margin-top:8px; border-radius:8px; background:#0a0d11; }
+  .tag { display:inline-block; padding:2px 6px; border-radius:4px; background:#232a33; font-size:.75rem; margin-left:6px; }
+  @media (max-width:520px) { body { padding:10px; } .card { padding:12px; } }
 </style>
 </head>
-
 <body>
-<main>
 
-<header>
-  <h1>VIC-SOUND</h1>
-  <p>Creator upload, lyrics, publishing and catalogue test</p>
-</header>
+<h1>VIC-SOUND Creator Diagnostic</h1>
+<p class="meta">Real end‑to‑end test: Android file → Vercel auth → B2 signed upload → B2 verify → Supabase → Listener retrieval/playback.</p>
 
-<section>
-  <h2>01 — Connect to Creator</h2>
+<!-- 01 AUTH -->
+<h2>01 — Creator authentication</h2>
+<div class="card">
+  <label for="password">Creator password (not stored, not logged)</label>
+  <input id="password" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
+  <button id="btnAuth" onclick="checkAuth()">Verify authentication</button>
+  <p id="authStatus" class="status WAITING">Not checked.</p>
+</div>
 
-  <label for="creatorPassword">Existing Creator password</label>
-  <input
-    id="creatorPassword"
-    type="password"
-    autocomplete="current-password"
-    placeholder="Enter your Creator password"
-  >
+<!-- 02 MUSIC -->
+<h2>02 — Music file (max 100 MB)</h2>
+<div class="card">
+  <label for="musicInput">Audio file — MP3, M4A, AAC, WAV, FLAC, OGG, WEBM</label>
+  <input id="musicInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm" onchange="onMusicPicked(this.files[0])">
+  <label for="musicFallback">Fallback — browse all files (Android picker may hide audio)</label>
+  <input id="musicFallback" type="file" accept="*/*" onchange="onMusicPicked(this.files[0])">
+  <p id="musicInfo" class="meta">No audio selected.</p>
+  <audio id="musicPreview" controls hidden></audio>
+</div>
 
-  <div class="actions">
-    <button id="connectButton">Connect</button>
-    <button id="disconnectButton" class="secondary">Disconnect</button>
+<!-- 03 COVER -->
+<h2>03 — Cover image (optional, max 10 MB)</h2>
+<div class="card">
+  <label for="coverInput">JPEG, PNG or WebP</label>
+  <input id="coverInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onchange="onCoverPicked(this.files[0])">
+  <p id="coverInfo" class="meta">No cover selected.</p>
+  <img id="coverPreview" class="preview" hidden>
+</div>
+
+<!-- 04 METADATA -->
+<h2>04 — Song information</h2>
+<div class="card">
+  <div class="row">
+    <div><label>Title *</label><input id="title" placeholder="Required"></div>
+    <div><label>Artist *</label><input id="artist" placeholder="Required"></div>
   </div>
-
-  <div id="connectionStatus" class="status">
-    Not connected.
+  <div class="row">
+    <div><label>Featured artist</label><input id="featuredArtist"></div>
+    <div><label>Album / release</label><input id="releaseName"></div>
   </div>
-</section>
-
-
-<section>
-  <h2>02 — Select your audio</h2>
-
-  <label for="audioFile">Music file (maximum 100 MB)</label>
-  <input
-    id="audioFile"
-    type="file"
-    accept=".mp3,.m4a,.aac,.wav,.flac,.ogg,.webm,audio/*"
-  >
-
-  <div id="audioInfo" class="status">
-    No audio selected.
+  <div class="row">
+    <div><label>Genre</label><input id="genre" placeholder="e.g. Afrobeats"></div>
+    <div><label>Mood</label><input id="mood" placeholder="e.g. Energetic"></div>
   </div>
-
-  <audio id="audioPreview" controls preload="metadata"></audio>
-
-  <div id="audioTiming" class="status">
-    Audio timing will appear here.
+  <div class="row">
+    <div><label>Release date (YYYY-MM-DD)</label><input id="releaseDate" type="date"></div>
+    <div><label>Track number</label><input id="trackNumber" type="number" min="1"></div>
+    <div><label>Disc number</label><input id="discNumber" type="number" min="1"></div>
   </div>
-</section>
-
-
-<section>
-  <h2>03 — Select cover image</h2>
-
-  <p>Optional. JPEG, PNG or WebP. Maximum 10 MB.</p>
-
-  <input
-    id="coverFile"
-    type="file"
-    accept="image/jpeg,image/png,image/webp"
-  >
-
-  <div id="coverStatus" class="status">
-    No cover selected.
+  <div class="row">
+    <div><label>ISRC</label><input id="isrc"></div>
+    <div><label>Status</label><select id="status"><option value="draft">draft</option><option value="published">published</option><option value="archived">archived</option></select></div>
   </div>
-</section>
-
-
-<section>
-  <h2>04 — Import Gliss lyrics</h2>
-
-  <p>
-    Choose the original downloaded Gliss JSON file.
-    Do not convert it to plain text before importing.
-  </p>
-
-  <label for="lyricsFile">Gliss JSON file</label>
-  <input
-    id="lyricsFile"
-    type="file"
-    accept=".json,application/json"
-  >
-
-  <div id="lyricsStatus" class="status">
-    No lyrics imported.
+  <div class="row">
+    <div><label><input type="checkbox" id="isExplicit" style="width:auto"> Explicit</label></div>
+    <div><label><input type="checkbox" id="isPremium" style="width:auto"> Premium</label></div>
   </div>
+</div>
 
-  <h3>Lyrics preview</h3>
+<!-- 05 GLISS JSON -->
+<h2>05 — Gliss lyrics JSON (optional)</h2>
+<div class="card">
+  <label for="glissInput">Paste original Gliss JSON, or upload the original file</label>
+  <textarea id="glissInput" rows="5" placeholder='{"tokens":[...]} or [...]'></textarea>
+  <input id="glissFile" type="file" accept=".json,application/json" onchange="onGlissFile(this.files[0])">
+  <p id="glissInfo" class="meta">No lyrics imported.</p>
+</div>
 
-  <div id="lyricsPreview" class="token-preview">
-    Your imported lyrics will appear here.
+<!-- 06 UPLOAD -->
+<h2>06 — Upload and save</h2>
+<div class="card">
+  <button id="btnUpload" onclick="runUploadAndSave()">Upload audio + cover, then save song</button>
+  <p id="stageSummary" class="meta">Waiting.</p>
+</div>
+
+<!-- 07 LISTENER -->
+<h2>07 — Listener verification</h2>
+<div class="card">
+  <button id="btnListener" onclick="testListener()" class="secondary">Run Listener retrieval + playback test</button>
+  <p id="listenerSummary" class="meta">Not tested.</p>
+  <audio id="listenerAudio" controls hidden></audio>
+  <img id="listenerCover" class="preview" hidden>
+</div>
+
+<!-- 08 DELETE -->
+<h2>08 — Delete test song</h2>
+<div class="card">
+  <p class="meta">Permanently deletes the saved test song record and its B2 audio/cover objects. Only use for diagnostic songs.</p>
+  <button id="btnDelete" onclick="deleteTestSong()" class="danger">Delete saved test song</button>
+  <p id="deleteSummary" class="meta">No saved song to delete.</p>
+</div>
+
+<!-- 09 LOG -->
+<h2>09 — Diagnostic log</h2>
+<div class="card">
+  <div id="log"></div>
+  <div class="row" style="margin-top:10px">
+    <button onclick="copyLogs()" class="secondary">Copy logs</button>
+    <button onclick="downloadJSON()" class="secondary">Download JSON</button>
+    <button onclick="downloadTXT()" class="secondary">Download TXT</button>
   </div>
-
-  <div class="actions">
-    <button id="downloadOriginal" class="secondary" disabled>
-      Download original JSON
-    </button>
-  </div>
-
-  <p>
-    The preview follows the timestamps in the imported file.
-    Play the selected audio to check whether the highlighted
-    words match what you hear.
-  </p>
-
-  <div id="alignmentStatus" class="status">
-    Waiting for audio and lyrics.
-  </div>
-</section>
-
-
-<section>
-  <h2>05 — Song information</h2>
-
-  <label for="songTitle">Song title</label>
-  <input id="songTitle" maxlength="200" placeholder="Song title">
-
-  <label for="artist">Artist</label>
-  <input id="artist" maxlength="200" placeholder="Artist name">
-
-  <label for="genre">Genre</label>
-  <input id="genre" maxlength="100" placeholder="Genre">
-
-  <label for="mood">Mood</label>
-  <input id="mood" maxlength="100" placeholder="Mood">
-
-  <label for="publishStatus">Publishing status</label>
-  <select id="publishStatus">
-    <option value="published">Publish immediately</option>
-    <option value="draft">Save as draft</option>
-  </select>
-
-  <div class="status">
-    This test creates a standalone song without a release.
-    That avoids requiring a separate release publication.
-  </div>
-</section>
-
-
-<section>
-  <h2>06 — Upload and publish</h2>
-
-  <p>
-    The audio and cover are uploaded to Backblaze B2 using
-    signed URLs. Their storage keys are then saved in Supabase.
-  </p>
-
-  <button id="publishButton" style="width:100%">
-    Upload and save song
-  </button>
-
-  <div id="uploadStatus" class="status">
-    Waiting to upload.
-  </div>
-</section>
-
-
-<section>
-  <h2>07 — Reload and verify</h2>
-
-  <button id="reloadButton" class="secondary" style="width:100%">
-    Reload saved song
-  </button>
-
-  <div id="reloadStatus" class="status">
-    No saved song checked yet.
-  </div>
-
-  <div id="comparisonStatus" class="status">
-    Lyrics comparison has not been performed.
-  </div>
-
-  <button id="listenerCheckButton" class="secondary" style="width:100%;margin-top:10px">
-    Check public Listener listing
-  </button>
-
-  <div id="listenerStatus" class="status">
-    Public listing not checked.
-  </div>
-</section>
-
-
-<section>
-  <h2>08 — Delete test song</h2>
-
-  <p>
-    This permanently deletes the selected test song record
-    and its associated B2 audio and cover files.
-    It does not delete an entire release.
-  </p>
-
-  <div id="savedSongInfo" class="status">
-    No saved song selected.
-  </div>
-
-  <button
-    id="deleteButton"
-    class="danger"
-    style="width:100%;margin-top:12px"
-    disabled
-  >
-    Delete saved test song
-  </button>
-
-  <div id="deleteStatus" class="status">
-    Waiting for a saved song.
-  </div>
-</section>
-
-
-<section>
-  <h2>09 — Test results</h2>
-  <div id="testResults" class="status">
-    No tests completed.
-  </div>
-</section>
-
-<footer>
-  VIC-SOUND CREATOR WORKFLOW TEST
-</footer>
-
-</main>
-
-
+</div>
 
 <script>
-(() => {
-"use strict";
+/* ============================================================
+   VIC-SOUND DIAGNOSTIC — CLIENT
+   All API contracts verified against api/storage.js and api/songs.js.
+   ============================================================ */
 
-const $ = id => document.getElementById(id);
+const MAX_MUSIC = 100 * 1024 * 1024;
+const MAX_COVER = 10 * 1024 * 1024;
+const AUDIO_EXT = { mp3:'audio/mpeg', m4a:'audio/mp4', aac:'audio/aac', wav:'audio/wav', flac:'audio/flac', ogg:'audio/ogg', webm:'audio/webm' };
+const IMAGE_EXT = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' };
 
-let password = "";
-let audioFile = null;
-let coverFile = null;
-let audioObjectURL = "";
-let originalLyricsText = "";
-let originalLyrics = null;
-let lyricWords = [];
-let savedSongId = null;
-let savedSong = null;
-let audioStorageKey = null;
-let coverStorageKey = null;
-let audioDuration = 0;
+let state = {
+  authOk: false,
+  musicFile: null,
+  musicMeta: null,
+  coverFile: null,
+  coverMeta: null,
+  glissOriginal: null,
+  glissTokenCount: null,
+  songId: null,
+  storage: {}, // audioKey, coverKey, audioContentType, coverContentType
+  logs: [],
+  listenerTested: false,
+};
 
-const results = {};
+function el(id) { return document.getElementById(id); }
 
-function status(id, message, type = "") {
-  const el = $(id);
-  el.textContent = message;
-  el.className = "status " + type;
-}
+function now() { return new Date().toISOString(); }
 
-function record(name, success, message) {
-  results[name] = (success ? "PASS — " : "FAIL — ") + message;
-  renderResults();
-}
-
-function renderResults() {
-  $("testResults").textContent =
-    Object.entries(results)
-      .map(([name, value]) => name + ": " + value)
-      .join("\n") || "No tests completed.";
-}
-
-function requireConnection() {
-  if (!password) {
-    throw new Error("Connect using your existing Creator password first.");
-  }
-}
-
-async function requestJSON(url, options = {}) {
-  const response = await fetch(url, options);
-  const type = response.headers.get("content-type") || "";
-
-  let data;
-
-  if (type.includes("application/json")) {
-    data = await response.json();
-  } else {
-    data = { error: await response.text() };
-  }
-
-  if (!response.ok) {
-    throw new Error(data.error || "HTTP " + response.status);
-  }
-
-  return data;
-}
-
-function creatorHeaders(extra = {}) {
-  return {
-    ...extra,
-    "x-creator-password": password
+/* ---------- DIAGNOSTIC LOGGER ---------- */
+function log(stage, operation, status, details) {
+  const entry = {
+    time: now(),
+    stage, operation, status,
+    ...details,
   };
+  state.logs.push(entry);
+  const d = details || {};
+  const lines = [
+    `[${entry.time}] ${stage} — ${operation} — ${status}`,
+    d.httpMethod ? `  HTTP: ${d.httpMethod} ${d.endpoint || ''}` : null,
+    d.httpStatus ? `  Status: ${d.httpStatus}` : null,
+    d.error ? `  Error: ${d.error}` : null,
+    d.diagnosticId ? `  Diagnostic ID: ${d.diagnosticId}` : null,
+    d.elapsedMs != null ? `  Elapsed: ${d.elapsedMs} ms` : null,
+    d.context ? `  Context: ${d.context}` : null,
+  ].filter(Boolean).join('\n');
+  el('log').textContent += lines + '\n\n';
+  el('log').scrollTop = el('log').scrollHeight;
+  return entry;
 }
 
-function canonical(value) {
-  if (Array.isArray(value)) {
-    return value.map(canonical);
-  }
-
-  if (value && typeof value === "object") {
-    const result = {};
-
-    Object.keys(value).sort().forEach(key => {
-      result[key] = canonical(value[key]);
-    });
-
-    return result;
-  }
-
-  return value;
+function setStatus(id, text, cls) {
+  const e = el(id);
+  e.textContent = text;
+  e.className = 'status ' + cls;
 }
 
-function sameJSON(a, b) {
-  return JSON.stringify(canonical(a)) ===
-    JSON.stringify(canonical(b));
-}
-
-function getWords(data) {
-  if (Array.isArray(data)) return data;
-  if (data && Array.isArray(data.words)) return data.words;
-  return null;
-}
-
-function tokenTimes(item) {
-  return {
-    start: Number(
-      item.start ??
-      item.startTime ??
-      item.start_time
-    ),
-    end: Number(
-      item.end ??
-      item.endTime ??
-      item.end_time
-    ),
-    text: item.text ?? item.word
-  };
-}
-
-function validateLyrics(data) {
-  const words = getWords(data);
-
-  if (!words || !words.length) {
-    throw new Error(
-      "The JSON must be an array of tokens or contain a non-empty words array."
-    );
-  }
-
-  if (JSON.stringify(data).length > 100000) {
-    throw new Error(
-      "Lyrics exceed the backend's 100 KB JSON limit."
-    );
-  }
-
-  let warnings = [];
-  let previousStart = -1;
-
-  words.forEach((item, index) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      throw new Error("Invalid token at position " + (index + 1));
-    }
-
-    const token = tokenTimes(item);
-
-    if (
-      !Number.isFinite(token.start) ||
-      !Number.isFinite(token.end)
-    ) {
-      throw new Error(
-        "Missing or invalid timestamp at token " + (index + 1)
-      );
-    }
-
-    if (typeof token.text !== "string") {
-      throw new Error(
-        "Missing text at token " + (index + 1)
-      );
-    }
-
-    if (token.start < 0 || token.end < 0) {
-      throw new Error(
-        "Negative timestamp at token " + (index + 1)
-      );
-    }
-
-    if (token.end < token.start) {
-      throw new Error(
-        "End timestamp comes before start at token " + (index + 1)
-      );
-    }
-
-    if (token.end === token.start) {
-      warnings.push(
-        "Zero-duration token " + (index + 1)
-      );
-    }
-
-    if (token.start < previousStart) {
-      warnings.push(
-        "Token order has decreasing timestamps near token " + (index + 1)
-      );
-    }
-
-    previousStart = token.start;
-  });
-
-  return { words, warnings };
-}
-
-function plainLyrics(data) {
-  const words = getWords(data);
-
-  return words
-    .map(item => String(item.text ?? item.word ?? ""))
-    .join(" ");
-}
-
-function renderLyrics() {
-  const container = $("lyricsPreview");
-  container.replaceChildren();
-
-  if (!lyricWords.length) {
-    container.textContent = "No lyrics loaded.";
+/* ---------- AUTH ---------- */
+async function checkAuth() {
+  const pw = el('password').value;
+  if (!pw) {
+    setStatus('authStatus', 'FAIL — password is empty.', 'FAIL');
+    log('AUTH', 'check', 'FAIL', { error: 'No password entered' });
+    state.authOk = false;
     return;
   }
-
-  lyricWords.forEach((item, index) => {
-    const token = document.createElement("span");
-    token.className = "token";
-    token.textContent = String(
-      item.text ?? item.word ?? ""
-    );
-    token.dataset.index = String(index);
-    token.dataset.start = String(tokenTimes(item).start);
-    token.dataset.end = String(tokenTimes(item).end);
-
-    container.appendChild(token);
-    container.appendChild(document.createTextNode(" "));
-  });
-}
-
-function updateActiveWord() {
-  if (!lyricWords.length) return;
-
-  const time = $("audioPreview").currentTime || 0;
-
-  document.querySelectorAll(".token").forEach(token => {
-    const start = Number(token.dataset.start);
-    const end = Number(token.dataset.end);
-
-    token.classList.toggle(
-      "active",
-      time >= start && time <= end
-    );
-  });
-
-  const current = lyricWords.find(item => {
-    const token = tokenTimes(item);
-    return time >= token.start && time <= token.end;
-  });
-
-  if (current) {
-    status(
-      "alignmentStatus",
-      "Audio position: " + time.toFixed(2) +
-      " seconds\nCurrent lyric: " +
-      String(current.text ?? current.word),
-      "good"
-    );
+  setStatus('authStatus', 'Checking…', 'IN_PROGRESS');
+  const t0 = performance.now();
+  try {
+    const res = await fetch('/api/songs', { method: 'GET', headers: { 'x-creator-password': pw } });
+    const elapsed = Math.round(performance.now() - t0);
+    if (res.ok) {
+      state.authOk = true;
+      setStatus('authStatus', 'PASS — Creator authentication accepted.', 'PASS');
+      log('AUTH', 'GET /api/songs', 'PASS', { httpMethod:'GET', endpoint:'/api/songs', httpStatus:res.status, elapsedMs:elapsed });
+    } else {
+      let body = '';
+      try { body = await res.text(); } catch (_) {}
+      state.authOk = false;
+      setStatus('authStatus', `FAIL — server returned ${res.status}. ${body.slice(0,200)}`, 'FAIL');
+      log('AUTH', 'GET /api/songs', 'FAIL', { httpMethod:'GET', endpoint:'/api/songs', httpStatus:res.status, elapsedMs:elapsed, error: body.slice(0,300) });
+    }
+  } catch (e) {
+    state.authOk = false;
+    setStatus('authStatus', 'FAIL — network/browser error. See log.', 'FAIL');
+    log('AUTH', 'GET /api/songs', 'FAIL', { error: e.message, context: 'fetch threw' });
   }
 }
 
-function getAudioMime(file) {
-  const ext = file.name.split(".").pop().toLowerCase();
-
-  const types = {
-    mp3: "audio/mpeg",
-    m4a: "audio/mp4",
-    mp4: "audio/mp4",
-    aac: "audio/aac",
-    wav: "audio/wav",
-    flac: "audio/flac",
-    ogg: "audio/ogg",
-    webm: "audio/webm"
-  };
-
-  const allowed = Object.values(types);
-
-  if (file.type && allowed.includes(file.type)) {
-    return file.type;
-  }
-
-  if (types[ext]) return types[ext];
-
-  throw new Error("Unsupported audio format: " + ext);
+/* ---------- FILE PICKERS ---------- */
+function extOf(name) {
+  const i = name.lastIndexOf('.');
+  return i >= 0 ? name.slice(i + 1).toLowerCase() : '';
 }
 
-function getCoverMime(file) {
-  const ext = file.name.split(".").pop().toLowerCase();
-
-  const types = {
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    png: "image/png",
-    webp: "image/webp"
-  };
-
-  if (file.type && Object.values(types).includes(file.type)) {
-    return file.type;
-  }
-
-  if (types[ext]) return types[ext];
-
-  throw new Error("Unsupported cover format.");
-}
-
-async function uploadAsset(file, asset, contentType) {
-  requireConnection();
-
-  const created = await requestJSON("/api/storage", {
-    method: "POST",
-    headers: creatorHeaders({
-      "Content-Type": "application/json"
-    }),
-    body: JSON.stringify({
-      action: "create-upload-url",
-      asset,
-      contentType
-    })
-  });
-
-  if (!created.uploadUrl || !created.storageKey) {
-    throw new Error("Storage did not return an upload URL and key.");
-  }
-
-  if (file.size > created.maxFileSizeBytes) {
-    throw new Error("File is larger than the backend limit.");
-  }
-
-  const uploaded = await fetch(created.uploadUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": contentType
-    },
-    body: file
-  });
-
-  if (!uploaded.ok) {
-    throw new Error(
-      "B2 upload failed with HTTP " + uploaded.status
-    );
-  }
-
-  const verified = await requestJSON("/api/storage", {
-    method: "POST",
-    headers: creatorHeaders({
-      "Content-Type": "application/json"
-    }),
-    body: JSON.stringify({
-      action: "verify-upload",
-      asset,
-      storageKey: created.storageKey,
-      contentType
-    })
-  });
-
-  if (!verified.success || !verified.verified) {
-    throw new Error("Backblaze B2 did not verify the upload.");
-  }
-
-  return {
-    storageKey: verified.storageKey,
-    fileSize: verified.fileSizeBytes,
-    contentType: verified.contentType
-  };
-}
-
-
-// CONNECT
-
-$("connectButton").addEventListener("click", async () => {
-  const value = $("creatorPassword").value;
-
-  if (!value) {
-    status("connectionStatus", "Enter your Creator password.", "bad");
+function onMusicPicked(file) {
+  if (!file) { setStatus('musicInfo', 'No file selected.', 'WAITING'); return; }
+  const ext = extOf(file.name);
+  let mime = file.type || '';
+  let inferred = false;
+  if (!mime && AUDIO_EXT[ext]) { mime = AUDIO_EXT[ext]; inferred = true; }
+  const sizeOk = file.size > 0 && file.size <= MAX_MUSIC;
+  const extOk = !!AUDIO_EXT[ext];
+  if (!extOk) {
+    setStatus('musicInfo', `FAIL — unsupported extension .${ext}. File: ${file.name}`, 'FAIL');
+    log('FILE', 'music validation', 'FAIL', { error: `Unsupported extension .${ext}`, context: file.name });
     return;
   }
-
-  password = value;
-
-  try {
-    const data = await requestJSON("/api/songs", {
-      headers: creatorHeaders()
-    });
-
-    if (!Array.isArray(data.songs)) {
-      throw new Error("The Creator catalogue response is invalid.");
-    }
-
-    status(
-      "connectionStatus",
-      "Connected successfully.\nCreator catalogue: " +
-      data.songs.length + " songs.",
-      "good"
-    );
-
-    record("Creator connection", true, "Existing password accepted.");
-  } catch (error) {
-    password = "";
-    status("connectionStatus", error.message, "bad");
-    record("Creator connection", false, error.message);
+  if (!sizeOk) {
+    setStatus('musicInfo', `FAIL — file size ${fmt(file.size)} is outside 1–100 MB.`, 'FAIL');
+    log('FILE', 'music validation', 'FAIL', { error: 'Size limit', context: `${file.name} ${fmt(file.size)}` });
+    return;
   }
-});
+  state.musicFile = file;
+  state.musicMeta = { name:file.name, ext, mime, mimeInferred:inferred, size:file.size };
+  setStatus('musicInfo', `PASS — ${file.name} · ${ext.toUpperCase()} · ${mime || 'unknown MIME'} · ${fmt(file.size)}${inferred?' (MIME inferred)':''}`, 'PASS');
+  const a = el('musicPreview'); a.src = URL.createObjectURL(file); a.hidden = false;
+  log('FILE', 'music validation', 'PASS', { context: `${file.name} | ${mime} | ${file.size} bytes` });
+}
 
-$("disconnectButton").addEventListener("click", () => {
-  password = "";
-  $("creatorPassword").value = "";
-  status("connectionStatus", "Disconnected. Password cleared from memory.");
-});
-
-
-// AUDIO SELECTION
-
-$("audioFile").addEventListener("change", event => {
-  audioFile = event.target.files[0] || null;
-
-  if (!audioFile) return;
-
-  try {
-    const mime = getAudioMime(audioFile);
-
-    if (audioFile.size > 100 * 1024 * 1024) {
-      throw new Error("Audio must not exceed 100 MB.");
-    }
-
-    if (audioObjectURL) URL.revokeObjectURL(audioObjectURL);
-
-    audioObjectURL = URL.createObjectURL(audioFile);
-
-    $("audioPreview").src = audioObjectURL;
-
-    status(
-      "audioInfo",
-      "Selected: " + audioFile.name +
-      "\nType: " + mime +
-      "\nSize: " + audioFile.size + " bytes",
-      "good"
-    );
-
-  } catch (error) {
-    audioFile = null;
-    status("audioInfo", error.message, "bad");
+function onCoverPicked(file) {
+  if (!file) { setStatus('coverInfo', 'No cover selected.', 'WAITING'); return; }
+  const ext = extOf(file.name);
+  let mime = file.type || '';
+  let inferred = false;
+  if (!mime && IMAGE_EXT[ext]) { mime = IMAGE_EXT[ext]; inferred = true; }
+  if (!IMAGE_EXT[ext]) {
+    setStatus('coverInfo', `FAIL — unsupported image extension .${ext}.`, 'FAIL');
+    log('FILE', 'cover validation', 'FAIL', { error: `Unsupported image .${ext}` });
+    return;
   }
-});
-
-$("audioPreview").addEventListener("loadedmetadata", () => {
-  audioDuration = $("audioPreview").duration;
-
-  status(
-    "audioTiming",
-    "Audio duration: " + audioDuration.toFixed(2) +
-    " seconds\nDatabase duration: " +
-    Math.round(audioDuration) + " seconds."
-  );
-});
-
-$("audioPreview").addEventListener("timeupdate", updateActiveWord);
-
-
-// COVER SELECTION
-
-$("coverFile").addEventListener("change", event => {
-  coverFile = event.target.files[0] || null;
-
-  if (!coverFile) return;
-
-  try {
-    const mime = getCoverMime(coverFile);
-
-    if (coverFile.size > 10 * 1024 * 1024) {
-      throw new Error("Cover must not exceed 10 MB.");
-    }
-
-    status(
-      "coverStatus",
-      "Selected: " + coverFile.name +
-      "\nType: " + mime +
-      "\nSize: " + coverFile.size + " bytes",
-      "good"
-    );
-  } catch (error) {
-    coverFile = null;
-    status("coverStatus", error.message, "bad");
+  if (file.size <= 0 || file.size > MAX_COVER) {
+    setStatus('coverInfo', `FAIL — cover size ${fmt(file.size)} outside 1–10 MB.`, 'FAIL');
+    log('FILE', 'cover validation', 'FAIL', { error: 'Cover size', context: fmt(file.size) });
+    return;
   }
-});
+  state.coverFile = file;
+  state.coverMeta = { name:file.name, ext, mime, mimeInferred:inferred, size:file.size };
+  setStatus('coverInfo', `PASS — ${file.name} · ${ext.toUpperCase()} · ${mime || 'unknown'} · ${fmt(file.size)}`, 'PASS');
+  const img = el('coverPreview'); img.src = URL.createObjectURL(file); img.hidden = false;
+  log('FILE', 'cover validation', 'PASS', { context: `${file.name} | ${mime} | ${file.size} bytes` });
+}
 
+function fmt(b) { return b >= 1048576 ? (b/1048576).toFixed(2)+' MB' : (b/1024).toFixed(1)+' KB'; }
 
-// GLISS JSON IMPORT
-
-$("lyricsFile").addEventListener("change", async event => {
-  const file = event.target.files[0];
-
+/* ---------- GLISS JSON ---------- */
+function onGlissFile(file) {
   if (!file) return;
+  const r = new FileReader();
+  r.onload = () => parseGliss(r.result);
+  r.onerror = () => log('GLISS', 'read file', 'FAIL', { error: 'FileReader error' });
+  r.readAsText(file);
+}
 
-  try {
-    if (file.size > 100000) {
-      throw new Error("JSON file exceeds the 100 KB limit.");
-    }
-
-    originalLyricsText = await file.text();
-    originalLyrics = JSON.parse(originalLyricsText);
-
-    const validation = validateLyrics(originalLyrics);
-
-    lyricWords = validation.words;
-
-    renderLyrics();
-
-    const warningText = validation.warnings.length
-      ? "\nWarnings:\n" + validation.warnings.join("\n")
-      : "\nNo timestamp warnings found.";
-
-    status(
-      "lyricsStatus",
-      "Imported: " + file.name +
-      "\nTokens: " + lyricWords.length +
-      "\nOriginal JSON preserved in memory." +
-      warningText,
-      validation.warnings.length ? "warn" : "good"
-    );
-
-    record(
-      "Gliss JSON import",
-      true,
-      lyricWords.length + " tokens imported without sorting or removing tokens."
-    );
-
-    if (audioFile) {
-      status(
-        "alignmentStatus",
-        "Play the selected audio to compare its timing with the imported words."
-      );
-    }
-
-  } catch (error) {
-    originalLyricsText = "";
-    originalLyrics = null;
-    lyricWords = [];
-
-    $("lyricsPreview").textContent = "Lyrics could not be imported.";
-
-    status("lyricsStatus", error.message, "bad");
-    record("Gliss JSON import", false, error.message);
+function parseGliss(text) {
+  if (!text || !text.trim()) { state.glissOriginal = null; return; }
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch (e) { setStatus('glissInfo', `FAIL — invalid JSON: ${e.message}`, 'FAIL'); log('GLISS', 'parse', 'FAIL', { error: e.message }); return; }
+  if (typeof parsed !== 'object' || parsed === null) {
+    setStatus('glissInfo', 'FAIL — JSON must be an object or array.', 'FAIL');
+    log('GLISS', 'validate', 'FAIL', { error: 'Not object/array' });
+    return;
   }
-});
+  const size = JSON.stringify(parsed).length;
+  if (size > 100000) {
+    setStatus('glissInfo', `FAIL — JSON is ${size} chars; limit is 100 KB.`, 'FAIL');
+    log('GLISS', 'validate', 'FAIL', { error: 'Exceeds 100 KB', context: size });
+    return;
+  }
+  let count = 0;
+  if (Array.isArray(parsed)) count = parsed.length;
+  else if (Array.isArray(parsed.tokens)) count = parsed.tokens.length;
+  else if (Array.isArray(parsed.words)) count = parsed.words.length;
+  else count = Object.keys(parsed).length;
+  state.glissOriginal = parsed;
+  state.glissTokenCount = count;
+  setStatus('glissInfo', `PASS — valid JSON, ${count} top‑level entries, ${size} chars.`, 'PASS');
+  log('GLISS', 'import', 'PASS', { context: `${count} entries, ${size} chars` });
+}
 
-$("downloadOriginal").addEventListener("click", () => {
-  if (!originalLyricsText) return;
+/* ---------- UPLOAD SEQUENCE ---------- */
+async function runUploadAndSave() {
+  if (!state.authOk) { alert('Authenticate first.'); return; }
+  if (!state.musicFile) { alert('Select an audio file.'); return; }
+  const title = el('title').value.trim();
+  if (!title) { alert('Title is required.'); return; }
 
-  const blob = new Blob(
-    [originalLyricsText],
-    { type: "application/json" }
-  );
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = "gliss-original.json";
-  link.click();
-
-  URL.revokeObjectURL(url);
-});
-
-
-// PUBLISH
-
-$("publishButton").addEventListener("click", async () => {
-  const button = $("publishButton");
-  button.disabled = true;
+  const pw = el('password').value;
+  el('btnUpload').disabled = true;
+  setStatus('stageSummary', 'Starting upload sequence…', 'IN_PROGRESS');
 
   try {
-    requireConnection();
+    // 1. Audio signed URL
+    const audioSigned = await createUploadUrl('music', state.musicMeta.mime, pw);
+    if (!audioSigned) throw new Error('Audio signed URL failed');
+    // 2. PUT audio
+    await putToSignedUrl(audioSigned.uploadUrl, state.musicFile, state.musicMeta.mime, 'audio');
+    // 3. Verify audio
+    const audioVerify = await verifyUpload('music', audioSigned.storageKey, state.musicMeta.mime, pw);
+    if (!audioVerify) throw new Error('Audio verification failed');
 
-    if (!audioFile) {
-      throw new Error("Select an audio file first.");
+    // 4. Cover (optional)
+    let coverKey = null, coverMime = null;
+    if (state.coverFile) {
+      const coverSigned = await createUploadUrl('cover', state.coverMeta.mime, pw);
+      await putToSignedUrl(coverSigned.uploadUrl, state.coverFile, state.coverMeta.mime, 'cover');
+      await verifyUpload('cover', coverSigned.storageKey, state.coverMeta.mime, pw);
+      coverKey = coverSigned.storageKey;
+      coverMime = state.coverMeta.mime;
     }
 
-    if (!originalLyrics || !lyricWords.length) {
-      throw new Error("Import and validate the Gliss JSON first.");
-    }
+    // 5. Save song record
+    const song = buildSongPayload(audioSigned.storageKey, coverKey, coverMime);
+    const saved = await saveSong(song, pw);
+    if (!saved) throw new Error('Supabase save failed');
+    state.songId = saved.id;
+    state.storage = { audioKey: audioSigned.storageKey, coverKey, audioMime: state.musicMeta.mime };
 
-    const title = $("songTitle").value.trim();
-    const artist = $("artist").value.trim();
+    // 6. Read back
+    await readBackSong(saved.id, pw);
 
-    if (!title || !artist) {
-      throw new Error("Song title and artist are required.");
-    }
-
-    status("uploadStatus", "Uploading audio to Backblaze B2...");
-
-    const audioResult = await uploadAsset(
-      audioFile,
-      "music",
-      getAudioMime(audioFile)
-    );
-
-    audioStorageKey = audioResult.storageKey;
-
-    status(
-      "uploadStatus",
-      "Audio uploaded and verified.\nUploading cover if selected..."
-    );
-
-    let coverResult = null;
-
-    if (coverFile) {
-      coverResult = await uploadAsset(
-        coverFile,
-        "cover",
-        getCoverMime(coverFile)
-      );
-
-      coverStorageKey = coverResult.storageKey;
-    }
-
-    status(
-      "uploadStatus",
-      "Assets verified.\nSaving song record in Supabase..."
-    );
-
-    const song = {
-      title,
-      artist,
-      genre: $("genre").value.trim() || null,
-      mood: $("mood").value.trim() || null,
-
-      audio_storage_key: audioStorageKey,
-      audio_mime_type: audioResult.contentType,
-      audio_file_size_bytes: audioResult.fileSize,
-      duration_seconds: Number.isFinite(audioDuration)
-        ? Math.max(0, Math.round(audioDuration))
-        : 0,
-
-      cover_storage_key: coverResult
-        ? coverResult.storageKey
-        : null,
-
-      lyrics: plainLyrics(originalLyrics),
-      synced_lyrics: originalLyrics,
-      lyrics_format: "json",
-
-      status: $("publishStatus").value,
-      is_premium: false,
-      is_explicit: false
-    };
-
-    const created = await requestJSON("/api/songs", {
-      method: "POST",
-      headers: creatorHeaders({
-        "Content-Type": "application/json"
-      }),
-      body: JSON.stringify({ song })
-    });
-
-    if (!created.success || !created.song?.id) {
-      throw new Error("Backend did not return a saved song ID.");
-    }
-
-    savedSong = created.song;
-    savedSongId = created.song.id;
-
-    $("deleteButton").disabled = false;
-
-    status(
-      "uploadStatus",
-      "Song saved successfully.\n" +
-      "Song ID: " + savedSongId +
-      "\nStatus: " + savedSong.status +
-      "\nAudio storage: verified" +
-      "\nLyrics format: JSON",
-      "good"
-    );
-
-    status(
-      "savedSongInfo",
-      "Song: " + savedSong.title +
-      "\nArtist: " + savedSong.artist +
-      "\nID: " + savedSongId +
-      "\nStatus: " + savedSong.status,
-      "good"
-    );
-
-    record(
-      "Upload and save",
-      true,
-      "Song record created with verified B2 assets."
-    );
-
-    record(
-      "Lyrics saved",
-      true,
-      "Original structured JSON sent as synced_lyrics."
-    );
-
-  } catch (error) {
-    status("uploadStatus", error.message, "bad");
-
-    record("Upload and save", false, error.message);
-
-    if (audioStorageKey || coverStorageKey) {
-      status(
-        "uploadStatus",
-        error.message +
-        "\n\nWARNING: An asset may already have been uploaded to B2. " +
-        "The song record was not confirmed. Check storage before retrying.",
-        "bad"
-      );
-    }
-
+    setStatus('stageSummary', `PASS — song saved (ID ${saved.id}). Ready for Listener test.`, 'PASS');
+    el('btnListener').disabled = false;
+    el('btnDelete').disabled = false;
+    setStatus('deleteSummary', `Saved song ID: ${saved.id}. Use delete only for this test song.`, 'WAITING');
+  } catch (e) {
+    setStatus('stageSummary', `FAIL — ${e.message}. See log.`, 'FAIL');
+    log('UPLOAD', 'sequence', 'FAIL', { error: e.message });
   } finally {
-    button.disabled = false;
+    el('btnUpload').disabled = false;
   }
-});
+}
 
-
-// RELOAD SAVED SONG
-
-$("reloadButton").addEventListener("click", async () => {
-  try {
-    requireConnection();
-
-    if (!savedSongId) {
-      throw new Error("Publish or save a song first.");
-    }
-
-    const result = await requestJSON(
-      "/api/songs?id=" + encodeURIComponent(savedSongId),
-      { headers: creatorHeaders() }
-    );
-
-    if (!result.song) {
-      throw new Error("Saved song was not returned.");
-    }
-
-    const reloaded = result.song;
-
-    status(
-      "reloadStatus",
-      "Song successfully reloaded.\n" +
-      "ID: " + reloaded.id +
-      "\nTitle: " + reloaded.title +
-      "\nStatus: " + reloaded.status,
-      "good"
-    );
-
-    const equal = sameJSON(
-      originalLyrics,
-      reloaded.synced_lyrics
-    );
-
-    status(
-      "comparisonStatus",
-      equal
-        ? "PASS — Imported lyrics and reloaded lyrics match.\nArray order and JSON values are preserved."
-        : "FAIL — Imported lyrics and reloaded lyrics differ.",
-      equal ? "good" : "bad"
-    );
-
-    record(
-      "Database lyrics comparison",
-      equal,
-      equal
-        ? "Canonical JSON comparison passed."
-        : "The saved JSON differs from the imported JSON."
-    );
-
-  } catch (error) {
-    status("reloadStatus", error.message, "bad");
-    record("Reload song", false, error.message);
+async function createUploadUrl(asset, contentType, pw) {
+  const t0 = performance.now();
+  const res = await fetch('/api/storage', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
+    body: JSON.stringify({ action:'create-upload-url', asset, contentType }),
+  });
+  const elapsed = Math.round(performance.now() - t0);
+  let body = {};
+  try { body = await res.json(); } catch (_) {}
+  if (!res.ok || !body.uploadUrl || !body.storageKey) {
+    log('B2', `create-upload-url (${asset})`, 'FAIL', { httpMethod:'POST', endpoint:'/api/storage', httpStatus:res.status, elapsedMs:elapsed, error: body.error || 'Missing uploadUrl/storageKey' });
+    return null;
   }
-});
+  log('B2', `create-upload-url (${asset})`, 'PASS', { httpMethod:'POST', endpoint:'/api/storage', httpStatus:res.status, elapsedMs:elapsed, context:`key=${body.storageKey} type=${contentType}` });
+  return body;
+}
 
+function putToSignedUrl(url, file, contentType, label) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        setStatus('stageSummary', `${label} upload: ${pct}%`, 'IN_PROGRESS');
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        log('B2', `direct PUT (${label})`, 'PASS', { httpStatus:xhr.status, context:`${fmt(file.size)} uploaded` });
+        resolve();
+      } else {
+        log('B2', `direct PUT (${label})`, 'FAIL', { httpStatus:xhr.status, error:xhr.responseText?.slice(0,200) || 'Non‑2xx response' });
+        reject(new Error(`PUT ${label} failed: ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => {
+      log('B2', `direct PUT (${label})`, 'FAIL', { error:'Browser network/CORS error', context:`origin=${location.origin} → ${new URL(url).host}` });
+      reject(new Error(`PUT ${label} network error`));
+    };
+    xhr.ontimeout = () => reject(new Error(`PUT ${label} timeout`));
+    xhr.send(file);
+  });
+}
 
-// CHECK PUBLIC LISTENER
-
-$("listenerCheckButton").addEventListener("click", async () => {
-  try {
-    if (!savedSongId) {
-      throw new Error("Save a song first.");
-    }
-
-    const result = await requestJSON("/api/songs");
-
-    const found = (result.songs || []).find(
-      song => String(song.id) === String(savedSongId)
-    );
-
-    if (!found) {
-      throw new Error(
-        "Song is not in the public listing. Check whether it is published."
-      );
-    }
-
-    status(
-      "listenerStatus",
-      "PASS — Song appears in the public Listener API.\n" +
-      "Title: " + found.title +
-      "\nStatus: " + found.status +
-      "\nLyrics format: " + found.lyrics_format +
-      "\nSynced lyrics available: " +
-      Boolean(found.synced_lyrics),
-      "good"
-    );
-
-    record(
-      "Public Listener listing",
-      true,
-      "Published song is returned by GET /api/songs."
-    );
-
-  } catch (error) {
-    status("listenerStatus", error.message, "bad");
-    record("Public Listener listing", false, error.message);
+async function verifyUpload(asset, storageKey, contentType, pw) {
+  const res = await fetch('/api/storage', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
+    body: JSON.stringify({ action:'verify-upload', asset, storageKey, contentType }),
+  });
+  let body = {};
+  try { body = await res.json(); } catch (_) {}
+  if (!res.ok || !body.verified) {
+    log('B2', `verify-upload (${asset})`, 'FAIL', { httpStatus:res.status, error: body.error || 'Not verified' });
+    return null;
   }
-});
+  log('B2', `verify-upload (${asset})`, 'PASS', { httpStatus:res.status, context:`${body.fileSizeBytes} bytes` });
+  return body;
+}
 
-
-// DELETE SONG
-
-$("deleteButton").addEventListener("click", async () => {
-  if (!savedSongId) return;
-
-  const confirmed = confirm(
-    "PERMANENTLY DELETE THIS TEST SONG?\n\n" +
-    "This removes its database record and associated B2 files.\n" +
-    "This action cannot be undone."
-  );
-
-  if (!confirmed) return;
-
-  const button = $("deleteButton");
-  button.disabled = true;
-
-  try {
-    requireConnection();
-
-    const result = await requestJSON("/api/catalog-delete", {
-      method: "POST",
-      headers: creatorHeaders({
-        "Content-Type": "application/json"
-      }),
-      body: JSON.stringify({
-        action: "delete-song",
-        songId: savedSongId
-      })
-    });
-
-    if (!result.success) {
-      throw new Error(result.error || "Deletion was not confirmed.");
-    }
-
-    status(
-      "deleteStatus",
-      "PASS — Song deletion confirmed.\n" +
-      "Database record deleted: " + Boolean(result.databaseDeleted) +
-      "\nAudio file deleted: " + Boolean(result.audioDeleted) +
-      "\nCover file deleted: " + Boolean(result.coverDeleted),
-      "good"
-    );
-
-    record(
-      "Delete song",
-      true,
-      "Backend confirmed record and associated file deletion."
-    );
-
-    savedSongId = null;
-    savedSong = null;
-    savedSongInfo.textContent = "No saved song selected.";
-
-    $("deleteButton").disabled = true;
-
-  } catch (error) {
-    status(
-      "deleteStatus",
-      "Deletion was not confirmed.\n" + error.message,
-      "bad"
-    );
-
-    record("Delete song", false, error.message);
-
-    button.disabled = false;
-  }
-});
-
-})();
-</script>
-</body>
-</html>
+function buildSongPayload(audioKey, coverKey, coverMime) {
+  const payload = {
+    title: el('title').value.trim(),
+    artist: el('artist').value.trim(),
+    status: el('status').value,
+    audio_storage_key: audioKey,
+    audio_mime_type: state.musicMeta.mime,
+    audio_file_size_bytes: state.musicFile.size,
+  };
+  if (coverKey) {
+    payload.cover_storage_key = cov
