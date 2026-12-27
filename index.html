@@ -678,6 +678,7 @@ function makeSongCard(song) {
   return card;
 }
 
+
 /* LOAD SONGS AND RELEASES */
 
 async function loadAll() {
@@ -958,4 +959,144 @@ function parseLyrics(song) {
 }
 
 function prepareLyrics(song) {
-  const words = parseLyrics(song
+  const words = parseLyrics(song);
+
+  lyricLines = [];
+  activeLyricLine = -1;
+
+  if (words) {
+    let line = [];
+
+    words.forEach(word => {
+      const previous = line[line.length - 1];
+      const pause = previous
+        ? word.start - previous.end
+        : 0;
+
+      if (line.length && (pause > 0.8 || line.length >= 8)) {
+        lyricLines.push(line);
+        line = [];
+      }
+
+      line.push(word);
+    });
+
+    if (line.length) lyricLines.push(line);
+  }
+
+  renderLyrics(song);
+}
+
+function renderLyrics(song) {
+  $("lyricsSongName").textContent = getSongTitle(song);
+
+  const content = $("lyricsContent");
+  content.replaceChildren();
+
+  if (lyricLines.length) {
+    lyricLines.forEach((line, lineIndex) => {
+      const paragraph = document.createElement("p");
+      paragraph.className = "lyric-line";
+      paragraph.dataset.line = lineIndex;
+
+      line.forEach((word, wordIndex) => {
+        const span = document.createElement("span");
+
+        span.className = "lyric-word";
+        span.textContent = word.text;
+        span.dataset.start = word.start;
+        span.dataset.end = word.end;
+
+        paragraph.appendChild(span);
+
+        if (wordIndex < line.length - 1) {
+          paragraph.appendChild(
+            document.createTextNode(" ")
+          );
+        }
+      });
+
+      content.appendChild(paragraph);
+    });
+
+    return;
+  }
+
+  const paragraph = document.createElement("p");
+  paragraph.className = "lyric-line";
+  paragraph.style.color = "white";
+  paragraph.style.whiteSpace = "pre-wrap";
+
+  paragraph.textContent =
+    song.lyrics ||
+    "Lyrics haven't been added to this song yet.";
+
+  content.appendChild(paragraph);
+}
+
+function updateLyricHighlight(time) {
+  if (!lyricLines.length) return;
+
+  let foundLine = -1;
+
+  lyricLines.forEach((line, lineIndex) => {
+    line.forEach(word => {
+      if (time >= word.start && time <= word.end) {
+        foundLine = lineIndex;
+      }
+    });
+  });
+
+  if (foundLine < 0) return;
+
+  document.querySelectorAll(".lyric-line").forEach((element, index) => {
+    element.classList.toggle(
+      "active",
+      index === foundLine
+    );
+  });
+
+  document.querySelectorAll(".lyric-word").forEach(element => {
+    const start = Number(element.dataset.start);
+    const end = Number(element.dataset.end);
+
+    element.classList.toggle(
+      "active",
+      time >= start && time <= end
+    );
+  });
+
+  if (foundLine !== activeLyricLine) {
+    activeLyricLine = foundLine;
+
+    const active = document.querySelector(
+      '.lyric-line[data-line="' + foundLine + '"]'
+    );
+
+    if (active) {
+      active.scrollIntoView({
+        behavior:"smooth",
+        block:"center"
+      });
+    }
+  }
+}
+
+function openLyrics() {
+  if (!currentSong) {
+    alert("Play a song first.");
+    return;
+  }
+
+  prepareLyrics(currentSong);
+  $("lyricsOverlay").classList.add("open");
+}
+
+$("lyricsButton").addEventListener("click", openLyrics);
+
+$("closeLyrics").addEventListener("click", () => {
+  $("lyricsOverlay").classList.remove("open");
+});
+
+/* =====================================
+   VOICE-FIRST DJ
