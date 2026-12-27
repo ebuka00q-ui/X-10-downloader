@@ -451,6 +451,7 @@
         );
       }
 
+
       //== SECTION 8: GROQ, CARTESIA, AND REMAINING NOT-TESTED CHECKS
       if (!stopped) {
         await test("GroqCloud DJ response", async () => {
@@ -506,4 +507,89 @@
           "Vercel environment variable audit",
           "NOT TESTED",
           "No safe environment-audit endpoint exists yet. A server endpoint must check variable presence without revealing values."
-   
+        );
+        addResult(
+          "Backblaze B2 bucket access verification",
+          "NOT TESTED",
+          "A signed upload URL does not prove bucket access. A protected server-side HeadBucket test is still required."
+        );
+        addResult(
+          "Complete Supabase schema audit",
+          "NOT TESTED",
+          "Existing API requests check selected database queries, not every required table, column, or relationship."
+        );
+        addResult(
+          "Passkey registration",
+          "NOT TESTED",
+          "WebAuthn registration and secure credential-storage endpoints have not been added."
+        );
+        addResult(
+          "Passkey repeat authentication",
+          "NOT TESTED",
+          "A registered Vic Sound credential and server-side challenge verification are required first."
+        );
+      }
+
+      if (stopped) {
+        $("overall").textContent = "Stopped after the current test. Some tests were not run.";
+        $("overall").className = "status warn";
+        log("Testing stopped by user.");
+      } else {
+        const failures = results.filter(x => x.status === "FAIL").length;
+        $("overall").textContent = failures
+          ? "Completed with " + failures + " failed test(s). Review the detailed results."
+          : "Available tests completed. Review warnings and NOT TESTED items.";
+        $("overall").className = failures ? "status warn" : "status pass";
+      }
+
+      $("runAll").disabled = false;
+      $("stopTests").disabled = true;
+      running = false;
+    }
+
+    //== SECTION 9: REPORT COPY, REPORT DOWNLOAD, AND DOCUMENT END
+    $("runAll").addEventListener("click", runDiagnostics);
+    $("stopTests").addEventListener("click", () => {
+      stopped = true;
+      $("stopTests").disabled = true;
+    });
+
+    function makeReport() {
+      return {
+        project:"Vic Sound",
+        page:"test-listener/index.html",
+        deployment:origin,
+        generated_at:new Date().toISOString(),
+        security_note:"Passwords, API keys, signed URLs, and secret configuration values are excluded.",
+        results
+      };
+    }
+
+    $("copyReport").addEventListener("click", async () => {
+      const report = JSON.stringify(makeReport(), null, 2);
+      try {
+        await navigator.clipboard.writeText(report);
+        log("Diagnostic report copied. No password or secret values were included.");
+        $("overall").textContent = "Report copied.";
+      } catch {
+        $("overall").textContent = "Clipboard access was blocked. Use Download Report instead.";
+      }
+    });
+
+    $("downloadReport").addEventListener("click", () => {
+      const blob = new Blob(
+        [JSON.stringify(makeReport(), null, 2)],
+        {type:"application/json"}
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vic-sound-diagnostic-report.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      log("Diagnostic report download requested.");
+    });
+    </script>
+    </body>
+    </html>
+    
