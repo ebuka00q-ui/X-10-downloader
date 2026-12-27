@@ -1,511 +1,526 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VIC-SOUND Diagnostics</title>
 <style>
-:root{color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:#080b09;color:#e9f2eb;font:14px Arial,sans-serif}
-main{max-width:760px;margin:auto;padding:18px}
-h1{font-size:23px;color:#64ff83;margin:8px 0}
-h2{font-size:18px;margin:12px 0}
-p{color:#aab9ae;line-height:1.5}
-nav{display:flex;gap:8px;margin:20px 0}
-button{background:#15251a;color:#eaffed;border:1px solid #31543a;
-padding:12px;border-radius:8px;font-weight:bold;cursor:pointer}
-button.active,.primary{background:#35d65d;color:#061108;border:0}
-button:disabled{opacity:.5}
-input{width:100%;padding:13px;background:#111914;color:white;
-border:1px solid #45604b;border-radius:8px;margin:8px 0}
-.panel{background:#101712;border:1px solid #25372a;
-border-radius:12px;padding:14px;margin:12px 0}
-.hidden{display:none}
-.result{display:flex;justify-content:space-between;gap:10px;
-padding:10px 0;border-bottom:1px solid #26332a}
-.result:last-child{border:0}
-.pass{color:#69f58b}.fail{color:#ff7777}
-.warn{color:#ffd477}.muted{color:#91a096}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;
-background:#080d09;padding:10px;border-radius:8px;color:#b8d5bf}
-audio{width:100%;margin:10px 0}
-img{max-width:180px;max-height:180px;border-radius:8px;
-display:block;margin:10px 0}
-.small{font-size:12px}
+  :root {
+    --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2;
+    --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; --info:#5dade2;
+    --line:#232a33; --line2:#2c3540;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
+  body {
+    font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding:12px 12px 40px;
+  }
+  h1 { font-size:1.2rem; margin:0 0 4px; }
+  h2 { font-size:.95rem; margin:0 0 10px; color:var(--muted); font-weight:700;
+       text-transform:uppercase; letter-spacing:.04em; }
+  h3 { font-size:.88rem; margin:14px 0 6px; color:var(--muted); }
+  p { margin:6px 0; }
+  .card {
+    background:var(--card); border:1px solid var(--line);
+    border-radius:12px; padding:12px; margin:0 0 12px;
+  }
+  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.82rem; }
+  input[type=password], input[type=text] {
+    width:100%; padding:11px; border-radius:9px;
+    border:1px solid var(--line2); background:#0f1419; color:var(--text);
+    font:inherit;
+  }
+  button {
+    width:100%; padding:11px; border-radius:9px; border:1px solid #1f6feb;
+    background:#1f6feb; color:#fff; font:inherit; font-weight:700;
+    cursor:pointer; margin:8px 0 0;
+  }
+  button.secondary { background:#2c3540; border-color:#3a4552; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:.78rem; }
+  .status {
+    margin-top:10px; font-weight:700; font-size:.9rem;
+    padding:8px 10px; border-radius:8px; background:#0f1419;
+    border:1px solid var(--line);
+  }
+  .status.PASS, .status.PRESENT, .status.ACCEPTED { color:var(--ok); }
+  .status.FAIL, .status.MISSING, .status.REJECTED { color:var(--fail); }
+  .status.WARNING { color:var(--warn); }
+  .status.INFO, .status.SKIPPED, .status.WAITING, .status.NOT_TESTED { color:var(--muted); }
+  .results { margin-top:10px; }
+  .result {
+    border-top:1px solid var(--line);
+    padding:8px 0;
+  }
+  .result:first-child { border-top:0; }
+  .badge {
+    display:inline-block; min-width:58px; text-align:center;
+    padding:2px 7px; border-radius:5px; font-size:.7rem;
+    font-weight:800; letter-spacing:.03em;
+    background:#232a33; color:var(--muted); margin-right:5px;
+    vertical-align:top;
+  }
+  .badge.pass { color:var(--ok); }
+  .badge.fail { color:var(--fail); }
+  .badge.warn { color:var(--warn); }
+  .badge.info { color:var(--muted); }
+  .result strong { font-size:.88rem; }
+  .detail {
+    color:var(--muted); font-size:.78rem; margin:3px 0 0 64px;
+    word-break:break-word; white-space:pre-wrap;
+  }
+  .warning {
+    background:#2a2410; border:1px solid #5a4a10; color:var(--warn);
+    padding:10px; border-radius:9px; font-size:.84rem; margin:8px 0;
+  }
+  details {
+    margin-top:10px; background:#0f1419; border:1px solid var(--line);
+    border-radius:9px; padding:9px;
+  }
+  summary { cursor:pointer; font-weight:700; font-size:.84rem; }
+  details p, details li { color:var(--muted); font-size:.8rem; }
+  #b2Previews { margin-top:10px; display:grid; gap:8px; }
+  .preview-item audio, .preview-item img {
+    width:100%; max-height:180px; border-radius:8px;
+    background:#0a0d11; border:1px solid var(--line);
+  }
+  .copy-row { margin-top:10px; }
+  #log {
+    max-height:280px; overflow:auto; background:#0a0d11;
+    border:1px solid var(--line); border-radius:9px; padding:9px;
+    font:11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space:pre-wrap; word-break:break-word;
+  }
+  @media (max-width:520px) {
+    body { padding:10px 9px 34px; }
+    .card { padding:11px; }
+    .detail { margin-left:0; }
+  }
 </style>
 </head>
 <body>
-<main>
-<h1>VIC-SOUND DIAGNOSTICS</h1>
-<p>Private infrastructure test. Temporary objects are deleted after testing.</p>
 
-<nav>
-<button id="navB2" class="active" onclick="showScreen('b2')">1. Backblaze</button>
-<button id="navKeys" onclick="showScreen('keys')">2. All keys</button>
-</nav>
+<h1>VIC-SOUND Diagnostics</h1>
+<p class="hint">Mobile-friendly diagnostic page. Production Listener and Creator are not changed.</p>
 
-<section id="screenB2">
-<div class="panel">
-<h2>Backblaze complete test</h2>
-<p>Enter the Creator password configured in Vercel.</p>
-<input id="b2Password" type="password"
-autocomplete="off" placeholder="Creator password">
-<button class="primary" id="runB2" onclick="runB2()">
-Run complete Backblaze test
-</button>
+<!-- ============================= PASSWORD ============================= -->
+<div class="card">
+  <h2>Creator password</h2>
+  <label for="creatorPassword">Creator password (never stored or included in reports)</label>
+  <input id="creatorPassword" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
+  <button id="btnAuth" class="secondary">Confirm Creator password</button>
+  <div id="authStatus" class="status NOT_TESTED">Not checked.</div>
+  <p class="hint">This calls the existing read-only backend diagnostic endpoint. It does not expose the stored password.</p>
 </div>
 
-<div class="panel">
-<h2>Backblaze results</h2>
-<div id="b2Results" class="muted">Waiting for test.</div>
+<!-- ============================= SCREEN 1 ============================= -->
+<div class="card">
+  <h2>Screen 1 — Backblaze complete test</h2>
+  <p class="hint">Runs server-side B2 tests, then real browser PUT and GET tests against the diagnostic prefix, then deletes only the generated diagnostic keys.</p>
+  <button id="btnB2">Run complete Backblaze test</button>
+  <div id="b2Results" class="results"></div>
+  <div id="b2Previews"></div>
+
+  <details>
+    <summary>If browser PUT fails — CORS guidance</summary>
+    <p>The browser must pass a CORS preflight before a cross-origin PUT with a Content-Type header. A <code>fetch</code> rejection with no HTTP status is consistent with the preflight being rejected, but the browser does not expose the exact reason.</p>
+    <p>Inspect the saved CORS rules for <strong>both</strong> <code>vic-sound-music</code> and <code>vic-sound-covers</code>. Do not rely on a UI selection labelled “Both”.</p>
+    <ul>
+      <li>The exact allowed origin should include the deployed page origin shown in the log above.</li>
+      <li>The allowed operations should include PUT and GET / HEAD as required for the test.</li>
+      <li>The allowed headers must include every name shown in <code>X-Amz-SignedHeaders</code> for the generated URL — normally <code>content-type</code> for this endpoint.</li>
+      <li>Do not overwrite existing valid rules. Inspect first and preserve unrelated rules.</li>
+    </ul>
+    <p>If the PUT resolves with an HTTP status, read the status and safe response body in the results above. A 403 with a signature error is a different problem from a fetch rejection with no status.</p>
+  </details>
+
+  <div class="copy-row">
+    <button class="secondary" data-copy="b2">Copy B2 report</button>
+  </div>
 </div>
 
-<div class="panel">
-<h2>Downloaded test files</h2>
-<div id="previews" class="muted">No files received yet.</div>
-</div>
-</section>
-
-<section id="screenKeys" class="hidden">
-<div class="panel">
-<h2>Confirm Creator password</h2>
-<p>This checks the password against your server. It never displays the stored password.</p>
-<input id="creatorPassword" type="password"
-autocomplete="off" placeholder="Enter Creator password">
-<button class="primary" id="confirmPassword" onclick="confirmCreator()">
-Confirm password
-</button>
-<div id="passwordResult" class="muted">Not confirmed.</div>
+<!-- ============================= SCREEN 2 ============================= -->
+<div class="card">
+  <h2>Screen 2 — Backend and environment checks</h2>
+  <p class="hint">Read-only checks through the existing backend diagnostic endpoint. Environment values are shown only as PRESENT or MISSING.</p>
+  <button id="btnBackend">Run backend and environment checks</button>
+  <div id="backendResults" class="results"></div>
+  <div class="copy-row">
+    <button class="secondary" data-copy="backend">Copy backend report</button>
+  </div>
 </div>
 
-<div class="panel">
-<h2>Check all environment variables</h2>
-<p>Run this after the Creator password is accepted.</p>
-<button id="checkKeys" onclick="checkAllKeys()" disabled>
-Check all keys
-</button>
-<div id="keyResults" class="muted">Waiting for confirmation.</div>
+<!-- ============================= SCREEN 3 ============================= -->
+<div class="card">
+  <h2>Screen 3 — Live AI provider tests</h2>
+  <div class="warning">
+    Live provider tests may consume Groq and Cartesia quota. They are not run automatically.
+  </div>
+  <p class="hint">
+    Groq is tested through <code>/api/chat</code>. Cartesia is tested through <code>/api/dj-voice</code> with <code>x-creator-password</code>.
+    The current Cartesia endpoint only enforces Creator auth for voice-settings overrides; basic synthesis may still work without it. This test therefore proves the live provider response, not password enforcement. Use Screen 1 / the password section for real Creator authentication.
+  </p>
+  <button id="btnProviders">Run live provider tests</button>
+  <div id="providerResults" class="results"></div>
+  <audio id="voicePreview" controls hidden></audio>
+  <div class="copy-row">
+    <button class="secondary" data-copy="providers">Copy provider report</button>
+  </div>
 </div>
-</section>
-</main>
+
+<!-- ============================= LOG ============================= -->
+<div class="card">
+  <h2>Activity log</h2>
+  <div id="log"></div>
+</div>
 
 <script>
-let creatorConfirmed = false;
+(function () {
+  "use strict";
 
-function showScreen(name){
-  document.getElementById('screenB2').classList.toggle('hidden',name!=='b2');
-  document.getElementById('screenKeys').classList.toggle('hidden',name!=='keys');
-  document.getElementById('navB2').classList.toggle('active',name==='b2');
-  document.getElementById('navKeys').classList.toggle('active',name==='keys');
-}
+  var $ = function (id) { return document.getElementById(id); };
 
-function row(parent,label,status,detail=''){
-  const el=document.createElement('div');
-  el.className='result';
-
-  const left=document.createElement('span');
-  left.textContent=label+(detail?' — '+detail:'');
-
-  const right=document.createElement('strong');
-  right.textContent=status;
-  right.className=
-    status==='PASS'||status==='ACCEPTED'?'pass':
-    status==='FAIL'||status==='REJECTED'?'fail':'warn';
-
-  el.append(left,right);
-  parent.appendChild(el);
-}
-
-function section(parent,title){
-  const h=document.createElement('h3');
-  h.textContent=title;
-  parent.appendChild(h);
-}
-
-async function api(path,method,password,body){
-  const options={
-    method,
-    headers:{'x-creator-password':password}
+  var state = {
+    reports: { b2: [], backend: [], providers: [] },
+    boxes: { b2: "b2Results", backend: "backendResults", providers: "providerResults" },
+    logs: [],
+    b2: { server: null, files: [], cleanup: "SKIPPED" },
+    auth: "NOT TESTED"
   };
 
-  if(body!==undefined){
-    options.headers['Content-Type']='application/json';
-    options.body=JSON.stringify(body);
+  function now() { return new Date().toISOString(); }
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
-  const response=await fetch(path,options);
-  const data=await response.json().catch(()=>({}));
-
-  if(!response.ok){
-    const error=new Error(data.error||data.message||'HTTP '+response.status);
-    error.status=response.status;
-    error.data=data;
-    throw error;
-  }
-  return data;
-}
-
-function makeWav(){
-  const rate=22050;
-  const samples=Math.floor(rate*.45);
-  const buffer=new ArrayBuffer(44+samples*2);
-  const view=new DataView(buffer);
-
-  function text(offset,value){
-    for(let i=0;i<value.length;i++)
-      view.setUint8(offset+i,value.charCodeAt(i));
+  function badgeClass(status) {
+    if (["PASS", "PRESENT", "ACCEPTED"].indexOf(status) >= 0) return "pass";
+    if (["FAIL", "MISSING", "REJECTED"].indexOf(status) >= 0) return "fail";
+    if (status === "WARNING") return "warn";
+    return "info";
   }
 
-  text(0,'RIFF');
-  view.setUint32(4,36+samples*2,true);
-  text(8,'WAVE');
-  text(12,'fmt ');
-  view.setUint32(16,16,true);
-  view.setUint16(20,1,true);
-  view.setUint16(22,1,true);
-  view.setUint32(24,rate,true);
-  view.setUint32(28,rate*2,true);
-  view.setUint16(32,2,true);
-  view.setUint16(34,16,true);
-  text(36,'data');
-  view.setUint32(40,samples*2,true);
-
-  for(let i=0;i<samples;i++){
-    const fade=Math.min(1,i/500,(samples-i)/500);
-    const value=Math.sin(2*Math.PI*440*i/rate)*fade*.25;
-    view.setInt16(44+i*2,value*32767,true);
-  }
-
-  return new Blob([buffer],{type:'audio/wav'});
-}
-
-function makePng(){
-  return new Promise((resolve,reject)=>{
-    const canvas=document.createElement('canvas');
-    canvas.width=100;
-    canvas.height=100;
-    const ctx=canvas.getContext('2d');
-
-    ctx.fillStyle='#102b18';
-    ctx.fillRect(0,0,100,100);
-    ctx.fillStyle='#43ef72';
-    ctx.beginPath();
-    ctx.arc(50,50,30,0,Math.PI*2);
-    ctx.fill();
-    ctx.fillStyle='#061108';
-    ctx.font='bold 15px Arial';
-    ctx.textAlign='center';
-    ctx.fillText('VS',50,55);
-
-    canvas.toBlob(blob=>{
-      if(blob)resolve(blob);
-      else reject(new Error('PNG creation failed.'));
-    },'image/png');
-  });
-}
-
-function sameBytes(a,b){
-  if(a.length!==b.length)return false;
-  for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
-  return true;
-}
-
-async function runB2(){
-  const password=document.getElementById('b2Password').value;
-  const button=document.getElementById('runB2');
-  const out=document.getElementById('b2Results');
-  const previews=document.getElementById('previews');
-
-  if(!password){alert('Enter the Creator password first.');return;}
-
-  button.disabled=true;
-  out.replaceChildren();
-  previews.textContent='Waiting for downloaded files...';
-
-  let prepared=null;
-  let allBrowserPass=true;
-  const keys=[];
-
-  try{
-    section(out,'A. Server-side B2 object tests');
-
-    const report=await api('/api/b2-diagnostics','POST',password,{});
-
-    if(report.environment){
-      row(out,'B2 endpoint format',
-        report.environment.endpointValid?'PASS':'FAIL',
-        report.environment.endpointHost||'');
-      row(out,'B2 region configured',
-        report.environment.regionPresent?'PASS':'FAIL');
-      row(out,'B2 Key ID configured',
-        report.environment.keyIdPresent?'PASS':'FAIL');
-      row(out,'B2 Application Key configured',
-        report.environment.applicationKeyPresent?'PASS':'FAIL');
-    }
-
-    for(const bucket of report.buckets||[]){
-      section(out,bucket.bucketLabel+' bucket');
-
-      row(out,'Bucket identifier',bucket.bucketName?'PRESENT':'FAIL',
-        bucket.bucketName||'');
-
-      for(const test of bucket.tests||[]){
-        let detail='';
-        if(test.error){
-          detail=(test.error.code||'')+
-            (test.error.httpStatus?' / HTTP '+test.error.httpStatus:'')+
-            (test.error.message?' — '+test.error.message:'');
-        }
-        if(test.note)detail=test.note;
-
-        row(out,test.test,test.status,detail);
-      }
-
-      const objectTests=(bucket.tests||[]).filter(t=>
-        ['PUT OBJECT','HEAD OBJECT','GET OBJECT','DELETE OBJECT'].includes(t.test)
-      );
-
-      const objectPass=objectTests.length===4&&
-        objectTests.every(t=>t.status==='PASS');
-
-      row(out,'Actual object round-trip',
-        objectPass?'PASS':'FAIL',
-        'Upload, read and delete');
-
-      if((bucket.tests||[]).some(t=>
-        t.test==='HEAD BUCKET'&&t.status==='FAIL')){
-        row(out,'Bucket listing permission',
-          'CHECK','May require separate bucket-list permission.');
-      }
-    }
-
-    section(out,'B. Real browser CORS and file tests');
-
-    prepared=await api('/api/b2-browser-diagnostics',
-      'POST',password,{action:'prepare'});
-
-    for(const file of prepared.files||[]){
-      keys.push(file.key);
-
-      const label=file.asset==='music'?'MUSIC — WAV audio':'COVERS — PNG image';
-      let blob=file.asset==='music'?makeWav():await makePng();
-
-      row(out,label+' generated','PASS',blob.size+' bytes');
-
-      try{
-        const put=await fetch(file.putUrl,{
-          method:'PUT',
-          headers:{'Content-Type':file.contentType},
-          body:blob
-        });
-
-        if(!put.ok){
-          throw new Error('PUT returned HTTP '+put.status);
-        }
-
-        row(out,label+' browser upload','PASS','Backblaze accepted PUT');
-
-        const get=await fetch(file.getUrl);
-
-        if(!get.ok){
-          throw new Error('GET returned HTTP '+get.status);
-        }
-
-        const received=await get.arrayBuffer();
-        const matches=sameBytes(
-          new Uint8Array(await blob.arrayBuffer()),
-          new Uint8Array(received)
-        );
-
-        if(!matches)throw new Error('Downloaded bytes did not match.');
-
-        row(out,label+' browser download','PASS',
-          received.byteLength+' bytes; contents match');
-
-        const url=URL.createObjectURL(
-          new Blob([received],{type:file.contentType})
-        );
-
-        if(file.asset==='music'){
-          const audio=document.createElement('audio');
-          audio.controls=true;
-          audio.src=url;
-          previews.appendChild(audio);
-        }else{
-          const image=document.createElement('img');
-          image.src=url;
-          image.alt='Downloaded VIC-SOUND test cover';
-          previews.appendChild(image);
-        }
-
-      }catch(error){
-        allBrowserPass=false;
-        row(out,label+' browser transfer','FAIL',
-          error.message+' (browser CORS/network path)');
-      }
-    }
-
-  }catch(error){
-    allBrowserPass=false;
-    row(out,'Diagnostic execution','FAIL',
-      error.status?'HTTP '+error.status+' — ':''
-      +error.message);
-  }finally{
-    if(keys.length){
-      try{
-        const cleanup=await api(
-          '/api/b2-browser-diagnostics',
-          'POST',password,{action:'cleanup',keys}
-        );
-
-        section(out,'C. Browser test cleanup');
-
-        for(const item of cleanup.cleanup||[]){
-          row(out,'Delete '+item.key,item.status);
-        }
-
-        if(!cleanup.success)allBrowserPass=false;
-
-      }catch(error){
-        allBrowserPass=false;
-        row(out,'Browser test cleanup','FAIL',error.message);
-      }
-    }
-
-    if(!previews.children.length){
-      previews.textContent='No downloaded preview available.';
-    }
-
-    section(out,'FINAL BROWSER RESULT');
-    row(out,'Browser upload/download/CORS',
-      allBrowserPass?'PASS':'FAIL');
-
-    button.disabled=false;
-  }
-}
-
-async function confirmCreator(){
-  const password=document.getElementById('creatorPassword').value;
-  const button=document.getElementById('confirmPassword');
-  const out=document.getElementById('passwordResult');
-
-  if(!password){alert('Enter the Creator password.');return;}
-
-  button.disabled=true;
-  creatorConfirmed=false;
-  document.getElementById('checkKeys').disabled=true;
-  out.textContent='Checking...';
-
-  try{
-    const report=await api('/api/backend-diagnostics',
-      'GET',password);
-
-    creatorConfirmed=report.creatorAuthentication==='ACCEPTED';
-
-    out.textContent=creatorConfirmed
-      ?'CREATOR PASSWORD ACCEPTED'
-      :'CREATOR PASSWORD '+report.creatorAuthentication;
-
-    out.className=creatorConfirmed?'pass':'fail';
-    document.getElementById('checkKeys').disabled=!creatorConfirmed;
-
-  }catch(error){
-    out.textContent='Could not confirm: '+error.message;
-    out.className='fail';
-  }finally{
-    button.disabled=false;
-  }
-}
-
-async function checkAllKeys(){
-  if(!creatorConfirmed){
-    alert('Confirm the Creator password first.');
-    return;
-  }
-
-  const password=document.getElementById('creatorPassword').value;
-  const button=document.getElementById('checkKeys');
-  const out=document.getElementById('keyResults');
-
-  button.disabled=true;
-  out.replaceChildren();
-
-  try{
-    const report=await api('/api/backend-diagnostics','GET',password);
-
-    section(out,'Environment variables');
-
-    const labels={
-      supabaseUrl:'SUPABASE_URL',
-      supabaseServiceRoleKey:'SUPABASE_SERVICE_ROLE_KEY',
-      groqApiKey:'GROQ_API_KEY',
-      cartesiaApiKey:'CARTESIA_API_KEY',
-      cartesiaVoiceId:'CARTESIA_VOICE_ID',
-      creatorPassword:'CREATOR_ACCESS_PASSWORD',
-      b2Endpoint:'B2_S3_ENDPOINT',
-      b2Region:'B2_REGION',
-      b2MusicBucket:'B2_BUCKET_MUSIC',
-      b2CoversBucket:'B2_BUCKET_COVERS',
-      b2KeyId:'B2_KEY_ID',
-      b2ApplicationKey:'B2_APPLICATION_KEY'
+  function record(section, name, status, details) {
+    var entry = {
+      time: now(),
+      name: name,
+      status: status,
+      details: details || ""
     };
+    state.reports[section].push(entry);
 
-    for(const [key,label] of Object.entries(labels)){
-      const present=report.environment?.[key]===true;
-      let detail='';
+    var box = $(state.boxes[section]);
+    var row = document.createElement("div");
+    row.className = "result";
+    row.innerHTML =
+      '<span class="badge ' + badgeClass(status) + '">' + esc(status) + '</span>' +
+      '<strong>' + esc(name) + '</strong>' +
+      (details ? '<div class="detail">' + esc(details) + '</div>' : "");
+    box.appendChild(row);
 
-      if(['groqApiKey','cartesiaApiKey','cartesiaVoiceId'].includes(key)){
-        detail=present?'Present; provider authentication not tested here':'Missing';
-      }
-
-      row(out,label,present?'PRESENT':'MISSING',detail);
-    }
-
-    section(out,'Supabase');
-
-    row(out,'Supabase connection',
-      report.supabase?.connection||'NOT TESTED',
-      report.supabase?.host||'');
-
-    for(const [table,result] of Object.entries(
-      report.supabase?.tables||{})){
-      row(out,'Table: '+table,result.status,
-        result.error?.message||'');
-    }
-
-    section(out,'Backblaze configuration');
-
-    row(out,'B2 connection',
-      report.backblaze?.connection||'NOT TESTED');
-
-    row(out,'Music bucket access',
-      report.backblaze?.musicBucket?.status||'NOT TESTED');
-
-    row(out,'Covers bucket access',
-      report.backblaze?.coversBucket?.status||'NOT TESTED');
-
-    section(out,'Creator authentication');
-    row(out,'Creator password',
-      report.creatorAuthentication||'NOT TESTED');
-
-    section(out,'Vercel');
-    row(out,'Vercel deployment',
-      report.vercel?.status||'NOT TESTED',
-      report.vercel?.environment||'');
-
-    const note=document.createElement('p');
-    note.className='small muted';
-    note.textContent=
-      'PRESENT means an environment variable exists. Supabase is tested against its API and database tables. B2 object operations and browser CORS are tested on Screen 1. Groq and Cartesia are checked for configuration only, not provider authentication.';
-    out.appendChild(note);
-
-  }catch(error){
-    row(out,'All-key diagnostic','FAIL',error.message);
-  }finally{
-    button.disabled=false;
+    state.logs.push("[" + entry.time + "] " + section.toUpperCase() + " " + status + " — " + name +
+      (details ? " — " + details : ""));
+    if (state.logs.length > 500) state.logs = state.logs.slice(-500);
+    $("log").textContent = state.logs.join("\n");
+    $("log").scrollTop = $("log").scrollHeight;
+    return entry;
   }
-}
-</script>
-</body>
-</html>
+
+  function clearSection(section) {
+    state.reports[section] = [];
+    $(state.boxes[section]).innerHTML = "";
+    if (section === "b2") {
+      $("b2Previews").innerHTML = "";
+    }
+  }
+
+  function setAuth(status, text) {
+    state.auth = status;
+    var el = $("authStatus");
+    el.textContent = text;
+    el.className = "status " + status;
+  }
+
+  function safeErrorText(error) {
+    if (!error) return "Unknown error";
+    var msg = (error.name ? error.name + ": " : "") + (error.message || String(error));
+    msg = msg.replace(/https?:\/\/\S+/g, "[url]");
+    if (msg.length > 360) msg = msg.slice(0, 360) + "…";
+    return msg;
+  }
+
+  function safeUrlInfo(rawUrl) {
+    try {
+      var u = new URL(rawUrl);
+      var signed = (u.searchParams.get("X-Amz-SignedHeaders") || "")
+        .split(";")
+        .filter(Boolean);
+      var expires = u.searchParams.get("X-Amz-Expires");
+      return {
+        host: u.host,
+        path: u.pathname,
+        signedHeaders: signed,
+        expiresIn: expires ? Number(expires) : null
+      };
+    } catch (e) {
+      return { host: "(invalid URL)", path: "(invalid URL)", signedHeaders: [], expiresIn: null };
+    }
+  }
+
+  function errorDetail(err) {
+    if (!err) return "";
+    var parts = [];
+    if (err.code) parts.push("code=" + err.code);
+    if (err.status) parts.push("status=" + err.status);
+    if (err.message) parts.push(err.message);
+    return parts.join("; ").slice(0, 400);
+  }
+
+  function testDetail(t) {
+    var parts = [];
+    if (t.httpStatus != null) parts.push("HTTP " + t.httpStatus);
+    if (t.bytesUploaded != null) parts.push("uploaded=" + t.bytesUploaded + "B");
+    if (t.bytesReceived != null) parts.push("received=" + t.bytesReceived + "B");
+    if (t.contentLength != null) parts.push("contentLength=" + t.contentLength);
+    if (t.sizeMatches != null) parts.push("sizeMatches=" + t.sizeMatches);
+    if (t.contentMatches != null) parts.push("contentMatches=" + t.contentMatches);
+    if (t.note) parts.push(t.note);
+    if (t.error) parts.push("error=" + errorDetail(t.error));
+    return parts.join("; ");
+  }
+
+  function bytesEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  /* ---------- TEST FILE GENERATION ---------- */
+
+  function makeWavBlob() {
+    var sampleRate = 8000;
+    var duration = 0.1;
+    var numSamples = Math.floor(sampleRate * duration);
+    var bytesPerSample = 2;
+    var dataSize = numSamples * bytesPerSample;
+    var buffer = new ArrayBuffer(44 + dataSize);
+    var view = new DataView(buffer);
+
+    function writeString(offset, text) {
+      for (var i = 0; i < text.length; i++) {
+        view.setUint8(offset + i, text.charCodeAt(i));
+      }
+    }
+
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * bytesPerSample, true);
+    view.setUint16(32, bytesPerSample, true);
+    view.setUint16(34, 16, true);
+    writeString(36, "data");
+    view.setUint32(40, dataSize, true);
+
+    for (var i = 0; i < numSamples; i++) {
+      var sample = Math.round(Math.sin(2 * Math.PI * 440 * i / sampleRate) * 0.2 * 32767);
+      view.setInt16(44 + i * 2, sample, true);
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  function makePngBlob() {
+    var b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    var binary = atob(b64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: "image/png" });
+  }
+
+  function makeTestFile(contentType) {
+    if (contentType === "audio/wav") {
+      var wav = makeWavBlob();
+      return { file: new File([wav], "vic-diagnostic.wav", { type: contentType }), blob: wav };
+    }
+    if (contentType === "image/png") {
+      var png = makePngBlob();
+      return { file: new File([png], "vic-diagnostic.png", { type: contentType }), blob: png };
+    }
+    return null;
+  }
+
+  /* ---------- AUTH ---------- */
+
+  function checkAuth() {
+    var pw = $("creatorPassword").value;
+    if (!pw) {
+      setAuth("FAIL", "FAIL — enter the Creator password first.");
+      return;
+    }
+    setAuth("INFO", "Checking Creator password…");
+
+    fetch("/api/backend-diagnostics", {
+      headers: { "x-creator-password": pw }
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          return { res: res, body: body };
+        });
+      })
+      .then(function (result) {
+        var auth = result.body && result.body.creatorAuthentication
+          ? result.body.creatorAuthentication
+          : "NOT TESTED";
+        if (auth === "ACCEPTED") {
+          setAuth("ACCEPTED", "PASS — Creator password accepted by the server.");
+        } else if (auth === "REJECTED") {
+          setAuth("REJECTED", "FAIL — Creator password rejected.");
+        } else if (auth === "NOT CONFIGURED") {
+          setAuth("FAIL", "FAIL — CREATOR_ACCESS_PASSWORD is not configured on the server.");
+        } else {
+          setAuth("WARNING", "WARNING — authentication status: " + auth);
+        }
+      })
+      .catch(function (err) {
+        setAuth("FAIL", "FAIL — could not check password: " + safeErrorText(err));
+      });
+  }
+
+  /* ---------- BROWSER PUT / GET ---------- */
+
+  function browserPut(fileInfo, generated, urlInfo) {
+    var headers = { "Content-Type": fileInfo.contentType };
+    var lowerSigned = urlInfo.signedHeaders.map(function (h) { return h.toLowerCase(); });
+    if (lowerSigned.indexOf("cache-control") >= 0) {
+      headers["Cache-Control"] = "private, no-store";
+    }
+
+    return fetch(fileInfo.putUrl, {
+      method: "PUT",
+      headers: headers,
+      body: generated.file,
+      cache: "no-store"
+    })
+      .then(function (res) {
+        return res.text().catch(function () { return ""; }).then(function (text) {
+          if (res.ok) {
+            return { ok: true, detail: "HTTP " + res.status + "; PUT completed." };
+          }
+          return {
+            ok: false,
+            detail: "HTTP " + res.status + "; " + text.slice(0, 300).replace(/https?:\/\/\S+/g, "[url]")
+          };
+        });
+      })
+      .catch(function (err) {
+        return {
+          ok: false,
+          detail: "Fetch rejected before an HTTP response was exposed. " + safeErrorText(err) +
+            ". This is consistent with a CORS preflight rejection, but the browser does not expose the exact reason. " +
+            "Check the saved CORS rule for this bucket."
+        };
+      });
+  }
+
+  function browserGet(fileInfo, generated, putSucceeded) {
+    return fetch(fileInfo.getUrl, {
+      method: "GET",
+      cache: "no-store"
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          return res.text().catch(function () { return ""; }).then(function (text) {
+            return {
+              ok: false,
+              integrity: null,
+              detail: "HTTP " + res.status + "; " + text.slice(0, 300).replace(/https?:\/\/\S+/g, "[url]") +
+                (putSucceeded ? "" : " Object may not exist because PUT failed, so this does not by itself prove a download/CORS problem.")
+            };
+          });
+        }
+        return res.arrayBuffer().then(function (buffer) {
+          return generated.file.arrayBuffer().then(function (original) {
+            var received = new Uint8Array(buffer);
+            var expected = new Uint8Array(original);
+            var equal = bytesEqual(received, expected);
+            return {
+              ok: true,
+              integrity: equal,
+              blob: new Blob([received], { type: fileInfo.contentType }),
+              detail: "HTTP " + res.status + "; received=" + received.length + "B; expected=" + expected.length + "B; byteMatch=" + equal
+            };
+          });
+        });
+      })
+      .catch(function (err) {
+        return {
+          ok: false,
+          integrity: null,
+          detail: "Fetch rejected. " + safeErrorText(err) +
+            (putSucceeded ? "" : " Object may not exist because PUT failed, so this does not by itself prove a download/CORS problem.")
+        };
+      });
+  }
+
+  function addPreview(asset, blob) {
+    var wrap = document.createElement("div");
+    wrap.className = "preview-item";
+    if (asset === "music") {
+      var audio = document.createElement("audio");
+      audio.controls = true;
+      audio.src = URL.createObjectURL(blob);
+      wrap.appendChild(audio);
+    } else {
+      var img = document.createElement("img");
+      img.src = URL.createObjectURL(blob);
+      img.alt = "Diagnostic cover preview";
+      wrap.appendChild(img);
+    }
+    $("b2Previews").appendChild(wrap);
+  }
+
+  /* ---------- CLEANUP ---------- */
+
+  function cleanupBrowserKeys(pw, keys) {
+    if (!keys.length) {
+      record("b2", "Temporary cleanup", "SKIPPED", "No diagnostic keys were generated.");
+      state.b2.cleanup = "SKIPPED";
+      return Promise.resolve("SKIPPED");
+    }
+
+    record("b2", "Temporary cleanup", "INFO",
+      "POST /api/b2-browser-diagnostics action=cleanup; keys=" + keys.length);
+
+    return fetch("/api/b2-browser-diagnostics", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-creator-password": pw
+      },
+      body: JSON.stringify({ action: "cleanup", keys: keys })
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok || !body.success) {
+            record("b2", "Temporary cleanup", "FAIL",
+              "HTTP " + res.status + "; " + (body.error || "cleanup failed"));
+            state.b2.cleanup = "FAIL";
+            return "FAIL";
+          }
+          var failed = (body.cleanup || []).filter(function (item) {
+            return item.status !== "PASS";
+          });
+          if (f
