@@ -1,9 +1,11 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vic Sound - Supabase Diagnostic</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b09">
+  <title>Vic Sound - Full Backend Diagnostic</title>
 
   <style>
     * {
@@ -12,20 +14,26 @@
 
     body {
       margin: 0;
-      padding: 22px;
+      padding: 18px;
       background: #080b09;
       color: #f1f5f2;
       font-family: Arial, sans-serif;
     }
 
     main {
-      max-width: 650px;
-      margin: 25px auto;
+      max-width: 720px;
+      margin: 15px auto 40px;
     }
 
     h1 {
       color: #39ed80;
-      font-size: 25px;
+      font-size: 26px;
+      margin-bottom: 5px;
+    }
+
+    h2 {
+      font-size: 19px;
+      margin-top: 25px;
     }
 
     p {
@@ -33,16 +41,42 @@
       line-height: 1.6;
     }
 
+    .panel {
+      background: #111813;
+      border: 1px solid #29382e;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 15px 0;
+    }
+
+    label {
+      display: block;
+      margin: 12px 0 7px;
+      color: #c9d5cd;
+      font-size: 14px;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #405047;
+      border-radius: 8px;
+      background: #080b09;
+      color: white;
+      font-size: 16px;
+    }
+
     button {
       width: 100%;
       padding: 15px;
-      margin: 9px 0;
+      margin: 8px 0;
       border: 0;
       border-radius: 9px;
       background: #39ed80;
       color: #061008;
-      font-weight: bold;
       font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
     }
 
     button.secondary {
@@ -51,100 +85,472 @@
       border: 1px solid #405047;
     }
 
-    pre {
-      padding: 16px;
-      background: #111813;
-      border: 1px solid #26352b;
-      border-radius: 9px;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      color: #d8f5e2;
-      min-height: 100px;
-      line-height: 1.5;
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
     }
 
-    .note {
+    .warning {
+      color: #ffd27a;
       font-size: 13px;
+    }
+
+    pre {
+      padding: 15px;
+      min-height: 120px;
+      background: #050806;
+      border: 1px solid #29382e;
+      border-radius: 9px;
+      color: #d8f5e2;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .small {
+      font-size: 12px;
     }
   </style>
 </head>
 
 <body>
-  <main>
-    <h1>VIC SOUND</h1>
-    <h2>Supabase Connection Test</h2>
+<main>
+  <h1>VIC SOUND</h1>
+  <h2>Full Backend Diagnostic</h2>
 
-    <p>
-      This test checks whether the deployed Vercel API can
-      connect to Supabase using the configured environment
-      variables. It does not display your secret keys.
+  <p>
+    Test the complete Vic Sound backend from one page.
+    This checks Vercel, Supabase, database tables,
+    Backblaze B2, Creator authentication, Groq and Cartesia.
+  </p>
+
+  <div class="panel">
+    <h2>Creator authentication</h2>
+
+    <label for="creatorPassword">
+      CREATOR_ACCESS_PASSWORD
+    </label>
+
+    <input
+      id="creatorPassword"
+      type="password"
+      autocomplete="off"
+      placeholder="Enter your Creator password"
+    >
+
+    <p class="small">
+      Enter the password configured in Vercel if you want
+      to test Creator authentication and upload URL signing.
+      It will not be included in the copied report.
     </p>
 
-    <button id="testButton" onclick="runTest()">
-      RUN SUPABASE TEST
-    </button>
-
-    <button class="secondary" onclick="copyReport()">
-      COPY TEST REPORT
-    </button>
-
-    <pre id="result">Waiting for test...</pre>
-
-    <p class="note">
-      Do not share your Supabase keys or passwords.
-      Only share the diagnostic report.
+    <p class="warning">
+      Never paste your password into this chat.
     </p>
-  </main>
+  </div>
 
-  <script>
-    let report = "No test has been run yet.";
+  <button id="runButton" onclick="runAllTests()">
+    RUN ALL BACKEND TESTS
+  </button>
 
-    async function runTest() {
-      const result = document.getElementById("result");
-      const button = document.getElementById("testButton");
+  <button class="secondary" onclick="copyReport()">
+    COPY FULL TEST REPORT
+  </button>
 
-      button.disabled = true;
-      button.textContent = "TESTING...";
-      result.textContent = "Contacting Vercel API...";
+  <button class="secondary" onclick="clearReport()">
+    CLEAR REPORT
+  </button>
 
-      try {
-        const response = await fetch("/api/supabase-check", {
-          method: "GET",
-          cache: "no-store"
+  <div class="panel">
+    <h2>Test results</h2>
+    <pre id="result">Ready. Press RUN ALL BACKEND TESTS.</pre>
+  </div>
+
+  <p class="small">
+    Safety: This diagnostic does not create songs or releases,
+    update database records, delete files, or upload test music.
+    The storage test only requests a temporary signed upload URL.
+    The voice test generates a short test response from Cartesia.
+  </p>
+</main>
+
+<script>
+  let report = null;
+
+  const output = document.getElementById("result");
+  const runButton = document.getElementById("runButton");
+
+  function addResult(name, status, details = {}) {
+    report.tests.push({
+      test: name,
+      status,
+      ...details
+    });
+
+    output.textContent = JSON.stringify(report, null, 2);
+  }
+
+  async function readJson(response) {
+    try {
+      return await response.json();
+    } catch {
+      return {};
+    }
+  }
+
+  async function testGetApi(name, path, password) {
+    try {
+      const headers = {};
+
+      if (password) {
+        headers["x-creator-password"] = password;
+      }
+
+      const response = await fetch(path, {
+        method: "GET",
+        headers,
+        cache: "no-store"
+      });
+
+      const data = await readJson(response);
+
+      addResult(name, response.ok ? "PASS" : "FAIL", {
+        httpStatus: response.status,
+        error: data.error || null,
+        responseReceived: true
+      });
+
+    } catch (error) {
+      addResult(name, "FAIL", {
+        error: error.message
+      });
+    }
+  }
+
+  async function testGroq() {
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          messages: [
+            {
+              role: "user",
+              content: "Reply with a short music-related greeting."
+            }
+          ]
+        }),
+        cache: "no-store"
+      });
+
+      const data = await readJson(response);
+
+      addResult("GroqCloud DJ chat", response.ok ? "PASS" : "FAIL", {
+        httpStatus: response.status,
+        replyReceived: Boolean(
+          typeof data.reply === "string" && data.reply.trim()
+        ),
+        error: data.error || null
+      });
+
+    } catch (error) {
+      addResult("GroqCloud DJ chat", "FAIL", {
+        error: error.message
+      });
+    }
+  }
+
+  async function testCartesia() {
+    try {
+      const response = await fetch("/api/dj-voice", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          text: "Vic Sound voice connection test."
+        }),
+        cache: "no-store"
+      });
+
+      if (!response.ok) {
+        const data = await readJson(response);
+
+        addResult("Cartesia DJ voice", "FAIL", {
+          httpStatus: response.status,
+          error: data.error || "Voice request failed."
         });
 
-        const data = await response.json();
-
-        report = JSON.stringify(data, null, 2);
-        result.textContent =
-          "HTTP STATUS: " + response.status + "\n\n" + report;
-
-      } catch (error) {
-        report =
-          "Browser could not reach the diagnostic API.\n" +
-          "Error: " + error.message;
-
-        result.textContent = report;
+        return;
       }
 
-      button.disabled = false;
-      button.textContent = "RUN TEST AGAIN";
+      const contentType =
+        response.headers.get("content-type") || "";
+
+      const audio = await response.arrayBuffer();
+
+      addResult(
+        "Cartesia DJ voice",
+        contentType.includes("audio/") && audio.byteLength > 0
+          ? "PASS"
+          : "FAIL",
+        {
+          httpStatus: response.status,
+          contentType,
+          audioBytes: audio.byteLength
+        }
+      );
+
+    } catch (error) {
+      addResult("Cartesia DJ voice", "FAIL", {
+        error: error.message
+      });
+    }
+  }
+
+  async function testStorage(password, authStatus) {
+    if (!password) {
+      addResult("B2 upload URL signing", "SKIPPED", {
+        reason: "Creator password was not entered."
+      });
+      return;
     }
 
-    async function copyReport() {
-      try {
-        await navigator.clipboard.writeText(report);
-        alert("Test report copied!");
-      } catch (error) {
-        const area = document.createElement("textarea");
-        area.value = report;
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand("copy");
-        area.remove();
-        alert("Test report copied!");
-      }
+    if (authStatus !== "ACCEPTED") {
+      addResult("B2 upload URL signing", "SKIPPED", {
+        reason: "Creator password was not accepted."
+      });
+      return;
     }
-  </script>
+
+    try {
+      const response = await fetch("/api/storage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-creator-password": password
+        },
+        body: JSON.stringify({
+          action: "create-upload-url",
+          asset: "music",
+          contentType: "audio/mpeg"
+        }),
+        cache: "no-store"
+      });
+
+      const data = await readJson(response);
+
+      addResult(
+        "B2 upload URL signing",
+        response.ok && Boolean(data.uploadUrl)
+          ? "PASS"
+          : "FAIL",
+        {
+          httpStatus: response.status,
+          signedUrlGenerated: Boolean(data.uploadUrl),
+          storageKeyGenerated: Boolean(data.storageKey),
+          expiresIn: data.expiresIn || null,
+          error: data.error || null
+        }
+      );
+
+    } catch (error) {
+      addResult("B2 upload URL signing", "FAIL", {
+        error: error.message
+      });
+    }
+  }
+
+  async function runAllTests() {
+    const password =
+      document.getElementById("creatorPassword").value.trim();
+
+    runButton.disabled = true;
+    runButton.textContent = "TESTS RUNNING...";
+
+    report = {
+      diagnostic: "Vic Sound Full Backend Diagnostic",
+      runAt: new Date().toISOString(),
+      tests: []
+    };
+
+    output.textContent = "Starting backend tests...";
+
+    let authStatus = "NOT TESTED";
+
+    // 1. Environment, Supabase, database tables, B2 and auth.
+    try {
+      const headers = {};
+
+      if (password) {
+        headers["x-creator-password"] = password;
+      }
+
+      const response = await fetch("/api/backend-diagnostics", {
+        method: "GET",
+        headers,
+        cache: "no-store"
+      });
+
+      const data = await readJson(response);
+
+      if (!response.ok) {
+        addResult("Backend diagnostic service", "FAIL", {
+          httpStatus: response.status,
+          error: data.message || "Diagnostic endpoint failed."
+        });
+      } else {
+        authStatus = data.creatorAuthentication || "NOT TESTED";
+
+        addResult("Vercel deployment", "PASS", {
+          environment: data.vercel?.environment,
+          deployment: data.vercel?.deployment
+        });
+
+        addResult("Environment variables", "INFO", {
+          configured: data.environment
+        });
+
+        addResult(
+          "Supabase connection",
+          data.supabase?.connection === "PASS" ? "PASS" : "FAIL",
+          {
+            host: data.supabase?.host || null,
+            httpStatus: data.supabase?.httpStatus || null,
+            error: data.supabase?.error || null
+          }
+        );
+
+        for (const [table, result] of Object.entries(
+          data.supabase?.tables || {}
+        )) {
+          addResult(
+            "Supabase table: " + table,
+            result.status,
+            result.error ? { error: result.error } : {}
+          );
+        }
+
+        addResult(
+          "Backblaze B2 music bucket",
+          typeof data.backblaze?.musicBucket === "string"
+            ? data.backblaze.musicBucket
+            : data.backblaze?.musicBucket?.status || "FAIL",
+          data.backblaze?.musicBucket?.error
+            ? { error: data.backblaze.musicBucket.error }
+            : {}
+        );
+
+        addResult(
+          "Backblaze B2 covers bucket",
+          typeof data.backblaze?.coversBucket === "string"
+            ? data.backblaze.coversBucket
+            : data.backblaze?.coversBucket?.status || "FAIL",
+          data.backblaze?.coversBucket?.error
+            ? { error: data.backblaze.coversBucket.error }
+            : {}
+        );
+
+        addResult(
+          "Creator password",
+          authStatus === "ACCEPTED"
+            ? "PASS"
+            : authStatus === "REJECTED"
+              ? "FAIL"
+              : "SKIPPED",
+          {
+            result: authStatus
+          }
+        );
+      }
+
+    } catch (error) {
+      addResult("Backend diagnostic service", "FAIL", {
+        error: error.message
+      });
+    }
+
+    // 2. Actual read-only API tests.
+    await testGetApi(
+      "DJ configuration API",
+      "/api/dj-config",
+      password
+    );
+
+    await testGetApi(
+      "Releases API",
+      "/api/releases",
+      password
+    );
+
+    await testGetApi(
+      "Songs API",
+      "/api/songs",
+      password
+    );
+
+    // 3. External service tests.
+    await testGroq();
+    await testCartesia();
+
+    // 4. B2 upload signing test.
+    await testStorage(password, authStatus);
+
+    const failed = report.tests.filter(
+      item => item.status === "FAIL"
+    ).length;
+
+    const passed = report.tests.filter(
+      item => item.status === "PASS"
+    ).length;
+
+    report.summary = {
+      passed,
+      failed,
+      total: report.tests.length,
+      skipped: report.tests.filter(
+        item => item.status === "SKIPPED"
+      ).length,
+      information: report.tests.filter(
+        item => item.status === "INFO"
+      ).length
+    };
+
+    output.textContent = JSON.stringify(report, null, 2);
+
+    runButton.disabled = false;
+    runButton.textContent = "RUN ALL TESTS AGAIN";
+  }
+
+  async function copyReport() {
+    if (!report) {
+      alert("Run the tests before copying the report.");
+      return;
+    }
+
+    const text = JSON.stringify(report, null, 2);
+
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("Full diagnostic report copied!");
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+      alert("Report copied!");
+    }
+  }
+
+  function clearReport() {
+    report = null;
+    output.textContent = "Report cleared. Ready to test.";
+  }
+</script>
 </body>
 </html>
