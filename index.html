@@ -474,4 +474,70 @@ async function verifyUpload() {
 }
 
 /* ---------- 6. CLEANUP ---------- */
-async function clea
+async function cleanup() {
+  if (!state.storageKey) { alert('Nothing to delete.'); return; }
+  if (!confirm(`Delete test object ${state.storageKey} from B2?`)) return;
+  const pw = $('pw').value;
+  setS('s4', 'Deleting…', 'IN_PROGRESS');
+  $('btn4').disabled = true;
+
+  try {
+    const res = await fetch('/api/b2-test-cleanup', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'x-creator-password': pw },
+      body: JSON.stringify({ storageKey: state.storageKey, asset: state.asset }),
+    });
+    let body = {};
+    try { body = await res.json(); } catch (_) {}
+
+    if (!res.ok) {
+      setS('s4', `FAIL — HTTP ${res.status}. ${(body.error||'').slice(0,200)}`, 'FAIL');
+      log('CLEANUP', 'delete', 'FAIL', { httpStatus: res.status, error: body.error || 'non-2xx' });
+      // Show the CLI fallback prominently.
+      $('warnBox').hidden = false;
+      $('warnBox').textContent = `Cleanup endpoint failed. Delete manually: ${$('cliCmd').textContent}`;
+      $('btn4').disabled = false;
+      return;
+    }
+
+    setS('s4', `PASS — object deleted. ${body.message || ''}`, 'PASS');
+    setKV('s4info', [
+      ['deletedKey', body.deletedKey],
+      ['alreadyAbsent', body.alreadyAbsent],
+    ]);
+    log('CLEANUP', 'delete', 'PASS', { httpStatus: res.status, context: body.deletedKey });
+  } catch (e) {
+    setS('s4', `FAIL — ${e.message}`, 'FAIL');
+    log('CLEANUP', 'delete', 'FAIL', { error: e.message });
+    $('btn4').disabled = false;
+  }
+}
+
+/* ---------- 7. EXPORT ---------- */
+function copyLogs() {
+  const txt = state.logs.map(e => JSON.stringify(e)).join('\n');
+  navigator.clipboard.writeText(txt).then(() => alert('Copied.'), () => alert('Copy failed.'));
+}
+function downloadLogs() {
+  const report = {
+    generated: now(),
+    origin: location.origin,
+    userAgent: navigator.userAgent,
+    authOk: state.authOk,
+    file: state.fileMeta,
+    storageKey: state.storageKey,
+    signedHeaders: state.signedHeaders,
+    contentType: state.contentType,
+    putSentHeaders: state.putSentHeaders,
+    uploadVerified: state.uploadVerified,
+    logs: state.logs,
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'b2-upload-isolation-test.json';
+  a.click();
+}
+</script>
+</body>
+</html>
