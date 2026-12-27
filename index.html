@@ -1,556 +1,509 @@
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080b09">
-  <title>Vic Sound - Full Backend Diagnostic</title>
-
-  <style>
-    * {
-      box-sizing: border-box;
+    //== SECTION 1: DOCUMENT START, PAGE DESIGN, AND MAIN LAYOUT
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#050805">
+    <title>Vic Sound API Diagnostic Centre</title>
+    <style>
+    :root {
+      color-scheme: dark;
+      --bg:#050805; --panel:#101610; --line:#263326;
+      --green:#39f56b; --muted:#9ba99c; --red:#ff6262;
+      --yellow:#f4ca55; --white:#f2f7f2;
     }
-
+    * { box-sizing:border-box; }
     body {
-      margin: 0;
-      padding: 18px;
-      background: #080b09;
-      color: #f1f5f2;
-      font-family: Arial, sans-serif;
+      margin:0; padding:18px; background:var(--bg); color:var(--white);
+      font-family:Arial,sans-serif; line-height:1.5;
     }
-
-    main {
-      max-width: 720px;
-      margin: 15px auto 40px;
-    }
-
-    h1 {
-      color: #39ed80;
-      font-size: 26px;
-      margin-bottom: 5px;
-    }
-
-    h2 {
-      font-size: 19px;
-      margin-top: 25px;
-    }
-
-    p {
-      color: #aab5ae;
-      line-height: 1.6;
-    }
-
+    main { max-width:900px; margin:auto; }
+    header { padding:12px 0 20px; }
+    h1 { font-size:25px; margin:0 0 5px; color:var(--green); }
+    h2 { font-size:18px; margin:0 0 12px; }
+    p { color:var(--muted); font-size:14px; }
     .panel {
-      background: #111813;
-      border: 1px solid #29382e;
-      border-radius: 12px;
-      padding: 16px;
-      margin: 15px 0;
+      background:var(--panel); border:1px solid var(--line);
+      border-radius:13px; padding:16px; margin:14px 0;
     }
-
-    label {
-      display: block;
-      margin: 12px 0 7px;
-      color: #c9d5cd;
-      font-size: 14px;
-    }
-
     input {
-      width: 100%;
-      padding: 13px;
-      border: 1px solid #405047;
-      border-radius: 8px;
-      background: #080b09;
-      color: white;
-      font-size: 16px;
+      display:block; width:100%; padding:13px; margin:8px 0 12px;
+      background:#080d08; color:white; border:1px solid #405340;
+      border-radius:8px; font-size:16px;
     }
-
     button {
-      width: 100%;
-      padding: 15px;
-      margin: 8px 0;
-      border: 0;
-      border-radius: 9px;
-      background: #39ed80;
-      color: #061008;
-      font-size: 15px;
-      font-weight: bold;
-      cursor: pointer;
+      background:var(--green); color:#061006; border:0; border-radius:8px;
+      padding:12px 15px; font-weight:bold; font-size:14px; margin:4px 4px 4px 0;
+    }
+    button.secondary { background:#263326; color:white; }
+    button:disabled { opacity:.45; }
+    .small { font-size:12px; }
+    .status { font-weight:bold; font-size:13px; }
+    .pass { color:var(--green); }
+    .fail { color:var(--red); }
+    .warn { color:var(--yellow); }
+    .muted { color:var(--muted); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { text-align:left; padding:10px 7px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); }
+    #log {
+      white-space:pre-wrap; overflow-wrap:anywhere; max-height:230px;
+      overflow:auto; background:#080d08; padding:12px; border-radius:8px;
+      font:12px monospace; color:#c7d6c7;
+    }
+    .counts { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; }
+    .counts strong { color:var(--green); }
+    .note {
+      border-left:3px solid var(--yellow); padding:8px 12px;
+      background:#171609; color:#e6dcae; font-size:13px;
+    }
+    </style>
+    </head>
+    <body>
+    <main>
+    <header>
+      <h1>VIC SOUND</h1>
+      <div class="muted">API Diagnostic Centre</div>
+      <p>Test the backend connections before continuing with the Creator system.</p>
+    </header>
+
+    <section class="panel">
+      <h2>Deployment information</h2>
+      <div class="small">Website address</div>
+      <div id="origin" class="muted"></div>
+      <p>This page tests the API routes on the same Vercel deployment.</p>
+    </section>
+
+    //== SECTION 2: CREATOR PASSWORD VERIFICATION
+    <section class="panel">
+      <h2>Creator password verification</h2>
+      <p>Enter the exact value saved in Vercel as <b>CREATOR_ACCESS_PASSWORD</b>.</p>
+      <input id="creatorPassword" type="password" autocomplete="off"
+        placeholder="Enter Creator password">
+      <button id="verifyPassword">Verify Creator Password</button>
+      <div id="passwordResult" class="status muted">Not tested yet.</div>
+      <p class="small">Your password is sent only in the authentication header to your own backend. It is never displayed in the report or returned to this page.</p>
+    </section>
+
+    //== SECTION 3: PHONE FINGERPRINT AND PASSKEY COMPATIBILITY
+    <section class="panel">
+      <h2>Fingerprint / passkey compatibility</h2>
+      <p>A phone's existing fingerprint can approve a Vic Sound passkey, but Vic Sound must register that passkey first.</p>
+      <button id="checkBiometric" class="secondary">Check Phone Support</button>
+      <div id="biometricResult" class="status muted">Not tested yet.</div>
+      <div class="note" style="margin-top:12px">
+        This browser check cannot prove that your fingerprint specifically will be used. Android may approve a passkey using fingerprint, face recognition, or the phone's screen lock, depending on its settings.
+      </div>
+      <table style="margin-top:12px">
+        <tr><td>Passkey registration</td><td class="warn">NOT TESTED — backend endpoint required</td></tr>
+        <tr><td>Repeat passkey authentication</td><td class="warn">NOT TESTED — backend endpoint required</td></tr>
+      </table>
+      <p class="small">We have not yet added the WebAuthn challenge, registration, credential-storage, and verification routes. This page will not pretend those operations have succeeded.</p>
+    </section>
+
+    //== SECTION 4: DIAGNOSTIC CONTROLS, COUNTERS, RESULTS, VOICE PLAYER, AND LOG
+    <section class="panel">
+      <h2>Run backend diagnostics</h2>
+      <p>Provider tests make real requests to GroqCloud and Cartesia. Cartesia generates a short audio sample. Storage tests request signed upload URLs only; they do not upload or delete files.</p>
+      <button id="runAll">Run All Available Tests</button>
+      <button id="stopTests" class="secondary" disabled>Stop After Current Test</button>
+      <button id="copyReport" class="secondary">Copy Report</button>
+      <button id="downloadReport" class="secondary">Download Report</button>
+      <div class="counts" style="margin:14px 0">
+        <span>PASS: <strong id="passCount">0</strong></span>
+        <span>FAIL: <strong id="failCount">0</strong></span>
+        <span>WARNING: <strong id="warnCount">0</strong></span>
+        <span>NOT TESTED: <strong id="skipCount">0</strong></span>
+      </div>
+      <div id="overall" class="status muted">Waiting to start.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Detailed test results</h2>
+      <table>
+        <thead><tr><th>Test</th><th>Status</th><th>Details</th></tr></thead>
+        <tbody id="results">
+          <tr><td colspan="3" class="muted">No tests have been run.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Cartesia voice playback</h2>
+      <p>The voice test is included in the full diagnostic run. If it succeeds, the generated audio will appear here.</p>
+      <audio id="voicePlayer" controls style="width:100%;display:none"></audio>
+      <div id="voiceStatus" class="muted small">No voice sample generated yet.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Activity log</h2>
+      <div id="log">Diagnostic page loaded.</div>
+    </section>
+
+    <footer>
+      Vic Sound diagnostic page. No database records are created or modified by these tests.
+    </footer>
+    </main>
+
+    //== SECTION 5: JAVASCRIPT SETUP, SAFE REQUESTS, AND PASSWORD TEST
+    <script>
+    "use strict";
+
+    const $ = id => document.getElementById(id);
+    const origin = location.origin;
+    $("origin").textContent = origin;
+
+    let results = [];
+    let running = false;
+    let stopped = false;
+    let voiceObjectUrl = null;
+
+    function log(message) {
+      const time = new Date().toLocaleTimeString();
+      $("log").textContent += "\n[" + time + "] " + message;
+      $("log").scrollTop = $("log").scrollHeight;
     }
 
-    button.secondary {
-      background: #202923;
-      color: white;
-      border: 1px solid #405047;
+    function safeError(error) {
+      return String(error && error.message ? error.message : error)
+        .replace(/https?:\/\/\S+/g, "[URL hidden]")
+        .slice(0,350);
     }
 
-    button:disabled {
-      opacity: 0.5;
-      cursor: wait;
+    function updateCounts() {
+      const count = status => results.filter(item => item.status === status).length;
+      $("passCount").textContent = count("PASS");
+      $("failCount").textContent = count("FAIL");
+      $("warnCount").textContent = count("WARNING");
+      $("skipCount").textContent = count("NOT TESTED");
     }
 
-    .warning {
-      color: #ffd27a;
-      font-size: 13px;
+    function addResult(name, status, details, duration) {
+      const item = {
+        name, status, details,
+        duration_ms: duration == null ? null : duration
+      };
+      results.push(item);
+
+      const row = document.createElement("tr");
+      const nameCell = document.createElement("td");
+      const statusCell = document.createElement("td");
+      const detailCell = document.createElement("td");
+
+      nameCell.textContent = name;
+      statusCell.textContent = status;
+      statusCell.className =
+        status === "PASS" ? "pass" :
+        status === "FAIL" ? "fail" :
+        status === "WARNING" ? "warn" : "muted";
+      detailCell.textContent = details +
+        (duration == null ? "" : " (" + duration + " ms)");
+
+      row.append(nameCell, statusCell, detailCell);
+      $("results").appendChild(row);
+      updateCounts();
+      log(status + ": " + name + " — " + details);
     }
 
-    pre {
-      padding: 15px;
-      min-height: 120px;
-      background: #050806;
-      border: 1px solid #29382e;
-      border-radius: 9px;
-      color: #d8f5e2;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font-size: 12px;
-      line-height: 1.55;
-    }
+    async function request(path, options = {}) {
+      const response = await fetch(path, {
+        cache: "no-store",
+        ...options
+      });
 
-    .small {
-      font-size: 12px;
-    }
-  </style>
-</head>
+      const contentType = response.headers.get("content-type") || "";
 
-<body>
-<main>
-  <h1>VIC SOUND</h1>
-  <h2>Full Backend Diagnostic</h2>
-
-  <p>
-    Test the complete Vic Sound backend from one page.
-    This checks Vercel, Supabase, database tables,
-    Backblaze B2, Creator authentication, Groq and Cartesia.
-  </p>
-
-  <div class="panel">
-    <h2>Creator authentication</h2>
-
-    <label for="creatorPassword">
-      CREATOR_ACCESS_PASSWORD
-    </label>
-
-    <input
-      id="creatorPassword"
-      type="password"
-      autocomplete="off"
-      placeholder="Enter your Creator password"
-    >
-
-    <p class="small">
-      Enter the password configured in Vercel if you want
-      to test Creator authentication and upload URL signing.
-      It will not be included in the copied report.
-    </p>
-
-    <p class="warning">
-      Never paste your password into this chat.
-    </p>
-  </div>
-
-  <button id="runButton" onclick="runAllTests()">
-    RUN ALL BACKEND TESTS
-  </button>
-
-  <button class="secondary" onclick="copyReport()">
-    COPY FULL TEST REPORT
-  </button>
-
-  <button class="secondary" onclick="clearReport()">
-    CLEAR REPORT
-  </button>
-
-  <div class="panel">
-    <h2>Test results</h2>
-    <pre id="result">Ready. Press RUN ALL BACKEND TESTS.</pre>
-  </div>
-
-  <p class="small">
-    Safety: This diagnostic does not create songs or releases,
-    update database records, delete files, or upload test music.
-    The storage test only requests a temporary signed upload URL.
-    The voice test generates a short test response from Cartesia.
-  </p>
-</main>
-
-<script>
-  let report = null;
-
-  const output = document.getElementById("result");
-  const runButton = document.getElementById("runButton");
-
-  function addResult(name, status, details = {}) {
-    report.tests.push({
-      test: name,
-      status,
-      ...details
-    });
-
-    output.textContent = JSON.stringify(report, null, 2);
-  }
-
-  async function readJson(response) {
-    try {
-      return await response.json();
-    } catch {
-      return {};
-    }
-  }
-
-  async function testGetApi(name, path, password) {
-    try {
-      const headers = {};
-
-      if (password) {
-        headers["x-creator-password"] = password;
+      if (contentType.includes("audio/")) {
+        const blob = await response.blob();
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status + " from " + path);
+        }
+        return { response, blob };
       }
 
-      const response = await fetch(path, {
-        method: "GET",
-        headers,
-        cache: "no-store"
-      });
-
-      const data = await readJson(response);
-
-      addResult(name, response.ok ? "PASS" : "FAIL", {
-        httpStatus: response.status,
-        error: data.error || null,
-        responseReceived: true
-      });
-
-    } catch (error) {
-      addResult(name, "FAIL", {
-        error: error.message
-      });
-    }
-  }
-
-  async function testGroq() {
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          messages: [
-            {
-              role: "user",
-              content: "Reply with a short music-related greeting."
-            }
-          ]
-        }),
-        cache: "no-store"
-      });
-
-      const data = await readJson(response);
-
-      addResult("GroqCloud DJ chat", response.ok ? "PASS" : "FAIL", {
-        httpStatus: response.status,
-        replyReceived: Boolean(
-          typeof data.reply === "string" && data.reply.trim()
-        ),
-        error: data.error || null
-      });
-
-    } catch (error) {
-      addResult("GroqCloud DJ chat", "FAIL", {
-        error: error.message
-      });
-    }
-  }
-
-  async function testCartesia() {
-    try {
-      const response = await fetch("/api/dj-voice", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          text: "Vic Sound voice connection test."
-        }),
-        cache: "no-store"
-      });
+      const raw = await response.text();
+      let data = null;
+      try { data = raw ? JSON.parse(raw) : {}; }
+      catch { data = { message: raw.slice(0,250) }; }
 
       if (!response.ok) {
-        const data = await readJson(response);
+        const message = data && (data.error || data.message);
+        throw new Error("HTTP " + response.status +
+          (message ? ": " + String(message).slice(0,220) : ""));
+      }
 
-        addResult("Cartesia DJ voice", "FAIL", {
-          httpStatus: response.status,
-          error: data.error || "Voice request failed."
-        });
+      return { response, data };
+    }
 
+    function creatorHeaders() {
+      const password = $("creatorPassword").value;
+      return password ? { "x-creator-password": password } : {};
+    }
+
+    $("verifyPassword").addEventListener("click", async () => {
+      const password = $("creatorPassword").value;
+      if (!password) {
+        $("passwordResult").textContent = "Enter your Creator password first.";
+        $("passwordResult").className = "status warn";
         return;
       }
 
-      const contentType =
-        response.headers.get("content-type") || "";
+      $("verifyPassword").disabled = true;
+      $("passwordResult").textContent = "Checking with your backend...";
+      $("passwordResult").className = "status muted";
 
-      const audio = await response.arrayBuffer();
+      try {
+        const result = await request("/api/dj-config", {
+          method: "GET",
+          headers: { "x-creator-password": password }
+        });
 
-      addResult(
-        "Cartesia DJ voice",
-        contentType.includes("audio/") && audio.byteLength > 0
-          ? "PASS"
-          : "FAIL",
-        {
-          httpStatus: response.status,
-          contentType,
-          audioBytes: audio.byteLength
+        if (result.data && result.data.configuration) {
+          $("passwordResult").textContent = "PASSWORD VERIFIED — backend accepted the Creator password.";
+          $("passwordResult").className = "status pass";
+          log("Creator password accepted by /api/dj-config.");
+        } else {
+          $("passwordResult").textContent = "Request succeeded, but the expected Creator configuration was not returned. Check the API response.";
+          $("passwordResult").className = "status warn";
         }
-      );
+      } catch (error) {
+        $("passwordResult").textContent =
+          "PASSWORD NOT VERIFIED — " + safeError(error);
+        $("passwordResult").className = "status fail";
+        log("Creator password verification failed: " + safeError(error));
+      } finally {
+        $("verifyPassword").disabled = false;
+      }
+    });
 
-    } catch (error) {
-      addResult("Cartesia DJ voice", "FAIL", {
-        error: error.message
-      });
-    }
-  }
+    //== SECTION 6: WEBAUTHN / PHONE SUPPORT CHECK
+    $("checkBiometric").addEventListener("click", async () => {
+      const output = $("biometricResult");
+      output.textContent = "Checking browser and device support...";
+      output.className = "status muted";
 
-  async function testStorage(password, authStatus) {
-    if (!password) {
-      addResult("B2 upload URL signing", "SKIPPED", {
-        reason: "Creator password was not entered."
-      });
-      return;
-    }
-
-    if (authStatus !== "ACCEPTED") {
-      addResult("B2 upload URL signing", "SKIPPED", {
-        reason: "Creator password was not accepted."
-      });
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/storage", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-creator-password": password
-        },
-        body: JSON.stringify({
-          action: "create-upload-url",
-          asset: "music",
-          contentType: "audio/mpeg"
-        }),
-        cache: "no-store"
-      });
-
-      const data = await readJson(response);
-
-      addResult(
-        "B2 upload URL signing",
-        response.ok && Boolean(data.uploadUrl)
-          ? "PASS"
-          : "FAIL",
-        {
-          httpStatus: response.status,
-          signedUrlGenerated: Boolean(data.uploadUrl),
-          storageKeyGenerated: Boolean(data.storageKey),
-          expiresIn: data.expiresIn || null,
-          error: data.error || null
-        }
-      );
-
-    } catch (error) {
-      addResult("B2 upload URL signing", "FAIL", {
-        error: error.message
-      });
-    }
-  }
-
-  async function runAllTests() {
-    const password =
-      document.getElementById("creatorPassword").value.trim();
-
-    runButton.disabled = true;
-    runButton.textContent = "TESTS RUNNING...";
-
-    report = {
-      diagnostic: "Vic Sound Full Backend Diagnostic",
-      runAt: new Date().toISOString(),
-      tests: []
-    };
-
-    output.textContent = "Starting backend tests...";
-
-    let authStatus = "NOT TESTED";
-
-    // 1. Environment, Supabase, database tables, B2 and auth.
-    try {
-      const headers = {};
-
-      if (password) {
-        headers["x-creator-password"] = password;
+      if (!window.isSecureContext) {
+        output.textContent = "Unavailable: WebAuthn requires a secure context (HTTPS or localhost).";
+        output.className = "status fail";
+        log("WebAuthn check requires a secure context.");
+        return;
       }
 
-      const response = await fetch("/api/backend-diagnostics", {
-        method: "GET",
-        headers,
-        cache: "no-store"
-      });
+      if (!window.PublicKeyCredential) {
+        output.textContent = "This browser does not expose the WebAuthn API.";
+        output.className = "status fail";
+        log("WebAuthn API is unavailable.");
+        return;
+      }
 
-      const data = await readJson(response);
+      try {
+        let platformAvailable = false;
 
-      if (!response.ok) {
-        addResult("Backend diagnostic service", "FAIL", {
-          httpStatus: response.status,
-          error: data.message || "Diagnostic endpoint failed."
-        });
-      } else {
-        authStatus = data.creatorAuthentication || "NOT TESTED";
-
-        addResult("Vercel deployment", "PASS", {
-          environment: data.vercel?.environment,
-          deployment: data.vercel?.deployment
-        });
-
-        addResult("Environment variables", "INFO", {
-          configured: data.environment
-        });
-
-        addResult(
-          "Supabase connection",
-          data.supabase?.connection === "PASS" ? "PASS" : "FAIL",
-          {
-            host: data.supabase?.host || null,
-            httpStatus: data.supabase?.httpStatus || null,
-            error: data.supabase?.error || null
-          }
-        );
-
-        for (const [table, result] of Object.entries(
-          data.supabase?.tables || {}
-        )) {
-          addResult(
-            "Supabase table: " + table,
-            result.status,
-            result.error ? { error: result.error } : {}
-          );
+        if (PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+          platformAvailable =
+            await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
         }
 
-        addResult(
-          "Backblaze B2 music bucket",
-          typeof data.backblaze?.musicBucket === "string"
-            ? data.backblaze.musicBucket
-            : data.backblaze?.musicBucket?.status || "FAIL",
-          data.backblaze?.musicBucket?.error
-            ? { error: data.backblaze.musicBucket.error }
-            : {}
-        );
+        if (platformAvailable) {
+          output.textContent =
+            "SUPPORTED — a platform authenticator is available. It may use fingerprint, face recognition, or screen lock.";
+          output.className = "status pass";
+          log("A platform authenticator is available.");
+        } else {
+          output.textContent =
+            "WebAuthn is supported, but a platform authenticator was not confirmed by this browser.";
+          output.className = "status warn";
+          log("WebAuthn exists, but platform authenticator was not confirmed.");
+        }
+      } catch (error) {
+        output.textContent = "Support check error: " + safeError(error);
+        output.className = "status warn";
+        log("WebAuthn support check error: " + safeError(error));
+      }
+    });
 
-        addResult(
-          "Backblaze B2 covers bucket",
-          typeof data.backblaze?.coversBucket === "string"
-            ? data.backblaze.coversBucket
-            : data.backblaze?.coversBucket?.status || "FAIL",
-          data.backblaze?.coversBucket?.error
-            ? { error: data.backblaze.coversBucket.error }
-            : {}
-        );
+    //== SECTION 7: API TEST RUNNER AND EXISTING BACKEND ENDPOINT TESTS
+    async function test(name, callback) {
+      if (stopped) return;
+      const start = performance.now();
+      try {
+        const detail = await callback();
+        addResult(name, "PASS", detail || "Request completed successfully.", Math.round(performance.now()-start));
+      } catch (error) {
+        addResult(name, "FAIL", safeError(error), Math.round(performance.now()-start));
+      }
+    }
 
-        addResult(
-          "Creator password",
-          authStatus === "ACCEPTED"
-            ? "PASS"
-            : authStatus === "REJECTED"
-              ? "FAIL"
-              : "SKIPPED",
-          {
-            result: authStatus
+    async function runDiagnostics() {
+      if (running) return;
+
+      running = true;
+      stopped = false;
+      results = [];
+      $("results").innerHTML = "";
+      $("log").textContent = "Starting diagnostic tests...";
+      $("runAll").disabled = true;
+      $("stopTests").disabled = false;
+      $("overall").textContent = "Tests running...";
+      $("voiceStatus").textContent = "Waiting for voice test...";
+
+      const password = $("creatorPassword").value;
+      const authHeaders = creatorHeaders();
+
+      await test("Public DJ configuration", async () => {
+        const r = await request("/api/dj-config");
+        if (!r.data || !r.data.configuration) {
+          throw new Error("Response did not contain configuration.");
+        }
+        return "Public DJ configuration endpoint responded.";
+      });
+
+      await test("Listener releases endpoint", async () => {
+        const r = await request("/api/releases");
+        if (!r.data || !Array.isArray(r.data.releases)) {
+          throw new Error("Expected a releases array.");
+        }
+        return "Endpoint returned " + r.data.releases.length + " release(s).";
+      });
+
+      await test("Listener songs endpoint", async () => {
+        const r = await request("/api/songs");
+        if (!r.data || !Array.isArray(r.data.songs)) {
+          throw new Error("Expected a songs array.");
+        }
+        return "Endpoint returned " + r.data.songs.length + " song(s).";
+      });
+
+      if (password && !stopped) {
+        await test("Creator password authentication", async () => {
+          const r = await request("/api/dj-config", {
+            headers: authHeaders
+          });
+          if (!r.data || !r.data.configuration) {
+            throw new Error("Creator configuration was not returned.");
           }
+          return "Creator password accepted. Secret configuration values were not displayed.";
+        });
+
+        await test("Creator releases access", async () => {
+          const r = await request("/api/releases", {
+            headers: authHeaders
+          });
+          if (!r.data || !Array.isArray(r.data.releases)) {
+            throw new Error("Expected Creator releases array.");
+          }
+          return "Creator releases endpoint responded.";
+        });
+
+        await test("Creator songs access", async () => {
+          const r = await request("/api/songs", {
+            headers: authHeaders
+          });
+          if (!r.data || !Array.isArray(r.data.songs)) {
+            throw new Error("Expected Creator songs array.");
+          }
+          return "Creator songs endpoint responded.";
+        });
+
+        await test("Backblaze B2 music upload URL signing", async () => {
+          const r = await request("/api/storage", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...authHeaders
+            },
+            body: JSON.stringify({
+              action:"create-upload-url",
+              asset:"music",
+              contentType:"audio/mpeg"
+            })
+          });
+          if (!r.data || !r.data.uploadUrl || !r.data.storageKey) {
+            throw new Error("Expected uploadUrl and storageKey in response.");
+          }
+          return "Backend generated a music upload URL. No file was uploaded.";
+        });
+
+        await test("Backblaze B2 cover upload URL signing", async () => {
+          const r = await request("/api/storage", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...authHeaders
+            },
+            body: JSON.stringify({
+              action:"create-upload-url",
+              asset:"cover",
+              contentType:"image/png"
+            }),
+            });
+          if (!r.data || !r.data.uploadUrl || !r.data.storageKey) {
+            throw new Error("Expected uploadUrl and storageKey in response.");
+          }
+          return "Backend generated a cover upload URL. No file was uploaded.";
+        });
+      } else if (!stopped) {
+        addResult(
+          "Creator-only tests",
+          "NOT TESTED",
+          "Enter the Creator password to test protected routes and B2 upload URL signing."
         );
       }
 
-    } catch (error) {
-      addResult("Backend diagnostic service", "FAIL", {
-        error: error.message
-      });
-    }
+      //== SECTION 8: GROQ, CARTESIA, AND REMAINING NOT-TESTED CHECKS
+      if (!stopped) {
+        await test("GroqCloud DJ response", async () => {
+          const r = await request("/api/chat", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+              messages:[{
+                role:"user",
+                content:"Reply with one short sentence confirming that the Vic Sound DJ connection test is working."
+              }]
+            })
+          });
+          if (!r.data || typeof r.data.reply !== "string" || !r.data.reply.trim()) {
+            throw new Error("Expected a non-empty reply from Groq.");
+          }
+          return "Groq returned a reply (" + r.data.reply.length + " characters).";
+        });
+      }
 
-    // 2. Actual read-only API tests.
-    await testGetApi(
-      "DJ configuration API",
-      "/api/dj-config",
-      password
-    );
+      if (!stopped) {
+        await test("Cartesia five-sentence voice generation", async () => {
+          const sample =
+            "Hello, and welcome to Vic Sound. " +
+            "Your music library is being checked. " +
+            "The DJ voice connection is now being tested. " +
+            "This is the fourth sentence of the sample. " +
+            "If you can hear this, the voice test has generated audio successfully.";
 
-    await testGetApi(
-      "Releases API",
-      "/api/releases",
-      password
-    );
+          const r = await request("/api/dj-voice", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({text:sample})
+          });
 
-    await testGetApi(
-      "Songs API",
-      "/api/songs",
-      password
-    );
+          if (!r.blob || r.blob.size < 100) {
+            throw new Error("Audio response was empty or too small.");
+          }
 
-    // 3. External service tests.
-    await testGroq();
-    await testCartesia();
+          if (voiceObjectUrl) URL.revokeObjectURL(voiceObjectUrl);
+          voiceObjectUrl = URL.createObjectURL(r.blob);
+          $("voicePlayer").src = voiceObjectUrl;
+          $("voicePlayer").style.display = "block";
+          $("voiceStatus").textContent =
+            "Audio generated successfully. Press Play to listen. File size: " +
+            r.blob.size + " bytes.";
+          return "Cartesia generated an audio response (" + r.blob.size + " bytes).";
+        });
+      }
 
-    // 4. B2 upload signing test.
-    await testStorage(password, authStatus);
-
-    const failed = report.tests.filter(
-      item => item.status === "FAIL"
-    ).length;
-
-    const passed = report.tests.filter(
-      item => item.status === "PASS"
-    ).length;
-
-    report.summary = {
-      passed,
-      failed,
-      total: report.tests.length,
-      skipped: report.tests.filter(
-        item => item.status === "SKIPPED"
-      ).length,
-      information: report.tests.filter(
-        item => item.status === "INFO"
-      ).length
-    };
-
-    output.textContent = JSON.stringify(report, null, 2);
-
-    runButton.disabled = false;
-    runButton.textContent = "RUN ALL TESTS AGAIN";
-  }
-
-  async function copyReport() {
-    if (!report) {
-      alert("Run the tests before copying the report.");
-      return;
-    }
-
-    const text = JSON.stringify(report, null, 2);
-
-    try {
-      await navigator.clipboard.writeText(text);
-      alert("Full diagnostic report copied!");
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = text;
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand("copy");
-      area.remove();
-      alert("Report copied!");
-    }
-  }
-
-  function clearReport() {
-    report = null;
-    output.textContent = "Report cleared. Ready to test.";
-  }
-</script>
-</body>
-</html>
+      if (!stopped) {
+        addResult(
+          "Vercel environment variable audit",
+          "NOT TESTED",
+          "No safe environment-audit endpoint exists yet. A server endpoint must check variable presence without revealing values."
+   
