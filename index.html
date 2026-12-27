@@ -746,5 +746,247 @@
       });
   }
 
-  /* ---------- SCREEN 2 ---------- */
   
+  
+/* ---------- SCREEN 2 ---------- */
+
+  function runBackendTest() {
+    clearSection("backend");
+    var pw = $("creatorPassword").value;
+    var headers = {};
+    if (pw) headers["x-creator-password"] = pw;
+
+    record("backend", "Test start", "INFO", "origin=" + location.origin);
+
+    fetch("/api/backend-diagnostics", { headers: headers })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) {
+            record("backend", "Backend diagnostics", "FAIL",
+              "HTTP " + res.status + " — " + (body.error || body.message || "error"));
+            return null;
+          }
+          record("backend", "Backend diagnostics endpoint", "PASS", "HTTP " + res.status);
+          return body;
+        });
+      })
+      .then(function (report) {
+        if (!report) return;
+
+        record("backend", "Vercel status", report.vercel && report.vercel.status ? report.vercel.status : "FAIL",
+          "environment=" + ((report.vercel && report.vercel.environment) || "unknown") +
+          "; deployment=" + ((report.vercel && report.vercel.deployment) || "unknown"));
+
+        record("backend", "Creator authentication",
+          report.creatorAuthentication === "ACCEPTED" ? "ACCEPTED" : "REJECTED",
+          report.creatorAuthentication || "NOT TESTED");
+
+        var env = report.environment || {};
+        var envMap = [
+          ["SUPABASE_URL", env.supabaseUrl],
+          ["SUPABASE_SERVICE_ROLE_KEY", env.supabaseServiceRoleKey],
+          ["CREATOR_ACCESS_PASSWORD", env.creatorPassword],
+          ["B2_S3_ENDPOINT", env.b2Endpoint],
+          ["B2_REGION", env.b2Region],
+          ["B2_BUCKET_MUSIC", env.b2MusicBucket],
+          ["B2_BUCKET_COVERS", env.b2CoversBucket],
+          ["B2_KEY_ID", env.b2KeyId],
+          ["B2_APPLICATION_KEY", env.b2ApplicationKey],
+          ["GROQ_API_KEY", env.groqApiKey],
+          ["CARTESIA_API_KEY", env.cartesiaApiKey],
+          ["CARTESIA_VOICE_ID", env.cartesiaVoiceId]
+        ];
+        envMap.forEach(function (pair) {
+          record("backend", pair[0], pair[1] ? "PRESENT" : "MISSING", "");
+        });
+
+        var sb = report.supabase || {};
+        record("backend", "Supabase connection", sb.connection || "FAIL",
+          "httpStatus=" + (sb.httpStatus != null ? sb.httpStatus : "n/a") +
+          (sb.error ? "; " + errorDetail(sb.error) : ""));
+
+        var tables = sb.tables || {};
+        Object.keys(tables).forEach(function (name) {
+          var item = tables[name] || {};
+          record("backend", "Supabase table " + name, item.status || "FAIL",
+            item.error ? errorDetail(item.error) : "");
+        });
+
+        var b2 = report.backblaze || {};
+        record("backend", "Backblaze connection", b2.connection || "FAIL",
+          b2.error ? errorDetail(b2.error) : "");
+        ["musicBucket", "coversBucket"].forEach(function (key) {
+          var item = b2[key] || {};
+          record("backend", "Backblaze " + key, item.status || "FAIL",
+            item.error ? errorDetail(item.error) : "");
+        });
+
+        if (report.summary) {
+          record("backend", "Summary",
+            report.summary.creatorAuthentication === "ACCEPTED" &&
+            report.summary.backblazeConnection === "PASS"
+              ? "PASS" : "INFO",
+            "supabase=" + report.summary.supabaseConnection +
+            "; tables=" + report.summary.databaseTablesPassing +
+            "; backblaze=" + report.summary.backblazeConnection +
+            "; creator=" + report.summary.creatorAuthentication);
+        }
+      })
+      .catch(function (err) {
+        record("backend", "Backend diagnostics", "FAIL", safeErrorText(err));
+      });
+  }
+
+  /* ---------- SCREEN 3 ---------- */
+
+  function runProviderTests() {
+    if (!confirm("Live Groq and Cartesia tests may consume provider quota. Continue?")) return;
+
+    clearSection("providers");
+    record("providers", "Test start", "INFO", "origin=" + location.origin);
+
+    record("providers", "Groq test", "INFO", "POST /api/chat");
+
+    fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Reply with exactly: OK" }]
+      })
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (res.ok && typeof body.reply === "string" && body.reply.trim()) {
+            record("providers", "Groq live request", "PASS",
+              "HTTP " + res.status + "; non-empty reply returned; length=" + body.reply.trim().length);
+          } else {
+            record("providers", "Groq live request", "FAIL",
+              "HTTP " + res.status + "; " + (body.error || "empty reply"));
+          }
+        });
+      })
+      .catch(function (err) {
+        record("providers", "Groq live request", "FAIL", safeErrorText(err));
+      });
+
+    var pw = $("creatorPassword").value;
+    if (!pw) {
+      record("providers", "Cartesia live request", "FAIL",
+        "Enter the Creator password before testing the protected voice endpoint.");
+      return;
+    }
+
+    record("providers", "Cartesia test", "INFO", "POST /api/dj-voice with x-creator-password");
+
+    fetch("/api/dj-voice", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-creator-password": pw
+      },
+      body: JSON.stringify({ text: "VIC-SOUND diagnostic voice test." })
+    })
+      .then(function (res) {
+        var contentType = res.headers.get("content-type") || "";
+        if (!res.ok) {
+          return res.text().catch(function () { return ""; }).then(function (text) {
+            record("providers", "Cartesia live request", "FAIL",
+              "HTTP " + res.status + "; " + text.slice(0, 300).replace(/https?:\/\/\S+/g, "[url]") +
+              ". If the backend hides upstream details, Vercel Function Logs may be required.");
+          });
+        }
+        return res.arrayBuffer().then(function (buffer) {
+          var bytes = new Uint8Array(buffer);
+          if (bytes.length === 0) {
+            record("providers", "Cartesia live request", "FAIL",
+              "HTTP " + res.status + "; empty audio payload.");
+            return;
+          }
+          if (contentType.indexOf("audio/") !== 0) {
+            record("providers", "Cartesia live request", "WARNING",
+              "HTTP " + res.status + "; unexpected content-type=" + contentType +
+              "; bytes=" + bytes.length + ". Audio bytes were received but content type is not audio/*.");
+          } else {
+            record("providers", "Cartesia live request", "PASS",
+              "HTTP " + res.status + "; " + contentType + "; bytes=" + bytes.length +
+              "; playable preview loaded.");
+          }
+          var blob = new Blob([bytes], { type: contentType || "audio/mpeg" });
+          var audio = $("voicePreview");
+          audio.src = URL.createObjectURL(blob);
+          audio.hidden = false;
+        });
+      })
+      .catch(function (err) {
+        record("providers", "Cartesia live request", "FAIL", safeErrorText(err));
+      });
+  }
+
+  /* ---------- COPY REPORTS ---------- */
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text)
+        .then(function () { return true; })
+        .catch(function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyReport(section) {
+    var labels = {
+      b2: "Backblaze B2",
+      backend: "Backend and environment",
+      providers: "Live AI providers"
+    };
+    var lines = [
+      "VIC-SOUND " + labels[section] + " diagnostic report",
+      "Generated: " + now(),
+      "Origin: " + location.origin,
+      "User agent: " + navigator.userAgent,
+      ""
+    ];
+    var entries = state.reports[section] || [];
+    entries.forEach(function (entry) {
+      lines.push("[" + entry.time + "] " + entry.status + " — " + entry.name +
+        (entry.details ? " — " + entry.details : ""));
+    });
+    var text = lines.join("\n");
+    copyText(text).then(function (ok) {
+      alert(ok ? "Report copied." : "Copy failed. Select the activity log manually.");
+    });
+  }
+
+  /* ---------- WIRING ---------- */
+
+  $("btnAuth").addEventListener("click", checkAuth);
+  $("btnB2").addEventListener("click", runB2Test);
+  $("btnBackend").addEventListener("click", runBackendTest);
+  $("btnProviders").addEventListener("click", runProviderTests);
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"), function (btn) {
+    btn.addEventListener("click", function () {
+      copyReport(btn.getAttribute("data-copy"));
+    });
+  });
+
+})();
+</script>
+</body>
+</html>
