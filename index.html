@@ -492,7 +492,7 @@
     $("b2Previews").appendChild(wrap);
   }
 
-  /* ---------- CLEANUP ---------- */
+   /* ---------- CLEANUP ---------- */
 
   function cleanupBrowserKeys(pw, keys) {
     if (!keys.length) {
@@ -523,4 +523,228 @@
           var failed = (body.cleanup || []).filter(function (item) {
             return item.status !== "PASS";
           });
-          if (f
+          if (failed.length) {
+            record("b2", "Temporary cleanup", "FAIL",
+              failed.map(function (item) {
+                return (item.key || "key") + ": " + (item.code || item.status || "failed");
+              }).join("; "));
+            state.b2.cleanup = "FAIL";
+            return "FAIL";
+          }
+          record("b2", "Temporary cleanup", "PASS",
+            "DeleteObject requests accepted for the exact diagnostic keys. Note: S3 delete success does not prove the earlier upload succeeded.");
+          state.b2.cleanup = "PASS";
+          return "PASS";
+        });
+      })
+      .catch(function (err) {
+        record("b2", "Temporary cleanup", "FAIL", safeErrorText(err));
+        state.b2.cleanup = "FAIL";
+        return "FAIL";
+      });
+  }
+
+  /* ---------- SCREEN 1 ---------- */
+
+  function runB2Test() {
+    clearSection("b2");
+    state.b2 = { server: null, files: [], cleanup: "SKIPPED" };
+
+    var pw = $("creatorPassword").value;
+    if (!pw) {
+      record("b2", "Creator password", "FAIL", "Enter the Creator password before running the B2 test.");
+      return;
+    }
+
+    record("b2", "Test start", "INFO",
+      "origin=" + location.origin +
+      "; online=" + navigator.onLine +
+      "; secureContext=" + window.isSecureContext);
+
+    var serverReport = null;
+
+    fetch("/api/b2-diagnostics", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-creator-password": pw
+      },
+      body: JSON.stringify({})
+    })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (res.status === 401) {
+            record("b2", "Creator authentication", "FAIL",
+              "HTTP 401 — " + (body.error || "rejected"));
+            return null;
+          }
+          if (!res.ok) {
+            record("b2", "Server-side B2 diagnostics", "FAIL",
+              "HTTP " + res.status + " — " + (body.error || body.stage || "error"));
+            return null;
+          }
+          serverReport = body;
+          state.b2.server = body;
+          record("b2", "Creator authentication", "PASS", "Server accepted x-creator-password.");
+
+          var env = body.environment || {};
+          record("b2", "B2 endpoint configured", env.endpointValid ? "PASS" : "FAIL",
+            env.endpointValid ? ("host=" + env.endpointHost) : "Endpoint missing or invalid.");
+          record("b2", "B2 region configured", env.regionPresent ? "PRESENT" : "MISSING", "");
+          record("b2", "B2 Key ID configured", env.keyIdPresent ? "PRESENT" : "MISSING", "");
+          record("b2", "B2 Application Key configured", env.applicationKeyPresent ? "PRESENT" : "MISSING", "");
+          record("b2", "Music bucket configured", env.musicBucketPresent ? "PRESENT" : "MISSING", "");
+          record("b2", "Covers bucket configured", env.coversBucketPresent ? "PRESENT" : "MISSING", "");
+          if (env.missing && env.missing.length) {
+            record("b2", "Missing B2 environment variables", "FAIL", env.missing.join(", "));
+          }
+
+          (body.buckets || []).forEach(function (bucket) {
+            record("b2",
+              "Server-side " + bucket.bucketLabel + " bucket",
+              bucket.overall || "FAIL",
+              "bucket=" + (bucket.bucketName || "(hidden)") +
+              "; key=" + (bucket.objectKey || "(none)") +
+              "; cleanupAttempted=" + bucket.cleanupAttempted);
+            (bucket.tests || []).forEach(function (test) {
+              record("b2",
+                bucket.bucketLabel + " " + test.test,
+                test.status || "FAIL",
+                testDetail(test));
+            });
+          });
+          return body;
+        });
+      })
+      .then(function (serverBody) {
+        if (!serverBody) return null;
+
+        record("b2", "Browser diagnostics prepare", "INFO",
+          "POST /api/b2-browser-diagnostics action=prepare");
+
+        return fetch("/api/b2-browser-diagnostics", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-creator-password": pw
+          },
+          body: JSON.stringify({ action: "prepare" })
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (body) {
+              if (!res.ok || !body.success || !Array.isArray(body.files)) {
+                record("b2", "Browser diagnostics prepare", "FAIL",
+                  "HTTP " + res.status + " — " + (body.error || "No files returned"));
+                return [];
+              }
+              record("b2", "Browser diagnostics prepare", "PASS",
+                body.files.length + " signed URL pairs created.");
+              state.b2.files = body.files;
+              return body.files;
+            });
+          })
+          .catch(function (err) {
+            record("b2", "Browser diagnostics prepare", "FAIL", safeErrorText(err));
+            return [];
+          });
+      })
+      .then(function (files) {
+        var putResults = [];
+        var getResults = [];
+        var integrityResults = [];
+        var chain = Promise.resolve();
+
+        (files || []).forEach(function (fileInfo) {
+          chain = chain.then(function () {
+            var generated = makeTestFile(fileInfo.contentType);
+            if (!generated) {
+              record("b2", fileInfo.asset + " test file generation", "FAIL",
+                "Unsupported contentType: " + fileInfo.contentType);
+              putResults.push(false);
+              getResults.push(false);
+              return;
+            }
+
+            record("b2", fileInfo.asset + " test file generation", "PASS",
+              generated.file.name + "; " + generated.file.size + " bytes; " + fileInfo.contentType);
+
+            var putInfo = safeUrlInfo(fileInfo.putUrl);
+            var getInfo = safeUrlInfo(fileInfo.getUrl);
+
+            record("b2", fileInfo.asset + " signed PUT URL", "INFO",
+              "host=" + putInfo.host +
+              "; path=" + putInfo.path +
+              "; signedHeaders=" + (putInfo.signedHeaders.join(", ") || "(none)") +
+              (putInfo.expiresIn ? "; expiresIn=" + putInfo.expiresIn : ""));
+
+            record("b2", fileInfo.asset + " signed GET URL", "INFO",
+              "host=" + getInfo.host +
+              "; path=" + getInfo.path +
+              "; signedHeaders=" + (getInfo.signedHeaders.join(", ") || "(none)"));
+
+            record("b2", fileInfo.asset + " preflight context", "INFO",
+              "origin=" + location.origin +
+              "; crossOrigin=" + (location.host !== putInfo.host) +
+              "; secureContext=" + window.isSecureContext +
+              "; online=" + navigator.onLine +
+              "; method=PUT" +
+              "; contentType=" + fileInfo.contentType);
+
+            return browserPut(fileInfo, generated, putInfo)
+              .then(function (putResult) {
+                putResults.push(putResult.ok);
+                record("b2", fileInfo.asset + " browser PUT",
+                  putResult.ok ? "PASS" : "FAIL", putResult.detail);
+
+                return browserGet(fileInfo, generated, putResult.ok)
+                  .then(function (getResult) {
+                    getResults.push(getResult.ok);
+                    if (getResult.integrity !== null) integrityResults.push(getResult.integrity);
+                    record("b2", fileInfo.asset + " browser GET",
+                      getResult.ok ? "PASS" : "FAIL", getResult.detail);
+                    if (getResult.integrity !== null) {
+                      record("b2", fileInfo.asset + " byte integrity",
+                        getResult.integrity ? "PASS" : "FAIL",
+                        getResult.integrity ? "Downloaded bytes exactly match the generated file." : "Downloaded bytes do not match the generated file.");
+                    }
+                    if (getResult.ok && getResult.blob) {
+                      addPreview(fileInfo.asset, getResult.blob);
+                    }
+                  });
+              });
+          });
+        });
+
+        return chain.then(function () {
+          var keys = (files || []).map(function (f) { return f.key; }).filter(Boolean);
+          return cleanupBrowserKeys(pw, keys).then(function () {
+            var serverOverall = serverReport && serverReport.overall ? serverReport.overall : "FAIL";
+            var putOverall = putResults.length && putResults.every(Boolean) ? "PASS" : "FAIL";
+            var getOverall = getResults.length && getResults.every(Boolean) ? "PASS" : "FAIL";
+            var integrityOverall = integrityResults.length && integrityResults.every(Boolean) ? "PASS" : "FAIL";
+            var browserOverall =
+              putOverall === "PASS" && getOverall === "PASS" && integrityOverall === "PASS"
+                ? "PASS" : "FAIL";
+
+            record("b2", "SUMMARY — server-side B2 operations", serverOverall, "");
+            record("b2", "SUMMARY — browser PUT", putOverall, "");
+            record("b2", "SUMMARY — browser GET", getOverall, "");
+            record("b2", "SUMMARY — byte integrity", integrityOverall, "");
+            record("b2", "SUMMARY — temporary cleanup", state.b2.cleanup, "");
+            record("b2", "SUMMARY — browser-to-B2 overall", browserOverall,
+              browserOverall === "PASS"
+                ? "Browser PUT, GET and byte integrity all passed."
+                : "At least one browser-side operation failed. See individual results above.");
+            record("b2", "SUMMARY — B2 fully working",
+              serverOverall === "PASS" && browserOverall === "PASS" ? "PASS" : "FAIL",
+              "Server-side and browser paths must both pass.");
+          });
+        });
+      })
+      .catch(function (err) {
+        record("b2", "B2 diagnostic sequence", "FAIL", safeErrorText(err));
+      });
+  }
+
+  /* ---------- SCREEN 2 ---------- */
+  
