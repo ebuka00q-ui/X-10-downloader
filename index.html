@@ -1098,5 +1098,350 @@ $("closeLyrics").addEventListener("click", () => {
   $("lyricsOverlay").classList.remove("open");
 });
 
+
 /* =====================================
    VOICE-FIRST DJ
+   - Tap microphone to speak.
+   - Speech is converted to text internally.
+   - No transcript is displayed.
+   - Message is automatically sent to Groq.
+   - DJ reply is automatically spoken by Cartesia.
+   - No visible chat messages.
+===================================== */
+
+(() => {
+  const mic = $("djMic");
+  const status = $("djStatus");
+  const orb = $("djOrb");
+  const input = $("djTextInput");
+  const send = $("djTypeSend");
+
+  const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  let recognition = null;
+  let listening = false;
+  let processing = false;
+  let speaking = false;
+
+  let finalTranscript = "";
+  let djAudio = null;
+
+  let conversation = [];
+  let musicWasPlaying = false;
+
+  function setDJStatus(message, state = "") {
+    status.textContent = message;
+    orb.className = "dj-orb " + state;
+  }
+
+  function stopDJVoice() {
+    if (djAudio) {
+      djAudio.pause();
+
+      if (djAudio.src) {
+        URL.revokeObjectURL(djAudio.src);
+      }
+
+      djAudio = null;
+    }
+  }
+
+  function resumeMusic() {
+    if (musicWasPlaying && audio.src) {
+      audio.play().catch(() => {});
+    }
+
+    musicWasPlaying = false;
+  }
+
+  async function processDJMessage(message) {
+    const clean = message.trim();
+
+    if (!clean || processing || speaking) return;
+
+    processing = true;
+    mic.disabled = true;
+    send.disabled = true;
+
+    setDJStatus("DJ is thinking...", "thinking");
+
+    try {
+      const response = await fetch("/api/chat", {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json"
+        },
+        body:JSON.stringify({
+          messages:[
+            ...conversation,
+            {
+              role:"user",
+              content:clean
+            }
+          ]
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || "DJ chat request failed."
+        );
+      }
+
+      const reply =
+        data.reply ||
+        data.message ||
+        data.response ||
+        data.content ||
+        data.answer ||
+        data.choices?.[0]?.message?.content;
+
+      if (!reply) {
+        throw new Error("DJ returned no response.");
+      }
+
+      conversation.push(
+        { role:"user", content:clean },
+        { role:"assistant", content:reply }
+      );
+
+      if (conversation.length > 20) {
+        conversation = conversation.slice(-20);
+      }
+
+      await speakDJReply(reply);
+
+    } catch (error) {
+      setDJStatus(
+        "DJ connection failed. Please try again."
+      );
+
+      resumeMusic();
+
+    } finally {
+      processing = false;
+      mic.disabled = false;
+      send.disabled = false;
+    }
+  }
+
+  async function speakDJReply(reply) {
+    try {
+      setDJStatus("DJ is preparing its voice...", "thinking");
+
+      const response = await fetch("/api/dj-voice", {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json"
+        },
+        body:JSON.stringify({
+          text:reply
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          "DJ voice request failed (" + response.status + ")"
+        );
+      }
+
+      const blob = await response.blob();
+
+      if (!blob.size) {
+        throw new Error("DJ voice returned empty audio.");
+      }
+
+      const url = URL.createObjectURL(blob);
+
+      musicWasPlaying = !!(audio.src && !audio.paused);
+
+      if (musicWasPlaying) {
+        audio.pause();
+      }
+
+      stopDJVoice();
+
+      djAudio = new Audio(url);
+      speaking = true;
+
+      setDJStatus("DJ is speaking...", "speaking");
+
+      djAudio.onended = () => {
+        URL.revokeObjectURL(url);
+        djAudio = null;
+        speaking = false;
+
+        setDJStatus("Tap the microphone to speak.");
+        resumeMusic();
+      };
+
+      djAudio.onerror = () => {
+        URL.revokeObjectURL(url);
+        djAudio = null;
+        speaking = false;
+
+        setDJStatus("DJ voice playback failed.");
+        resumeMusic();
+      };
+
+      await djAudio.play();
+
+    } catch (error) {
+      speaking = false;
+
+      setDJStatus(
+        "DJ voice unavailable. Please try again."
+      );
+
+      resumeMusic();
+    }
+  }
+
+  function submitRecognizedSpeech() {
+    const message = finalTranscript.trim();
+
+    finalTranscript = "";
+
+    if (message) {
+      processDJMessage(message);
+    } else {
+      setDJStatus(
+        "I didn't catch that. Tap the microphone and try again."
+      );
+    }
+  }
+
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+
+    recognition.lang = "en-NG";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      listening = true;
+      finalTranscript = "";
+
+      mic.classList.add("active");
+
+      setDJStatus("Listening... speak now.", "listening");
+    };
+
+    recognition.onresult = event => {
+      finalTranscript = Array.from(event.results)
+        .map(result => result[0].transcript)
+        .join(" ");
+    };
+
+    recognition.onerror = event => {
+      listening = false;
+      mic.classList.remove("active");
+
+      if (event.error === "not-allowed") {
+        setDJStatus(
+          "Microphone permission is required."
+        );
+      } else if (event.error === "no-speech") {
+        setDJStatus(
+          "No speech detected. Tap and try again."
+        );
+      } else {
+        setDJStatus(
+          "Speech recognition failed. Try again."
+        );
+      }
+    };
+
+    recognition.onend = () => {
+      listening = false;
+      mic.classList.remove("active");
+
+      if (finalTranscript.trim()) {
+        submitRecognizedSpeech();
+      } else if (!processing && !speaking) {
+        setDJStatus(
+          "Tap the microphone to speak."
+        );
+      }
+    };
+
+  } else {
+    mic.disabled = true;
+
+    setDJStatus(
+      "Speech recognition isn't supported in this browser. You can type instead."
+    );
+  }
+
+  mic.addEventListener("click", () => {
+    if (!recognition || processing || speaking) return;
+
+    if (listening) {
+      recognition.stop();
+      return;
+    }
+
+    try {
+      recognition.start();
+    } catch (error) {
+      setDJStatus(
+        "Microphone is busy. Please try again."
+      );
+    }
+  });
+
+  async function submitTypedMessage() {
+    const message = input.value.trim();
+
+    if (!message || processing || speaking) return;
+
+    input.value = "";
+
+    await processDJMessage(message);
+  }
+
+  send.addEventListener("click", submitTypedMessage);
+
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      submitTypedMessage();
+    }
+  });
+
+})();
+
+/* NAVIGATION */
+
+document.querySelectorAll(".tab").forEach(button => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.classList.remove("active");
+    });
+
+    document.querySelectorAll(".page").forEach(page => {
+      page.classList.remove("active");
+    });
+
+    button.classList.add("active");
+
+    $(button.dataset.page).classList.add("active");
+  });
+});
+
+/* REFRESH */
+
+$("refreshButton").addEventListener("click", loadAll);
+
+/* START */
+
+loadAll();
+
+</script>
+</body>
+</html>
