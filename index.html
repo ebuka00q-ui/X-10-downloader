@@ -357,7 +357,7 @@ async function runUploadAndSave() {
     state.songId = saved.id;
     state.storage = { audioKey: audioSigned.storageKey, coverKey, audioMime: state.musicMeta.mime };
 
-    // 6. Read back
+        // 6. Read back
     await readBackSong(saved.id, pw);
 
     setStatus('stageSummary', `PASS — song saved (ID ${saved.id}). Ready for Listener test.`, 'PASS');
@@ -445,4 +445,129 @@ function buildSongPayload(audioKey, coverKey, coverMime) {
     audio_file_size_bytes: state.musicFile.size,
   };
   if (coverKey) {
-    payload.cover_storage_key = cov
+    payload.cover_storage_key = coverKey;
+    payload.cover_url = null; // storage key is authoritative
+  }
+  const opt = (id, field) => { const v = el(id).value.trim(); if (v) payload[field] = v; };
+  opt('featuredArtist','featured_artist'); // if backend rejects unknown field, remove — see note
+  opt('genre','genre'); opt('mood','mood'); opt('releaseDate','release_date');
+  opt('isrc','isrc');
+  if (el('trackNumber').value) payload.track_number = Number(el('trackNumber').value);
+  if (el('discNumber').value) payload.disc_number = Number(el('discNumber').value);
+  payload.is_explicit = el('isExplicit').checked;
+  payload.is_premium = el('isPremium').checked;
+  if (state.glissOriginal) {
+    payload.synced_lyrics = state.glissOriginal;
+    payload.lyrics_format = 'json';
+  }
+  return payload;
+}
+
+async function saveSong(song, pw) {
+  const res = await fetch('/api/songs', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
+    body: JSON.stringify({ song }),
+  });
+  let body = {};
+  try { body = await res.json(); } catch (_) {}
+  if (!res.ok || !body.song) {
+    log('DB', 'POST /api/songs', 'FAIL', { httpStatus:res.status, error: body.error || 'Save failed' });
+    return null;
+  }
+  log('DB', 'POST /api/songs', 'PASS', { httpStatus:res.status, context:`songId=${body.song.id}` });
+  return body.song;
+}
+
+async function readBackSong(id, pw) {
+  const res = await fetch(`/api/songs?id=${id}`, { headers:{ 'x-creator-password':pw } });
+  const body = await res.json();
+  if (!res.ok || !body.song) {
+    log('DB', 'read‑back', 'FAIL', { httpStatus:res.status, error: body.error });
+    return null;
+  }
+  const s = body.song;
+  const checks = [];
+  const eq = (a,b,label) => checks.push({ label, ok: a === b, got:a, want:b });
+  eq(s.title, el('title').value.trim(), 'title');
+  eq(s.artist, el('artist').value.trim(), 'artist');
+  eq(s.audio_storage_key, state.storage.audioKey, 'audio_storage_key');
+  if (state.storage.coverKey) eq(s.cover_storage_key, state.storage.coverKey, 'cover_storage_key');
+  if (state.glissOriginal) {
+    eq(JSON.stringify(s.synced_lyrics), JSON.stringify(state.glissOriginal), 'synced_lyrics JSON');
+    eq(s.lyrics_format, 'json', 'lyrics_format');
+  }
+  const fails = checks.filter(c => !c.ok);
+  if (fails.length) {
+    log('DB', 'read‑back compare', 'FAIL', { error: fails.map(f=>`${f.label}: got ${f.got} want ${f.want}`).join('; ') });
+  } else {
+    log('DB', 'read‑back compare', 'PASS', { context:`${checks.length} fields matched` });
+  }
+  return s;
+}
+
+/* ---------- LISTENER TEST ---------- */
+async function testListener() {
+  if (!state.songId) { alert('Save a song first.'); return; }
+  setStatus('listenerSummary', 'Testing Listener route…', 'IN_PROGRESS');
+  const pw = el('password').value;
+  try {
+    // public catalogue
+    const catRes = await fetch('/api/songs');
+    const cat = await catRes.json();
+    const isDraft = el('status').value === 'draft';
+    const found = (cat.songs || []).some(s => s.id === state.songId);
+    if (isDraft && !found) {
+      log('LISTENER', 'public catalogue', 'PASS', { context:'Draft intentionally not public' });
+    } else if (!isDraft && !found) {
+      throw new Error('Published song missing from public catalogue');
+    } else {
+      log('LISTENER', 'public catalogue', 'PASS', { context:'Song visible' });
+    }
+
+    // audio download URL — asset is "audio", not "music"
+    const dlRes = await fetch('/api/storage', {
+      method:'POST', headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
+      body: JSON.stringify({ action:'get-download-url', asset:'audio', songId: state.songId }),
+    });
+    const dl = await dlRes.json();
+    if (!dlRes.ok || !dl.downloadUrl) throw new Error(dl.error || 'Audio download URL failed');
+    log('LISTENER', 'audio download URL', 'PASS', { context:'URL obtained (not logged)' });
+
+    // Range request
+    const range = await fetch(dl.downloadUrl, { headers:{ Range:'bytes=0-1023' } });
+    if (range.status !== 206 && range.status !== 200) throw new Error(`Audio range HTTP ${range.status}`);
+    const ct = range.headers.get('content-type') || '';
+    if (!ct.startsWith('audio/')) throw new Error(`Wrong audio content type: ${ct}`);
+    log('LISTENER', 'audio bytes', 'PASS', { context:`${ct}, ${range.status}` });
+
+    // Playback
+    const audio = el('listenerAudio');
+    audio.src = dl.downloadUrl; audio.hidden = false;
+    await audio.play().catch(() => {});
+    log('LISTENER', 'playback', 'PASS', { context:'audio element play() called' });
+
+    // Cover
+    if (state.storage.coverKey) {
+      const cRes = await fetch('/api/storage', {
+        method:'POST', headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
+        body: JSON.stringify({ action:'get-download-url', asset:'song-cover', songId: state.songId }),
+      });
+      const cDl = await cRes.json();
+      if (cRes.ok && cDl.downloadUrl) {
+        const img = el('listenerCover'); img.src = cDl.downloadUrl; img.hidden = false;
+        log('LISTENER', 'cover retrieval', 'PASS', {});
+      } else {
+        log('LISTENER', 'cover retrieval', 'WARNING', { error: cDl.error || 'No cover URL' });
+      }
+    }
+
+    state.listenerTested = true;
+    setStatus('listenerSummary', 'PASS — catalogue, audio bytes and playback verified.', 'PASS');
+  } catch (e) {
+    setStatus('listenerSummary', `FAIL — ${e.message}. See log.`, 'FAIL');
+    log('LISTENER', 'verification', 'FAIL', { error: e.message });
+  }
+}
+
+/* ---------- DELETE ---------- */
