@@ -571,3 +571,45 @@ async function testListener() {
 }
 
 /* ---------- DELETE ---------- */
+
+/* ---------- DELETE ---------- */
+async function deleteTestSong() {
+  if (!state.songId) { alert('No saved song.'); return; }
+  if (!confirm(`Permanently delete diagnostic song ID ${state.songId} and its B2 files?`)) return;
+  const pw = el('password').value;
+  setStatus('deleteSummary', 'Deleting…', 'IN_PROGRESS');
+  const res = await fetch('/api/delete-song', {
+    method:'POST', headers:{ 'Content-Type':'application/json', 'x-creator-password':pw },
+    body: JSON.stringify({ songId: state.songId }),
+  });
+  const body = await res.json().catch(()=>({}));
+  if (!res.ok) {
+    setStatus('deleteSummary', `FAIL — ${body.error || res.status}`, 'FAIL');
+    log('DELETE', 'song', 'FAIL', { httpStatus:res.status, error: body.error });
+    return;
+  }
+  setStatus('deleteSummary', `PASS — deleted. DB:${body.deleted.database}, audio:${body.deleted.audio}, cover:${body.deleted.cover}`, 'PASS');
+  log('DELETE', 'song', 'PASS', { context: JSON.stringify(body.deleted) });
+  state.songId = null;
+}
+
+/* ---------- EXPORT ---------- */
+function copyLogs() {
+  const txt = state.logs.map(e => JSON.stringify(e)).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>alert('Logs copied.'), ()=>alert('Copy failed.'));
+}
+
+function downloadJSON() {
+  const report = { generated: now(), origin: location.origin, userAgent: navigator.userAgent, logs: state.logs };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type:'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vic-sound-diagnostic.json'; a.click();
+}
+
+function downloadTXT() {
+  const lines = state.logs.map(e => `[${e.time}] ${e.stage} ${e.operation} ${e.status} ${e.error||''}`);
+  const blob = new Blob([lines.join('\n')], { type:'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vic-sound-diagnostic.txt'; a.click();
+}
+</script>
+</body>
+</html>
