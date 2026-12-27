@@ -4,398 +4,508 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VIC-SOUND | B2 Diagnostics</title>
+<title>VIC-SOUND Diagnostics</title>
 <style>
-:root {
-  color-scheme:dark;
-  --bg:#080b0a;
-  --panel:#121816;
-  --line:#26352e;
-  --green:#39ef86;
-  --text:#edf7f0;
-  --muted:#9aada2;
-  --red:#ff6464;
-  --yellow:#f4c95d;
-}
-* {box-sizing:border-box}
-body {
-  margin:0;
-  padding:16px;
-  background:var(--bg);
-  color:var(--text);
-  font:15px/1.5 system-ui,sans-serif;
-}
-main {max-width:760px;margin:auto}
-h1 {font-size:23px;margin:0}
-h2 {font-size:16px;margin:0 0 10px}
-p {color:var(--muted)}
-header {margin:8px 0 20px}
-.panel {
-  background:var(--panel);
-  border:1px solid var(--line);
-  border-radius:13px;
-  padding:15px;
-  margin-bottom:13px;
-}
-label {
-  display:block;
-  margin:10px 0 5px;
-  color:var(--muted);
-  font-size:13px;
-}
-input {
-  width:100%;
-  padding:13px;
-  border-radius:8px;
-  border:1px solid var(--line);
-  background:#080e0b;
-  color:var(--text);
-  font:inherit;
-}
-button {
-  width:100%;
-  padding:13px;
-  margin-top:10px;
-  border:0;
-  border-radius:9px;
-  background:var(--green);
-  color:#06140b;
-  font-weight:800;
-  font-size:15px;
-}
-button.secondary {
-  background:#27352e;
-  color:var(--text);
-}
-button:disabled {opacity:.4}
-.status {
-  padding:11px;
-  border-radius:8px;
-  background:#080e0b;
-  border:1px solid var(--line);
-  margin-top:10px;
-  overflow-wrap:anywhere;
-}
-.pass {color:var(--green)}
-.fail {color:var(--red)}
-.warning {color:var(--yellow)}
-.wait {color:var(--muted)}
-.test {
-  border-bottom:1px solid var(--line);
-  padding:12px 0;
-}
-.test:last-child {border:0}
-.test-title {
-  display:flex;
-  justify-content:space-between;
-  gap:8px;
-  font-weight:700;
-}
-.test-details {
-  color:var(--muted);
-  font-size:13px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  margin-top:6px;
-}
-pre {
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  font-size:12px;
-  background:#080e0b;
-  padding:12px;
-  border-radius:8px;
-  max-height:400px;
-  overflow:auto;
-}
-.small {font-size:12px}
-.green {color:var(--green)}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#080b09;color:#e9f2eb;font:14px Arial,sans-serif}
+main{max-width:760px;margin:auto;padding:18px}
+h1{font-size:23px;color:#64ff83;margin:8px 0}
+h2{font-size:18px;margin:12px 0}
+p{color:#aab9ae;line-height:1.5}
+nav{display:flex;gap:8px;margin:20px 0}
+button{background:#15251a;color:#eaffed;border:1px solid #31543a;
+padding:12px;border-radius:8px;font-weight:bold;cursor:pointer}
+button.active,.primary{background:#35d65d;color:#061108;border:0}
+button:disabled{opacity:.5}
+input{width:100%;padding:13px;background:#111914;color:white;
+border:1px solid #45604b;border-radius:8px;margin:8px 0}
+.panel{background:#101712;border:1px solid #25372a;
+border-radius:12px;padding:14px;margin:12px 0}
+.hidden{display:none}
+.result{display:flex;justify-content:space-between;gap:10px;
+padding:10px 0;border-bottom:1px solid #26332a}
+.result:last-child{border:0}
+.pass{color:#69f58b}.fail{color:#ff7777}
+.warn{color:#ffd477}.muted{color:#91a096}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;
+background:#080d09;padding:10px;border-radius:8px;color:#b8d5bf}
+audio{width:100%;margin:10px 0}
+img{max-width:180px;max-height:180px;border-radius:8px;
+display:block;margin:10px 0}
+.small{font-size:12px}
 </style>
 </head>
 <body>
 <main>
+<h1>VIC-SOUND DIAGNOSTICS</h1>
+<p>Private infrastructure test. Temporary objects are deleted after testing.</p>
 
-<header>
-  <div class="green small">VIC-SOUND STORAGE LAB</div>
-  <h1>Backblaze B2 Diagnostics</h1>
-  <p>Independent test of your existing Backblaze credentials,
-  music bucket and covers bucket. No song publishing.</p>
-</header>
+<nav>
+<button id="navB2" class="active" onclick="showScreen('b2')">1. Backblaze</button>
+<button id="navKeys" onclick="showScreen('keys')">2. All keys</button>
+</nav>
 
-<section class="panel">
-  <h2>Creator authentication</h2>
-  <label for="password">Creator access password</label>
-  <input id="password" type="password"
-    autocomplete="off"
-    placeholder="Enter your Creator password">
-  <p class="small">Your password is sent only to your own
-  diagnostic endpoint. It is not displayed in the report.</p>
+<section id="screenB2">
+<div class="panel">
+<h2>Backblaze complete test</h2>
+<p>Enter the Creator password configured in Vercel.</p>
+<input id="b2Password" type="password"
+autocomplete="off" placeholder="Creator password">
+<button class="primary" id="runB2" onclick="runB2()">
+Run complete Backblaze test
+</button>
+</div>
+
+<div class="panel">
+<h2>Backblaze results</h2>
+<div id="b2Results" class="muted">Waiting for test.</div>
+</div>
+
+<div class="panel">
+<h2>Downloaded test files</h2>
+<div id="previews" class="muted">No files received yet.</div>
+</div>
 </section>
 
-<section class="panel">
-  <h2>Run complete B2 test</h2>
-  <p class="small">
-    The backend will attempt to upload, read, verify and delete
-    a tiny temporary object in each bucket.
-  </p>
-  <button id="run" onclick="runDiagnostics()">
-    RUN BACKBLAZE DIAGNOSTICS
-  </button>
-  <div id="overall" class="status wait">
-    Waiting for test.
-  </div>
-</section>
+<section id="screenKeys" class="hidden">
+<div class="panel">
+<h2>Confirm Creator password</h2>
+<p>This checks the password against your server. It never displays the stored password.</p>
+<input id="creatorPassword" type="password"
+autocomplete="off" placeholder="Enter Creator password">
+<button class="primary" id="confirmPassword" onclick="confirmCreator()">
+Confirm password
+</button>
+<div id="passwordResult" class="muted">Not confirmed.</div>
+</div>
 
-<section class="panel">
-  <h2>Environment configuration</h2>
-  <div id="environment" class="small wait">
-    Not checked yet.
-  </div>
+<div class="panel">
+<h2>Check all environment variables</h2>
+<p>Run this after the Creator password is accepted.</p>
+<button id="checkKeys" onclick="checkAllKeys()" disabled>
+Check all keys
+</button>
+<div id="keyResults" class="muted">Waiting for confirmation.</div>
+</div>
 </section>
-
-<section class="panel">
-  <h2>Music bucket</h2>
-  <div id="music" class="wait">Waiting.</div>
-</section>
-
-<section class="panel">
-  <h2>Covers bucket</h2>
-  <div id="covers" class="wait">Waiting.</div>
-</section>
-
-<section class="panel">
-  <h2>Full diagnostic report</h2>
-  <button class="secondary" onclick="copyReport()">
-    COPY REPORT
-  </button>
-  <button class="secondary" onclick="downloadReport()">
-    DOWNLOAD JSON REPORT
-  </button>
-  <pre id="report">No report yet.</pre>
-</section>
-
 </main>
 
 <script>
-'use strict';
+let creatorConfirmed = false;
 
-let lastReport = null;
-
-const $ = id => document.getElementById(id);
-
-function safeText(value) {
-  if (value === undefined || value === null) return 'Not provided';
-  if (typeof value === 'object') return JSON.stringify(value, null, 2);
-  return String(value);
+function showScreen(name){
+  document.getElementById('screenB2').classList.toggle('hidden',name!=='b2');
+  document.getElementById('screenKeys').classList.toggle('hidden',name!=='keys');
+  document.getElementById('navB2').classList.toggle('active',name==='b2');
+  document.getElementById('navKeys').classList.toggle('active',name==='keys');
 }
 
-function renderEnvironment(env) {
-  const box = $('environment');
+function row(parent,label,status,detail=''){
+  const el=document.createElement('div');
+  el.className='result';
 
-  if (!env) {
-    box.textContent = 'No environment report returned.';
-    return;
-  }
+  const left=document.createElement('span');
+  left.textContent=label+(detail?' — '+detail:'');
 
-  const rows = [
-    ['Endpoint host', env.endpointHost],
-    ['Endpoint valid', env.endpointValid],
-    ['Region configured', env.regionPresent],
-    ['Key ID configured', env.keyIdPresent],
-    ['Application key configured', env.applicationKeyPresent],
-    ['Music bucket configured', env.musicBucketPresent],
-    ['Covers bucket configured', env.coversBucketPresent],
-    ['Missing variables', env.missing?.join(', ') || 'None']
-  ];
+  const right=document.createElement('strong');
+  right.textContent=status;
+  right.className=
+    status==='PASS'||status==='ACCEPTED'?'pass':
+    status==='FAIL'||status==='REJECTED'?'fail':'warn';
 
-  box.textContent = rows.map(([name,value]) =>
-    name + ': ' + safeText(value)
-  ).join('\n');
+  el.append(left,right);
+  parent.appendChild(el);
 }
 
-function renderBucket(id, bucket) {
-  const box = $(id);
-  box.replaceChildren();
-
-  if (!bucket) {
-    box.textContent = 'No result returned.';
-    return;
-  }
-
-  const heading = document.createElement('div');
-  heading.className =
-    bucket.overall === 'PASS' ? 'pass' : 'fail';
-  heading.textContent =
-    bucket.bucketLabel + ': ' + bucket.overall;
-  box.appendChild(heading);
-
-  const name = document.createElement('div');
-  name.className = 'test-details';
-  name.textContent = 'Bucket: ' + bucket.bucketName;
-  box.appendChild(name);
-
-  for (const item of bucket.tests || []) {
-    const row = document.createElement('div');
-    row.className = 'test';
-
-    const title = document.createElement('div');
-    title.className = 'test-title';
-
-    const testName = document.createElement('span');
-    testName.textContent = item.test;
-
-    const result = document.createElement('span');
-    result.textContent = item.status;
-
-    result.className =
-      item.status === 'PASS' ? 'pass' :
-      item.status === 'FAIL' ? 'fail' :
-      item.status === 'SKIPPED' ? 'warning' : 'wait';
-
-    title.append(testName,result);
-    row.appendChild(title);
-
-    const details = document.createElement('div');
-    details.className = 'test-details';
-
-    const copy = {...item};
-    delete copy.test;
-    delete copy.status;
-
-    details.textContent =
-      Object.keys(copy).length
-        ? JSON.stringify(copy,null,2)
-        : 'No additional details.';
-
-    row.appendChild(details);
-    box.appendChild(row);
-  }
+function section(parent,title){
+  const h=document.createElement('h3');
+  h.textContent=title;
+  parent.appendChild(h);
 }
 
-async function runDiagnostics() {
-  const password = $('password').value;
+async function api(path,method,password,body){
+  const options={
+    method,
+    headers:{'x-creator-password':password}
+  };
 
-  if (!password) {
-    alert('Enter your Creator password first.');
-    return;
+  if(body!==undefined){
+    options.headers['Content-Type']='application/json';
+    options.body=JSON.stringify(body);
   }
 
-  const button = $('run');
-  button.disabled = true;
-  button.textContent = 'TESTING BACKBLAZE...';
+  const response=await fetch(path,options);
+  const data=await response.json().catch(()=>({}));
 
-  $('overall').className = 'status wait';
-  $('overall').textContent =
-    'Connecting to your diagnostic backend...';
+  if(!response.ok){
+    const error=new Error(data.error||data.message||'HTTP '+response.status);
+    error.status=response.status;
+    error.data=data;
+    throw error;
+  }
+  return data;
+}
 
-  $('environment').textContent = 'Testing...';
-  $('music').textContent = 'Testing...';
-  $('covers').textContent = 'Testing...';
-  $('report').textContent = 'Waiting for response...';
+function makeWav(){
+  const rate=22050;
+  const samples=Math.floor(rate*.45);
+  const buffer=new ArrayBuffer(44+samples*2);
+  const view=new DataView(buffer);
 
-  lastReport = null;
+  function text(offset,value){
+    for(let i=0;i<value.length;i++)
+      view.setUint8(offset+i,value.charCodeAt(i));
+  }
 
-  try {
-    const response = await fetch('/api/b2-diagnostics', {
-      method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        'x-creator-password':password
-      },
-      body:JSON.stringify({})
-    });
+  text(0,'RIFF');
+  view.setUint32(4,36+samples*2,true);
+  text(8,'WAVE');
+  text(12,'fmt ');
+  view.setUint32(16,16,true);
+  view.setUint16(20,1,true);
+  view.setUint16(22,1,true);
+  view.setUint32(24,rate,true);
+  view.setUint32(28,rate*2,true);
+  view.setUint16(32,2,true);
+  view.setUint16(34,16,true);
+  text(36,'data');
+  view.setUint32(40,samples*2,true);
 
-    let data;
+  for(let i=0;i<samples;i++){
+    const fade=Math.min(1,i/500,(samples-i)/500);
+    const value=Math.sin(2*Math.PI*440*i/rate)*fade*.25;
+    view.setInt16(44+i*2,value*32767,true);
+  }
 
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error(
-        'The endpoint did not return JSON. HTTP ' +
-        response.status
+  return new Blob([buffer],{type:'audio/wav'});
+}
+
+function makePng(){
+  return new Promise((resolve,reject)=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=100;
+    canvas.height=100;
+    const ctx=canvas.getContext('2d');
+
+    ctx.fillStyle='#102b18';
+    ctx.fillRect(0,0,100,100);
+    ctx.fillStyle='#43ef72';
+    ctx.beginPath();
+    ctx.arc(50,50,30,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='#061108';
+    ctx.font='bold 15px Arial';
+    ctx.textAlign='center';
+    ctx.fillText('VS',50,55);
+
+    canvas.toBlob(blob=>{
+      if(blob)resolve(blob);
+      else reject(new Error('PNG creation failed.'));
+    },'image/png');
+  });
+}
+
+function sameBytes(a,b){
+  if(a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+  return true;
+}
+
+async function runB2(){
+  const password=document.getElementById('b2Password').value;
+  const button=document.getElementById('runB2');
+  const out=document.getElementById('b2Results');
+  const previews=document.getElementById('previews');
+
+  if(!password){alert('Enter the Creator password first.');return;}
+
+  button.disabled=true;
+  out.replaceChildren();
+  previews.textContent='Waiting for downloaded files...';
+
+  let prepared=null;
+  let allBrowserPass=true;
+  const keys=[];
+
+  try{
+    section(out,'A. Server-side B2 object tests');
+
+    const report=await api('/api/b2-diagnostics','POST',password,{});
+
+    if(report.environment){
+      row(out,'B2 endpoint format',
+        report.environment.endpointValid?'PASS':'FAIL',
+        report.environment.endpointHost||'');
+      row(out,'B2 region configured',
+        report.environment.regionPresent?'PASS':'FAIL');
+      row(out,'B2 Key ID configured',
+        report.environment.keyIdPresent?'PASS':'FAIL');
+      row(out,'B2 Application Key configured',
+        report.environment.applicationKeyPresent?'PASS':'FAIL');
+    }
+
+    for(const bucket of report.buckets||[]){
+      section(out,bucket.bucketLabel+' bucket');
+
+      row(out,'Bucket identifier',bucket.bucketName?'PRESENT':'FAIL',
+        bucket.bucketName||'');
+
+      for(const test of bucket.tests||[]){
+        let detail='';
+        if(test.error){
+          detail=(test.error.code||'')+
+            (test.error.httpStatus?' / HTTP '+test.error.httpStatus:'')+
+            (test.error.message?' — '+test.error.message:'');
+        }
+        if(test.note)detail=test.note;
+
+        row(out,test.test,test.status,detail);
+      }
+
+      const objectTests=(bucket.tests||[]).filter(t=>
+        ['PUT OBJECT','HEAD OBJECT','GET OBJECT','DELETE OBJECT'].includes(t.test)
       );
+
+      const objectPass=objectTests.length===4&&
+        objectTests.every(t=>t.status==='PASS');
+
+      row(out,'Actual object round-trip',
+        objectPass?'PASS':'FAIL',
+        'Upload, read and delete');
+
+      if((bucket.tests||[]).some(t=>
+        t.test==='HEAD BUCKET'&&t.status==='FAIL')){
+        row(out,'Bucket listing permission',
+          'CHECK','May require separate bucket-list permission.');
+      }
     }
 
-    lastReport = data;
+    section(out,'B. Real browser CORS and file tests');
 
-    renderEnvironment(data.environment);
+    prepared=await api('/api/b2-browser-diagnostics',
+      'POST',password,{action:'prepare'});
 
-    const music = (data.buckets || []).find(
-      b => b.bucketLabel === 'MUSIC'
-    );
+    for(const file of prepared.files||[]){
+      keys.push(file.key);
 
-    const covers = (data.buckets || []).find(
-      b => b.bucketLabel === 'COVERS'
-    );
+      const label=file.asset==='music'?'MUSIC — WAV audio':'COVERS — PNG image';
+      let blob=file.asset==='music'?makeWav():await makePng();
 
-    renderBucket('music',music);
-    renderBucket('covers',covers);
+      row(out,label+' generated','PASS',blob.size+' bytes');
 
-    $('report').textContent =
-      JSON.stringify(data,null,2);
+      try{
+        const put=await fetch(file.putUrl,{
+          method:'PUT',
+          headers:{'Content-Type':file.contentType},
+          body:blob
+        });
 
-    if (response.ok && data.overall === 'PASS') {
-      $('overall').className = 'status pass';
-      $('overall').textContent =
-        'PASS — both buckets completed every diagnostic test.';
-    } else {
-      $('overall').className = 'status fail';
-      $('overall').textContent =
-        'DIAGNOSTIC FAILURE — inspect the individual results below. HTTP ' +
-        response.status;
+        if(!put.ok){
+          throw new Error('PUT returned HTTP '+put.status);
+        }
+
+        row(out,label+' browser upload','PASS','Backblaze accepted PUT');
+
+        const get=await fetch(file.getUrl);
+
+        if(!get.ok){
+          throw new Error('GET returned HTTP '+get.status);
+        }
+
+        const received=await get.arrayBuffer();
+        const matches=sameBytes(
+          new Uint8Array(await blob.arrayBuffer()),
+          new Uint8Array(received)
+        );
+
+        if(!matches)throw new Error('Downloaded bytes did not match.');
+
+        row(out,label+' browser download','PASS',
+          received.byteLength+' bytes; contents match');
+
+        const url=URL.createObjectURL(
+          new Blob([received],{type:file.contentType})
+        );
+
+        if(file.asset==='music'){
+          const audio=document.createElement('audio');
+          audio.controls=true;
+          audio.src=url;
+          previews.appendChild(audio);
+        }else{
+          const image=document.createElement('img');
+          image.src=url;
+          image.alt='Downloaded VIC-SOUND test cover';
+          previews.appendChild(image);
+        }
+
+      }catch(error){
+        allBrowserPass=false;
+        row(out,label+' browser transfer','FAIL',
+          error.message+' (browser CORS/network path)');
+      }
     }
 
-  } catch (error) {
-    $('overall').className = 'status fail';
-    $('overall').textContent =
-      'DIAGNOSTIC REQUEST FAILED: ' + error.message;
+  }catch(error){
+    allBrowserPass=false;
+    row(out,'Diagnostic execution','FAIL',
+      error.status?'HTTP '+error.status+' — ':''
+      +error.message);
+  }finally{
+    if(keys.length){
+      try{
+        const cleanup=await api(
+          '/api/b2-browser-diagnostics',
+          'POST',password,{action:'cleanup',keys}
+        );
 
-    $('report').textContent = JSON.stringify({
-      requestFailed:true,
-      message:error.message,
-      endpoint:'/api/b2-diagnostics'
-    },null,2);
+        section(out,'C. Browser test cleanup');
 
-  } finally {
-    button.disabled = false;
-    button.textContent = 'RUN BACKBLAZE DIAGNOSTICS';
+        for(const item of cleanup.cleanup||[]){
+          row(out,'Delete '+item.key,item.status);
+        }
+
+        if(!cleanup.success)allBrowserPass=false;
+
+      }catch(error){
+        allBrowserPass=false;
+        row(out,'Browser test cleanup','FAIL',error.message);
+      }
+    }
+
+    if(!previews.children.length){
+      previews.textContent='No downloaded preview available.';
+    }
+
+    section(out,'FINAL BROWSER RESULT');
+    row(out,'Browser upload/download/CORS',
+      allBrowserPass?'PASS':'FAIL');
+
+    button.disabled=false;
   }
 }
 
-async function copyReport() {
-  if (!lastReport) {
-    alert('Run the diagnostic first.');
-    return;
-  }
+async function confirmCreator(){
+  const password=document.getElementById('creatorPassword').value;
+  const button=document.getElementById('confirmPassword');
+  const out=document.getElementById('passwordResult');
 
-  try {
-    await navigator.clipboard.writeText(
-      JSON.stringify(lastReport,null,2)
-    );
-    alert('Diagnostic report copied.');
-  } catch {
-    alert('Copy failed. You can select the report text manually.');
+  if(!password){alert('Enter the Creator password.');return;}
+
+  button.disabled=true;
+  creatorConfirmed=false;
+  document.getElementById('checkKeys').disabled=true;
+  out.textContent='Checking...';
+
+  try{
+    const report=await api('/api/backend-diagnostics',
+      'GET',password);
+
+    creatorConfirmed=report.creatorAuthentication==='ACCEPTED';
+
+    out.textContent=creatorConfirmed
+      ?'CREATOR PASSWORD ACCEPTED'
+      :'CREATOR PASSWORD '+report.creatorAuthentication;
+
+    out.className=creatorConfirmed?'pass':'fail';
+    document.getElementById('checkKeys').disabled=!creatorConfirmed;
+
+  }catch(error){
+    out.textContent='Could not confirm: '+error.message;
+    out.className='fail';
+  }finally{
+    button.disabled=false;
   }
 }
 
-function downloadReport() {
-  if (!lastReport) {
-    alert('Run the diagnostic first.');
+async function checkAllKeys(){
+  if(!creatorConfirmed){
+    alert('Confirm the Creator password first.');
     return;
   }
 
-  const blob = new Blob(
-    [JSON.stringify(lastReport,null,2)],
-    {type:'application/json'}
-  );
+  const password=document.getElementById('creatorPassword').value;
+  const button=document.getElementById('checkKeys');
+  const out=document.getElementById('keyResults');
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'vic-sound-b2-diagnostic.json';
-  link.click();
+  button.disabled=true;
+  out.replaceChildren();
 
-  setTimeout(() => URL.revokeObjectURL(url),1000);
+  try{
+    const report=await api('/api/backend-diagnostics','GET',password);
+
+    section(out,'Environment variables');
+
+    const labels={
+      supabaseUrl:'SUPABASE_URL',
+      supabaseServiceRoleKey:'SUPABASE_SERVICE_ROLE_KEY',
+      groqApiKey:'GROQ_API_KEY',
+      cartesiaApiKey:'CARTESIA_API_KEY',
+      cartesiaVoiceId:'CARTESIA_VOICE_ID',
+      creatorPassword:'CREATOR_ACCESS_PASSWORD',
+      b2Endpoint:'B2_S3_ENDPOINT',
+      b2Region:'B2_REGION',
+      b2MusicBucket:'B2_BUCKET_MUSIC',
+      b2CoversBucket:'B2_BUCKET_COVERS',
+      b2KeyId:'B2_KEY_ID',
+      b2ApplicationKey:'B2_APPLICATION_KEY'
+    };
+
+    for(const [key,label] of Object.entries(labels)){
+      const present=report.environment?.[key]===true;
+      let detail='';
+
+      if(['groqApiKey','cartesiaApiKey','cartesiaVoiceId'].includes(key)){
+        detail=present?'Present; provider authentication not tested here':'Missing';
+      }
+
+      row(out,label,present?'PRESENT':'MISSING',detail);
+    }
+
+    section(out,'Supabase');
+
+    row(out,'Supabase connection',
+      report.supabase?.connection||'NOT TESTED',
+      report.supabase?.host||'');
+
+    for(const [table,result] of Object.entries(
+      report.supabase?.tables||{})){
+      row(out,'Table: '+table,result.status,
+        result.error?.message||'');
+    }
+
+    section(out,'Backblaze configuration');
+
+    row(out,'B2 connection',
+      report.backblaze?.connection||'NOT TESTED');
+
+    row(out,'Music bucket access',
+      report.backblaze?.musicBucket?.status||'NOT TESTED');
+
+    row(out,'Covers bucket access',
+      report.backblaze?.coversBucket?.status||'NOT TESTED');
+
+    section(out,'Creator authentication');
+    row(out,'Creator password',
+      report.creatorAuthentication||'NOT TESTED');
+
+    section(out,'Vercel');
+    row(out,'Vercel deployment',
+      report.vercel?.status||'NOT TESTED',
+      report.vercel?.environment||'');
+
+    const note=document.createElement('p');
+    note.className='small muted';
+    note.textContent=
+      'PRESENT means an environment variable exists. Supabase is tested against its API and database tables. B2 object operations and browser CORS are tested on Screen 1. Groq and Cartesia are checked for configuration only, not provider authentication.';
+    out.appendChild(note);
+
+  }catch(error){
+    row(out,'All-key diagnostic','FAIL',error.message);
+  }finally{
+    button.disabled=false;
+  }
 }
 </script>
 </body>
