@@ -435,6 +435,7 @@ footer {
 </main>
 
 
+
 <script>
 (() => {
 "use strict";
@@ -964,4 +965,351 @@ $("lyricsFile").addEventListener("change", async event => {
     $("lyricsPreview").textContent = "Lyrics could not be imported.";
 
     status("lyricsStatus", error.message, "bad");
-    record("Gliss JSON import", false, error.messa
+    record("Gliss JSON import", false, error.message);
+  }
+});
+
+$("downloadOriginal").addEventListener("click", () => {
+  if (!originalLyricsText) return;
+
+  const blob = new Blob(
+    [originalLyricsText],
+    { type: "application/json" }
+  );
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "gliss-original.json";
+  link.click();
+
+  URL.revokeObjectURL(url);
+});
+
+
+// PUBLISH
+
+$("publishButton").addEventListener("click", async () => {
+  const button = $("publishButton");
+  button.disabled = true;
+
+  try {
+    requireConnection();
+
+    if (!audioFile) {
+      throw new Error("Select an audio file first.");
+    }
+
+    if (!originalLyrics || !lyricWords.length) {
+      throw new Error("Import and validate the Gliss JSON first.");
+    }
+
+    const title = $("songTitle").value.trim();
+    const artist = $("artist").value.trim();
+
+    if (!title || !artist) {
+      throw new Error("Song title and artist are required.");
+    }
+
+    status("uploadStatus", "Uploading audio to Backblaze B2...");
+
+    const audioResult = await uploadAsset(
+      audioFile,
+      "music",
+      getAudioMime(audioFile)
+    );
+
+    audioStorageKey = audioResult.storageKey;
+
+    status(
+      "uploadStatus",
+      "Audio uploaded and verified.\nUploading cover if selected..."
+    );
+
+    let coverResult = null;
+
+    if (coverFile) {
+      coverResult = await uploadAsset(
+        coverFile,
+        "cover",
+        getCoverMime(coverFile)
+      );
+
+      coverStorageKey = coverResult.storageKey;
+    }
+
+    status(
+      "uploadStatus",
+      "Assets verified.\nSaving song record in Supabase..."
+    );
+
+    const song = {
+      title,
+      artist,
+      genre: $("genre").value.trim() || null,
+      mood: $("mood").value.trim() || null,
+
+      audio_storage_key: audioStorageKey,
+      audio_mime_type: audioResult.contentType,
+      audio_file_size_bytes: audioResult.fileSize,
+      duration_seconds: Number.isFinite(audioDuration)
+        ? Math.max(0, Math.round(audioDuration))
+        : 0,
+
+      cover_storage_key: coverResult
+        ? coverResult.storageKey
+        : null,
+
+      lyrics: plainLyrics(originalLyrics),
+      synced_lyrics: originalLyrics,
+      lyrics_format: "json",
+
+      status: $("publishStatus").value,
+      is_premium: false,
+      is_explicit: false
+    };
+
+    const created = await requestJSON("/api/songs", {
+      method: "POST",
+      headers: creatorHeaders({
+        "Content-Type": "application/json"
+      }),
+      body: JSON.stringify({ song })
+    });
+
+    if (!created.success || !created.song?.id) {
+      throw new Error("Backend did not return a saved song ID.");
+    }
+
+    savedSong = created.song;
+    savedSongId = created.song.id;
+
+    $("deleteButton").disabled = false;
+
+    status(
+      "uploadStatus",
+      "Song saved successfully.\n" +
+      "Song ID: " + savedSongId +
+      "\nStatus: " + savedSong.status +
+      "\nAudio storage: verified" +
+      "\nLyrics format: JSON",
+      "good"
+    );
+
+    status(
+      "savedSongInfo",
+      "Song: " + savedSong.title +
+      "\nArtist: " + savedSong.artist +
+      "\nID: " + savedSongId +
+      "\nStatus: " + savedSong.status,
+      "good"
+    );
+
+    record(
+      "Upload and save",
+      true,
+      "Song record created with verified B2 assets."
+    );
+
+    record(
+      "Lyrics saved",
+      true,
+      "Original structured JSON sent as synced_lyrics."
+    );
+
+  } catch (error) {
+    status("uploadStatus", error.message, "bad");
+
+    record("Upload and save", false, error.message);
+
+    if (audioStorageKey || coverStorageKey) {
+      status(
+        "uploadStatus",
+        error.message +
+        "\n\nWARNING: An asset may already have been uploaded to B2. " +
+        "The song record was not confirmed. Check storage before retrying.",
+        "bad"
+      );
+    }
+
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+// RELOAD SAVED SONG
+
+$("reloadButton").addEventListener("click", async () => {
+  try {
+    requireConnection();
+
+    if (!savedSongId) {
+      throw new Error("Publish or save a song first.");
+    }
+
+    const result = await requestJSON(
+      "/api/songs?id=" + encodeURIComponent(savedSongId),
+      { headers: creatorHeaders() }
+    );
+
+    if (!result.song) {
+      throw new Error("Saved song was not returned.");
+    }
+
+    const reloaded = result.song;
+
+    status(
+      "reloadStatus",
+      "Song successfully reloaded.\n" +
+      "ID: " + reloaded.id +
+      "\nTitle: " + reloaded.title +
+      "\nStatus: " + reloaded.status,
+      "good"
+    );
+
+    const equal = sameJSON(
+      originalLyrics,
+      reloaded.synced_lyrics
+    );
+
+    status(
+      "comparisonStatus",
+      equal
+        ? "PASS — Imported lyrics and reloaded lyrics match.\nArray order and JSON values are preserved."
+        : "FAIL — Imported lyrics and reloaded lyrics differ.",
+      equal ? "good" : "bad"
+    );
+
+    record(
+      "Database lyrics comparison",
+      equal,
+      equal
+        ? "Canonical JSON comparison passed."
+        : "The saved JSON differs from the imported JSON."
+    );
+
+  } catch (error) {
+    status("reloadStatus", error.message, "bad");
+    record("Reload song", false, error.message);
+  }
+});
+
+
+// CHECK PUBLIC LISTENER
+
+$("listenerCheckButton").addEventListener("click", async () => {
+  try {
+    if (!savedSongId) {
+      throw new Error("Save a song first.");
+    }
+
+    const result = await requestJSON("/api/songs");
+
+    const found = (result.songs || []).find(
+      song => String(song.id) === String(savedSongId)
+    );
+
+    if (!found) {
+      throw new Error(
+        "Song is not in the public listing. Check whether it is published."
+      );
+    }
+
+    status(
+      "listenerStatus",
+      "PASS — Song appears in the public Listener API.\n" +
+      "Title: " + found.title +
+      "\nStatus: " + found.status +
+      "\nLyrics format: " + found.lyrics_format +
+      "\nSynced lyrics available: " +
+      Boolean(found.synced_lyrics),
+      "good"
+    );
+
+    record(
+      "Public Listener listing",
+      true,
+      "Published song is returned by GET /api/songs."
+    );
+
+  } catch (error) {
+    status("listenerStatus", error.message, "bad");
+    record("Public Listener listing", false, error.message);
+  }
+});
+
+
+// DELETE SONG
+
+$("deleteButton").addEventListener("click", async () => {
+  if (!savedSongId) return;
+
+  const confirmed = confirm(
+    "PERMANENTLY DELETE THIS TEST SONG?\n\n" +
+    "This removes its database record and associated B2 files.\n" +
+    "This action cannot be undone."
+  );
+
+  if (!confirmed) return;
+
+  const button = $("deleteButton");
+  button.disabled = true;
+
+  try {
+    requireConnection();
+
+    const result = await requestJSON("/api/catalog-delete", {
+      method: "POST",
+      headers: creatorHeaders({
+        "Content-Type": "application/json"
+      }),
+      body: JSON.stringify({
+        action: "delete-song",
+        songId: savedSongId
+      })
+    });
+
+    if (!result.success) {
+      throw new Error(result.error || "Deletion was not confirmed.");
+    }
+
+    status(
+      "deleteStatus",
+      "PASS — Song deletion confirmed.\n" +
+      "Database record deleted: " + Boolean(result.databaseDeleted) +
+      "\nAudio file deleted: " + Boolean(result.audioDeleted) +
+      "\nCover file deleted: " + Boolean(result.coverDeleted),
+      "good"
+    );
+
+    record(
+      "Delete song",
+      true,
+      "Backend confirmed record and associated file deletion."
+    );
+
+    savedSongId = null;
+    savedSong = null;
+    savedSongInfo.textContent = "No saved song selected.";
+
+    $("deleteButton").disabled = true;
+
+  } catch (error) {
+    status(
+      "deleteStatus",
+      "Deletion was not confirmed.\n" + error.message,
+      "bad"
+    );
+
+    record("Delete song", false, error.message);
+
+    button.disabled = false;
+  }
+});
+
+})();
+</script>
+</body>
+</html>
