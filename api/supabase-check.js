@@ -7,6 +7,9 @@ export default async function handler(req, res) {
     });
   }
 
+  const rawUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
   const checks = {
     vercel: {
       status: "PASS",
@@ -14,23 +17,17 @@ export default async function handler(req, res) {
       deployment: process.env.VERCEL_URL || "not provided"
     },
     supabase: {
-      urlConfigured: Boolean(process.env.SUPABASE_URL),
-      serviceRoleKeyConfigured: Boolean(
-        process.env.SUPABASE_SERVICE_ROLE_KEY
-      ),
+      urlConfigured: Boolean(rawUrl),
+      serviceRoleKeyConfigured: Boolean(serviceKey),
       connection: "NOT TESTED"
     }
   };
 
-  const rawUrl = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
   if (!rawUrl || !serviceKey) {
-    checks.supabase.connection = "NOT TESTED";
     return res.status(200).json({
       success: false,
       checks,
-      message: "One or more Supabase environment variables are missing."
+      message: "Supabase environment variables are missing."
     });
   }
 
@@ -40,14 +37,15 @@ export default async function handler(req, res) {
     supabaseUrl = new URL(rawUrl);
 
     if (supabaseUrl.protocol !== "https:") {
-      throw new Error("Supabase URL must use HTTPS.");
+      throw new Error("HTTPS is required.");
     }
-  } catch (error) {
+  } catch {
     checks.supabase.connection = "INVALID URL";
+
     return res.status(200).json({
       success: false,
       checks,
-      message: "SUPABASE_URL is not a valid HTTPS URL."
+      message: "SUPABASE_URL is invalid."
     });
   }
 
@@ -63,7 +61,7 @@ export default async function handler(req, res) {
           Authorization: `Bearer ${serviceKey}`,
           Accept: "application/openapi+json"
         },
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(12000)
       }
     );
 
@@ -71,43 +69,39 @@ export default async function handler(req, res) {
 
     if (response.ok) {
       checks.supabase.connection = "PASS";
+
       return res.status(200).json({
         success: true,
         checks,
-        message:
-          "Vercel reached Supabase and Supabase accepted the API credentials."
+        message: "Supabase connection and API credentials accepted."
       });
     }
 
-    checks.supabase.connection = "FAILED";
-
-    let errorText = await response.text();
-
-    // Never return credentials or authorization tokens.
-    errorText = errorText
-      .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
-      .replace(/eyJ[A-Za-z0-9._-]+/g, "[REDACTED TOKEN]")
-      .replace(/service_role/gi, "[REDACTED ROLE]")
-      .slice(0, 500);
+    checks.supabase.connection = "HTTP ERROR";
 
     return res.status(200).json({
       success: false,
       checks,
-      message: "Supabase responded, but rejected or failed the request.",
-      supabaseResponse: errorText
+      message: "Supabase responded with an HTTP error.",
+      supabaseStatus: response.status
     });
 
   } catch (error) {
     checks.supabase.connection = "CONNECTION ERROR";
 
+    const cause = error.cause || {};
+
     return res.status(200).json({
       success: false,
       checks,
-      message:
-        error.name === "TimeoutError"
-          ? "Supabase connection timed out."
-          : "Vercel could not complete the Supabase request.",
-      errorType: error.name || "UnknownError"
+      message: "The Supabase request failed before an HTTP response.",
+      diagnostic: {
+        errorName: error.name || "Unknown",
+        errorMessage: error.message || "No message",
+        causeName: cause.name || "Not provided",
+        causeCode: cause.code || "Not provided",
+        causeMessage: cause.message || "Not provided"
+      }
     });
   }
 }
