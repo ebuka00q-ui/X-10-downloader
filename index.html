@@ -874,4 +874,167 @@
     return m + ":" + (sec < 10 ? "0" : "") + sec;
   }
 
-  /* ============== LYRICS ===========
+  
+  /* ============== LYRICS ============== */
+  var lyricsState = { format: null, words: null, lines: null, currentIndex: -1 };
+  async function openLyrics() {
+    var s = state.current.song; if (!s) return;
+    $("lpTitle").textContent = (s.title || "(untitled)") + " — " + (s.artist || "—");
+    $("lpBody").innerHTML = "";
+    lyricsState = { format: null, words: null, lines: null, currentIndex: -1 };
+    var lyrics = s.lyrics || null, synced = s.synced_lyrics || null, format = s.lyrics_format || null;
+    try {
+      var cached = await dbGet("songs", s.id);
+      if (cached) { lyrics = lyrics || cached.lyrics || null; synced = synced || cached.synced_lyrics || null; format = format || cached.lyrics_format || null; }
+    } catch (_) {}
+    if (format === "json" && synced) {
+      var words = parseSyncedLyrics(synced);
+      if (words.length) { lyricsState.format = "json"; lyricsState.words = words; renderSyncedWords(words); log("lyrics", s.title || ("song " + s.id), "PASS", words.length + " timestamped word(s)"); $("lyricsPanel").classList.add("open"); return; }
+      log("lyrics", s.title || ("song " + s.id), "WARN", "lyrics_format=json but synced_lyrics has no usable words");
+    }
+    if (format === "lrc" && lyrics) {
+      var lines = parseLRC(lyrics);
+      if (lines.length) { lyricsState.format = "lrc"; lyricsState.lines = lines; renderLrcLines(lines); log("lyrics", s.title || ("song " + s.id), "PASS", lines.length + " LRC line(s)"); $("lyricsPanel").classList.add("open"); return; }
+    }
+    if (lyrics && String(lyrics).trim()) {
+      lyricsState.format = "plain_text";
+      var wrap = document.createElement("div"); wrap.className = "plain"; wrap.textContent = lyrics;
+      $("lpBody").appendChild(wrap);
+      log("lyrics", s.title || ("song " + s.id), "PASS", "plain text lyrics");
+      $("lyricsPanel").classList.add("open");
+      return;
+    }
+    var empty = document.createElement("div"); empty.className = "plain"; empty.textContent = "No lyrics for this song.";
+    $("lpBody").appendChild(empty);
+    log("lyrics", s.title || ("song " + s.id), "INFO", "no lyrics available for this song");
+    $("lyricsPanel").classList.add("open");
+  }
+  function parseSyncedLyrics(input) {
+    var root = input;
+    if (typeof input === "string") { try { root = JSON.parse(input); } catch (_) { return []; } }
+    var raw = Array.isArray(root) ? root : (root && Array.isArray(root.words) ? root.words : []);
+    var out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var w = raw[i]; if (!w || typeof w !== "object") continue;
+      var s = pickNum(w, ["start", "startTime", "start_time"]);
+      var e = pickNum(w, ["end", "endTime", "end_time"]);
+      var t = pickStr(w, ["text", "word"]);
+      if (s === null || e === null || !t) continue;
+      out.push({ start: s, end: e, text: t });
+    }
+    out.sort(function (a, b) { return a.start - b.start; });
+    return out;
+  }
+  function pickNum(obj, keys) {
+    for (var i = 0; i < keys.length; i++) if (Object.prototype.hasOwnProperty.call(obj, keys[i])) { var v = Number(obj[keys[i]]); if (isFinite(v)) return v; }
+    return null;
+  }
+  function pickStr(obj, keys) {
+    for (var i = 0; i < keys.length; i++) if (Object.prototype.hasOwnProperty.call(obj, keys[i]) && typeof obj[keys[i]] === "string" && obj[keys[i]].length) return obj[keys[i]];
+    return null;
+  }
+  function parseLRC(text) {
+    var lines = String(text).split(/\r?\n/), out = [], re = /\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i], m = line.match(re); if (!m) continue;
+      var text2 = line.replace(re, "").trim(); if (!text2) continue;
+      for (var j = 0; j < m.length; j++) {
+        var mm = m[j].match(/\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/);
+        var min = Number(mm[1]), sec = Number(mm[2]), frac = mm[3] ? Number("0." + mm[3]) : 0;
+        out.push({ start: min * 60 + sec + frac, text: text2 });
+      }
+    }
+    out.sort(function (a, b) { return a.start - b.start; });
+    return out;
+  }
+  function renderSyncedWords(words) {
+    var body = $("lpBody"); body.innerHTML = "";
+    for (var i = 0; i < words.length; i++) {
+      (function (idx) {
+        var w = words[idx];
+        var span = document.createElement("span"); span.className = "word"; span.textContent = w.text + " ";
+        span.addEventListener("click", function () { audio.currentTime = w.start; });
+        body.appendChild(span);
+      })(i);
+    }
+  }
+  function renderLrcLines(lines) {
+    var body = $("lpBody"); body.innerHTML = "";
+    for (var i = 0; i < lines.length; i++) {
+      (function (idx) {
+        var line = lines[idx];
+        var d = document.createElement("div"); d.className = "line"; d.textContent = line.text;
+        d.addEventListener("click", function () { audio.currentTime = line.start; });
+        body.appendChild(d);
+      })(i);
+    }
+  }
+  function updateLyricsHighlight(t) {
+    if (!$("lyricsPanel").classList.contains("open")) return;
+    if (lyricsState.format === "json" && lyricsState.words) {
+      var idx = -1;
+      for (var i = 0; i < lyricsState.words.length; i++) if (t >= lyricsState.words[i].start && t <= lyricsState.words[i].end) { idx = i; break; }
+      if (idx !== lyricsState.currentIndex) {
+        lyricsState.currentIndex = idx;
+        var spans = $("lpBody").querySelectorAll(".word");
+        for (var k = 0; k < spans.length; k++) spans[k].classList.toggle("current", k === idx);
+      }
+    } else if (lyricsState.format === "lrc" && lyricsState.lines) {
+      var lidx = -1;
+      for (var j = 0; j < lyricsState.lines.length; j++) if (lyricsState.lines[j].start <= t) lidx = j;
+      if (lidx !== lyricsState.currentIndex) {
+        lyricsState.currentIndex = lidx;
+        var lines = $("lpBody").querySelectorAll(".line");
+        for (var m = 0; m < lines.length; m++) lines[m].classList.toggle("current", m === lidx);
+      }
+    }
+  }
+
+  /* ============== TABS ============== */
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (btn) {
+    btn.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      var t = btn.getAttribute("data-tab");
+      Array.prototype.forEach.call(document.querySelectorAll(".tabpage"), function (p) { p.classList.remove("active"); });
+      $("tab-" + t).classList.add("active");
+    });
+  });
+
+  /* ============== LOG CONTROLS ============== */
+  $("btnCopyLogs").addEventListener("click", function () {
+    var lines = ["VIC-SOUND Listener log", "Generated: " + now(), "Origin: " + location.origin, ""];
+    state.log.forEach(function (e) { lines.push("[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message); });
+    var text = lines.join("\n");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { toast("Logs copied."); }, function () { fallbackCopy(text); });
+    } else fallbackCopy(text);
+  });
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+    toast(ok ? "Logs copied." : "Copy failed.", !ok);
+  }
+  $("btnDownloadLogs").addEventListener("click", function () {
+    var lines = ["VIC-SOUND Listener log", "Generated: " + now(), "Origin: " + location.origin, ""];
+    state.log.forEach(function (e) { lines.push("[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message); });
+    var blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "vic-sound-listener-log-" + Date.now() + ".txt";
+    a.click();
+  });
+  $("btnClearLogs").addEventListener("click", function () {
+    if (!confirm("Clear the diagnostic log? Cached music is NOT affected.")) return;
+    state.log = []; renderLog();
+  });
+
+  startup();
+})();
+</script>
+</body>
+</html>
