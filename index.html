@@ -3,200 +3,335 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VIC-SOUND Publishing Test</title>
+<title>VIC-SOUND Creator Catalog</title>
 <style>
-  :root { --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2;
-          --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; --info:#5dade2;
-          --line:#232a33; --line2:#2c3540; }
+  :root {
+    --bg:#0b0d10; --bg2:#0f1419; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2;
+    --neon:#39ff14; --ok:#39ff14; --fail:#ff5c5c; --warn:#ffd166; --info:#5dade2;
+    --line:#232a33; --line2:#2c3540; --danger:#c0392b;
+  }
   * { box-sizing:border-box; }
   html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
-  body { font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding:12px 12px 40px; }
-  h1 { font-size:1.2rem; margin:0 0 4px; }
-  h2 { font-size:.95rem; margin:0 0 10px; color:var(--muted); font-weight:700;
-       text-transform:uppercase; letter-spacing:.04em; }
-  p { margin:6px 0; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
-          padding:12px; margin:0 0 12px; }
-  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.82rem; }
-  input, select, textarea { width:100%; padding:9px; border-radius:8px;
-    border:1px solid var(--line2); background:#0f1419; color:var(--text); font:inherit; }
-  textarea { min-height:70px; resize:vertical; }
-  button { width:100%; padding:11px; border-radius:9px; border:1px solid #1f6feb;
-    background:#1f6feb; color:#fff; font:inherit; font-weight:700; cursor:pointer; margin:8px 0 0; }
-  button.secondary { background:#2c3540; border-color:#3a4552; }
-  button.danger { background:#8b1e1e; border-color:#8b1e1e; }
+  body { font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding-bottom:60px; }
+  h1 { font-size:1.25rem; margin:16px 12px 4px; color:var(--neon); letter-spacing:.02em; }
+  h2 { font-size:.95rem; margin:0 0 10px; color:var(--neon); font-weight:800; text-transform:uppercase; letter-spacing:.06em; }
+  h3 { font-size:.9rem; margin:12px 0 6px; color:var(--muted); }
+  .container { padding:0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 12px; }
+  label { display:block; margin:10px 0 4px; color:var(--muted); font-size:.85rem; font-weight:600; }
+  input, select, textarea { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line2);
+    background:var(--bg2); color:var(--text); font:inherit; font-size:16px; }
+  textarea { min-height:90px; resize:vertical; }
+  button { width:100%; min-height:52px; padding:14px; border-radius:12px; border:1px solid var(--neon);
+    background:var(--neon); color:#001600; font:inherit; font-weight:800; font-size:1rem;
+    cursor:pointer; margin:10px 0 0; letter-spacing:.02em; }
+  button.secondary { background:transparent; border-color:var(--line2); color:var(--text); }
+  button.danger { background:var(--danger); border-color:var(--danger); color:#fff; }
   button:disabled { opacity:.45; cursor:not-allowed; }
-  .hint { color:var(--muted); font-size:.78rem; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; }
-  .row > * { flex:1 1 140px; }
-  .status { margin-top:8px; padding:7px 9px; border-radius:8px; background:#0f1419;
-    border:1px solid var(--line); font-weight:700; font-size:.85rem; }
-  .status.PASS { color:var(--ok); }
-  .status.FAIL { color:var(--fail); }
-  .status.WARN, .status.WARNING { color:var(--warn); }
-  .status.INFO, .status.PENDING, .status.SKIPPED, .status.BLOCKED, .status.NOT_TESTED { color:var(--muted); }
-  .track-row { border:1px solid var(--line); border-radius:9px; padding:9px; margin-top:8px; }
-  .track-row h4 { margin:0 0 6px; font-size:.92rem; }
-  .log { max-height:420px; overflow:auto; background:#0a0d11; border:1px solid var(--line);
-         border-radius:9px; padding:9px; font:11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-         white-space:pre-wrap; word-break:break-word; }
+  .hint { color:var(--muted); font-size:.82rem; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .row > * { flex:1 1 160px; }
+  .status { margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--bg2);
+    border:1px solid var(--line); font-weight:800; font-size:.9rem; }
+  .status.PASS { color:var(--ok); border-color:var(--ok); }
+  .status.FAIL { color:var(--fail); border-color:var(--fail); }
+  .status.WARN, .status.WARNING { color:var(--warn); border-color:var(--warn); }
+  .status.INFO, .status.PENDING, .status.SKIPPED, .status.NOT_TESTED { color:var(--muted); }
+
+  /* Login overlay */
+  #loginOverlay {
+    position:fixed; inset:0; z-index:9999; background:#000e;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  #loginBox {
+    background:var(--card); border:1px solid var(--neon);
+    border-radius:16px; padding:24px 20px; width:100%; max-width:380px;
+  }
+  #loginBox h2 { color:var(--neon); text-align:center; font-size:1.1rem; margin:0 0 16px; }
+  #loginBox input { margin-bottom:12px; }
+
+  /* Tracks list */
+  .track-list { display:flex; flex-direction:column; gap:8px; }
+  .track-item {
+    display:flex; align-items:center; gap:10px; padding:10px;
+    background:var(--bg2); border:2px solid var(--line2); border-radius:12px;
+    cursor:pointer; transition:none;
+  }
+  .track-item.selected { border-color:var(--neon); background:#16241a; }
+  .track-item .thumb {
+    width:48px; height:48px; border-radius:8px; flex-shrink:0;
+    background:var(--card) center/cover no-repeat;
+    border:1px solid var(--line2); display:flex; align-items:center; justify-content:center;
+    font-size:.7rem; color:var(--muted);
+  }
+  .track-item .thumb img { width:100%; height:100%; object-fit:cover; border-radius:8px; }
+  .track-item .meta { flex:1; min-width:0; }
+  .track-item .meta .title { font-weight:700; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .track-item .meta .sub { font-size:.78rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .track-item .remove {
+    background:transparent; border:1px solid var(--danger); color:var(--fail);
+    padding:8px 12px; min-height:0; font-size:.8rem; margin:0; border-radius:8px;
+  }
+
+  /* Edit panel */
+  #editPanel { display:none; }
+  #editPanel.active { display:block; }
+  .cover-preview {
+    width:100%; max-width:200px; aspect-ratio:1/1; margin:10px auto;
+    border-radius:12px; background:var(--bg2) center/cover no-repeat;
+    border:1px solid var(--line2); display:flex; align-items:center;
+    justify-content:center; color:var(--muted); font-size:.8rem;
+  }
+  .cover-preview img { width:100%; height:100%; object-fit:cover; border-radius:12px; }
+  .lyrics-panel { margin-top:10px; }
+  .lyrics-panel .hint { margin-top:4px; }
+
+  /* Publish modals */
+  .modal-backdrop {
+    position:fixed; inset:0; z-index:9000; background:#000c;
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  .modal-backdrop.open { display:flex; }
+  .modal {
+    background:var(--card); border:1px solid var(--neon);
+    border-radius:16px; padding:20px; width:100%; max-width:420px;
+  }
+  .modal h3 { color:var(--neon); margin:0 0 12px; font-size:1rem; text-align:center; }
+  .dest-option {
+    background:var(--bg2); border:2px solid var(--line2); border-radius:12px;
+    padding:16px; margin:8px 0; text-align:center; cursor:pointer; font-weight:800;
+    font-size:1rem;
+  }
+  .dest-option:hover, .dest-option:focus { border-color:var(--neon); background:#16241a; }
+
+  /* Toast notifications (two separate messages) */
+  #toast {
+    position:fixed; left:12px; right:12px; bottom:16px; z-index:9500;
+    background:#0c2a0c; border:2px solid var(--neon); border-radius:14px;
+    padding:16px; color:var(--ok); font-weight:800; font-size:.95rem;
+    text-align:center; box-shadow:0 4px 20px #0008;
+    display:none;
+  }
+  #toast.show { display:block; }
+  #toast.error { background:#2a0c0c; border-color:var(--fail); color:var(--fail); }
+
+  /* Storage overview */
+  .storage-card { margin-bottom:10px; }
+  .bucket-line { display:flex; justify-content:space-between; gap:8px;
+    padding:6px 0; border-bottom:1px solid var(--line); font-size:.88rem; }
+  .bucket-line:last-child { border-bottom:0; }
+  .bucket-line .k { color:var(--muted); }
+  .bucket-line .v { text-align:right; word-break:break-word; }
+  .history-source { font-size:.75rem; color:var(--muted); margin:6px 0 2px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; }
+  .history-entry { border:1px solid var(--line); border-radius:10px; padding:10px; margin:6px 0;
+    background:var(--bg2); font-size:.85rem; }
+  .history-entry .htitle { font-weight:800; color:var(--neon); }
+  .history-entry .hmeta { color:var(--muted); font-size:.78rem; margin-top:2px; }
+
+  /* Log */
+  #log { max-height:340px; overflow:auto; background:var(--bg2); border:1px solid var(--line);
+    border-radius:10px; padding:10px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space:pre-wrap; word-break:break-word; }
   .log-line { padding:1px 0; }
   .log-line.PASS { color:#7be0a4; }
   .log-line.FAIL { color:#ff8a7a; }
   .log-line.WARN { color:#ffd166; }
   .log-line.INFO { color:#9aa6b2; }
   .log-line.PENDING { color:#5dade2; }
-  .log-line.SKIPPED { color:#7a8390; }
-  .log-line.BLOCKED { color:#c98adf; }
-  details { margin-top:8px; background:#0f1419; border:1px solid var(--line);
-            border-radius:9px; padding:9px; }
-  summary { cursor:pointer; font-weight:700; font-size:.84rem; }
-  .pill { display:inline-block; padding:1px 6px; border-radius:4px;
-          background:#232a33; font-size:.7rem; margin-left:4px; }
-  .lyrics-tabs { display:flex; gap:6px; margin-top:6px; }
-  .lyrics-tabs button { width:auto; padding:6px 10px; font-size:.78rem; margin:0; }
-  .lyrics-tabs button.active { background:#1f6feb; border-color:#1f6feb; }
-  .lyrics-panel { display:none; }
-  .lyrics-panel.active { display:block; }
-  .json-result { font-size:.78rem; margin-top:4px; }
-  @media (max-width:520px) { body { padding:10px 9px 34px; } .card { padding:11px; } }
+
+  @media (min-width:900px) {
+    .two-col { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  }
 </style>
 </head>
 <body>
 
-<h1>VIC-SOUND Publishing Test</h1>
-<p class="hint">Private testing page. Does not modify production Creator or Listener. Every status reflects a real operation result, not a request sent.</p>
-
-<!-- ============ AUTH ============ -->
-<div class="card">
-  <h2>01 — Creator authentication</h2>
-  <label for="pw">Creator password (never stored, never logged)</label>
-  <input id="pw" type="password" autocomplete="off" placeholder="CREATOR_ACCESS_PASSWORD">
-  <button id="btnAuth" class="secondary">Check authentication</button>
-  <div id="authStatus" class="status NOT_TESTED">Not checked.</div>
-</div>
-
-<!-- ============ STORAGE DIAGNOSTIC (kept) ============ -->
-<div class="card">
-  <h2>02 — IDrive storage diagnostic (unchanged)</h2>
-  <p class="hint">Confirms IDrive is healthy before the publishing test. Same tests that passed previously.</p>
-  <button id="btnStorageDiag" class="secondary">Run storage diagnostic (both buckets)</button>
-  <div id="storageDiagStatus" class="status NOT_TESTED">Not tested.</div>
-</div>
-
-<!-- ============ RELEASE FORM ============ -->
-<div class="card">
-  <h2>03 — Release information</h2>
-  <div class="row">
-    <div><label>Release title *</label><input id="rTitle" placeholder="Required"></div>
-    <div><label>Artist *</label><input id="rArtist" placeholder="Required"></div>
+<!-- ============ LOGIN OVERLAY ============ -->
+<div id="loginOverlay">
+  <div id="loginBox">
+    <h2>VIC-SOUND Creator Catalog</h2>
+    <label for="pw">Creator password</label>
+    <input id="pw" type="password" autocomplete="off" placeholder="CREATOR_ACCESS_PASSWORD">
+    <button id="btnLogin">Verify</button>
+    <div id="loginStatus" class="status NOT_TESTED">Enter the Creator password.</div>
   </div>
-  <div class="row">
-    <div>
-      <label>Release type *</label>
-      <select id="rType">
-        <option value="single">Single</option>
-        <option value="ep">EP</option>
-        <option value="album">Album</option>
-      </select>
+</div>
+
+<!-- ============ MAIN APP (hidden until login) ============ -->
+<div id="app" style="display:none">
+
+  <h1>VIC-SOUND Creator</h1>
+  <div class="container">
+
+    <!-- Upload -->
+    <div class="card">
+      <h2>Upload Music</h2>
+      <button id="btnUpload">Upload Music</button>
+      <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" multiple hidden>
+      <p class="hint">Select one or more audio files. Files are added to the list below and are not uploaded until you press Publish.</p>
+      <p class="hint" id="uploadSummary">No tracks selected.</p>
     </div>
-    <div><label>Release date</label><input id="rDate" type="date"></div>
-    <div>
-      <label>Publishing destination *</label>
-      <select id="rDest">
-        <option value="home">Home</option>
-        <option value="latest">Latest</option>
-      </select>
+
+    <!-- Track list + shared edit panel -->
+    <div class="card">
+      <h2>Tracks</h2>
+      <p class="hint">Tap a track to edit it. Only one editor is shown at a time.</p>
+      <div id="trackList" class="track-list"></div>
+      <p class="hint" id="trackHint" style="margin-top:10px">No tracks yet.</p>
     </div>
+
+    <div id="editPanel" class="card">
+      <h2>Edit Track</h2>
+      <p class="hint" id="editWhich">Editing: —</p>
+      <label>Title</label>
+      <input id="eTitle">
+      <label>Artist</label>
+      <input id="eArtist">
+      <label>Cover image (JPEG, PNG or WebP)</label>
+      <input id="eCover" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+      <div class="cover-preview" id="eCoverPreview">No cover</div>
+
+      <div class="lyrics-panel">
+        <label>Lyrics (plain text or display of imported JSON)</label>
+        <textarea id="eLyricsText" placeholder="Type or paste lyrics. If you import JSON, the words are displayed here."></textarea>
+        <label>Import timestamped lyrics JSON</label>
+        <input id="eLyricsJson" type="file" accept=".json,application/json">
+        <p class="hint" id="eLyricsHint">No JSON imported.</p>
+        <p class="hint" id="eLyricsWarn"></p>
+      </div>
+    </div>
+
+    <!-- Release settings -->
+    <div class="card">
+      <h2>Release Settings</h2>
+      <label>Release title</label>
+      <input id="rTitle" placeholder="Defaults to first track title">
+      <div class="row">
+        <div><label>Artist</label><input id="rArtist" placeholder="Defaults to first track artist"></div>
+        <div><label>Release date</label><input id="rDate" type="date"></div>
+      </div>
+      <div class="row">
+        <div><label>Genre</label><input id="rGenre" placeholder="e.g. Afrobeats"></div>
+        <div><label>Mood</label><input id="rMood" placeholder="e.g. Energetic"></div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Release type</label>
+          <select id="rType" disabled><option value="">—</option></select>
+        </div>
+        <div>
+          <label>Release cover (optional)</label>
+          <input id="rCover" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+        </div>
+      </div>
+      <label>Description</label>
+      <textarea id="rDesc" placeholder="Optional"></textarea>
+    </div>
+
+    <!-- Publish -->
+    <div class="card">
+      <h2>Publish</h2>
+      <button id="btnPublish" disabled>Publish</button>
+      <div id="publishStatus" class="status NOT_TESTED">Not tested.</div>
+    </div>
+
+    <!-- Storage overview -->
+    <div class="card storage-card">
+      <h2>Storage — Music</h2>
+      <div id="musicStorageBody" class="hint">Not checked.</div>
+    </div>
+    <div class="card storage-card">
+      <h2>Storage — Cover</h2>
+      <div id="coverStorageBody" class="hint">Not checked.</div>
+    </div>
+    <div class="card storage-card">
+      <h2>Publishing History</h2>
+      <div id="historyBody" class="hint">No history yet.</div>
+    </div>
+
+    <!-- Log -->
+    <div class="card">
+      <h2>Diagnostic Log</h2>
+      <div id="log"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="secondary" id="btnCopyLogs">Copy Logs</button>
+        <button class="secondary" id="btnDownloadLogs">Download Logs</button>
+        <button class="secondary" id="btnClearLogs">Clear Logs</button>
+      </div>
+    </div>
+
   </div>
-  <div class="row">
-    <div><label>Genre</label><input id="rGenre" placeholder="e.g. Afrobeats"></div>
-    <div><label>Mood</label><input id="rMood" placeholder="e.g. Energetic"></div>
-  </div>
-  <label for="rDesc">Description (optional)</label>
-  <textarea id="rDesc" placeholder="Release description"></textarea>
-  <label for="rCover">Release cover artwork (JPEG, PNG or WebP, max 10 MB)</label>
-  <input id="rCover" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
-  <p id="rCoverInfo" class="hint">No cover selected.</p>
 </div>
 
-<!-- ============ TRACKS ============ -->
-<div class="card">
-  <h2>04 — Tracks</h2>
-  <p class="hint">Single: 1 track. EP/Album: multiple tracks, same release, separate song records.</p>
-  <div id="tracksContainer"></div>
-  <button id="btnAddTrack" class="secondary">Add track</button>
-  <p class="hint" id="trackCountHint">0 tracks.</p>
-</div>
-
-<!-- ============ PUBLISH ============ -->
-<div class="card">
-  <h2>05 — Publish (draft test release)</h2>
-  <p class="hint">Creates draft records in Supabase and uploads to the IDrive test-publish namespace. Fingerprint status is set to "not_required" for draft. Nothing goes public.</p>
-  <button id="btnPublish">Upload, save and verify</button>
-  <div id="publishStatus" class="status NOT_TESTED">Not tested.</div>
-</div>
-
-<!-- ============ READ-BACK ============ -->
-<div class="card">
-  <h2>06 — Read-back</h2>
-  <p class="hint">Fetches the saved release and songs from the APIs and compares returned values to what was submitted.</p>
-  <button id="btnReadBack" class="secondary" disabled>Read back saved records</button>
-  <div id="readBackStatus" class="status NOT_TESTED">Not tested.</div>
-</div>
-
-<!-- ============ CLEANUP ============ -->
-<div class="card">
-  <h2>07 — Cleanup of IDrive test objects</h2>
-  <p class="hint">Deletes only the IDrive objects created under test-publish/. Database records are NOT deleted (no DELETE exists on api/releases.js or api/songs.js). Log the release ID and song IDs for manual cleanup in Supabase.</p>
-  <button id="btnCleanupIdrive" class="danger" disabled>Delete IDrive test objects</button>
-  <div id="cleanupStatus" class="status NOT_TESTED">Nothing to delete.</div>
-</div>
-
-<!-- ============ LOG ============ -->
-<div class="card">
-  <h2>08 — Diagnostic log</h2>
-  <div id="log" class="log"></div>
-  <div class="row" style="margin-top:8px">
-    <button id="btnCopy" class="secondary">Copy logs</button>
-    <button id="btnDownload" class="secondary">Download logs</button>
-    <button id="btnClear" class="secondary">Clear logs</button>
+<!-- ============ DESTINATION MODAL ============ -->
+<div id="destModal" class="modal-backdrop">
+  <div class="modal">
+    <h3>Choose Publishing Destination</h3>
+    <div class="dest-option" data-dest="home" tabindex="0">Home</div>
+    <div class="dest-option" data-dest="latest" tabindex="0">Latest</div>
+    <button class="secondary" id="btnDestCancel">Cancel</button>
   </div>
 </div>
+
+<!-- ============ PASSWORD MODAL ============ -->
+<div id="pwModal" class="modal-backdrop">
+  <div class="modal">
+    <h3>Confirm Creator Password</h3>
+    <label>Creator password</label>
+    <input id="pwModalInput" type="password" autocomplete="off">
+    <div class="row">
+      <button id="btnPwVerify">Verify</button>
+      <button class="secondary" id="btnPwCancel">Cancel</button>
+    </div>
+    <div id="pwModalStatus" class="status NOT_TESTED">Not verified.</div>
+  </div>
+</div>
+
+<!-- ============ TOAST ============ -->
+<div id="toast"></div>
 
 <script>
 (function () {
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var logEntries = [];
 
-  var attempt = {
-    releaseId: null,
-    release: null,
-    songs: [],          // [{ songId, idriveKey, title }]
-    storage: { coverKey: null, audioKeys: {} },
-    submitted: null     // snapshot of what was submitted, for read-back compare
+  var state = {
+    authed: false,
+    pw: null,                 // kept in memory during the session only
+    tracks: [],               // [{ id, title, artist, file, coverFile, coverPreviewUrl, lyricsText, lyricsJson, lyricsFormat }]
+    selectedTrackId: null,
+    publishHistory: [],       // [{ releaseId, title, type, date, destination, trackCount, songIds, when }]
+    logEntries: [],
+    bucketInfo: { musicBucketName: null, coversBucketName: null }
   };
+  var trackSeq = 0;
 
+  /* ---------- LOG ---------- */
   function now() { return new Date().toISOString(); }
-
-  function log(stage, trackName, status, message) {
-    logEntries.push({ time: now(), stage: stage, track: trackName || "-", status: status, message: message });
+  function log(stage, who, status, message) {
+    state.logEntries.push({ time: now(), stage: stage, who: who || "-", status: status, message: message });
     renderLog();
   }
-
   function renderLog() {
     var el = $("log");
     el.innerHTML = "";
-    for (var i = 0; i < logEntries.length; i++) {
-      var e = logEntries[i];
+    for (var i = 0; i < state.logEntries.length; i++) {
+      var e = state.logEntries[i];
       var div = document.createElement("div");
       div.className = "log-line " + e.status;
-      div.textContent = "[" + e.time + "] [" + e.stage + "] [" + e.track + "] " + e.status + ": " + e.message;
+      div.textContent = "[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message;
       el.appendChild(div);
     }
     el.scrollTop = el.scrollHeight;
+  }
+
+  function toast(message, isError) {
+    var t = $("toast");
+    t.textContent = message;
+    t.className = isError ? "show error" : "show";
+    clearTimeout(toast._h);
+    toast._h = setTimeout(function () { t.className = ""; }, 4500);
   }
 
   function setStatus(id, text, status) {
@@ -205,11 +340,11 @@
     el.className = "status " + status;
   }
 
+  /* ---------- API HELPERS ---------- */
   function apiCall(action, payload) {
-    var pw = $("pw").value;
     return fetch("/api/idrive-lab-storage", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-creator-password": pw },
+      headers: { "Content-Type": "application/json", "x-creator-password": state.pw || "" },
       body: JSON.stringify(Object.assign({ action: action }, payload || {}))
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {
@@ -220,14 +355,11 @@
     });
   }
 
-  function creatorCall(path, method, body) {
-    var pw = $("pw").value;
+  function creatorCall(path, method, body, pwOverride) {
+    var pw = pwOverride || state.pw || "";
     var headers = { "x-creator-password": pw };
     var opts = { method: method, headers: headers };
-    if (body !== undefined) {
-      headers["Content-Type"] = "application/json";
-      opts.body = JSON.stringify(body);
-    }
+    if (body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         return { ok: res.ok, status: res.status, data: data };
@@ -237,157 +369,72 @@
     });
   }
 
-  /* ---------- 01 AUTH ---------- */
-  function checkAuth() {
-    if (!$("pw").value) { setStatus("authStatus", "Enter the Creator password first.", "FAIL"); return; }
-    setStatus("authStatus", "Checking…", "PENDING");
-    log("auth", "-", "INFO", "checking creator password via config-status");
-    apiCall("config-status", {}).then(function (r) {
-      if (r.ok) {
-        setStatus("authStatus", "PASS — Creator password accepted.", "PASS");
-        log("auth", "-", "PASS", "creator password accepted");
-      } else if (r.status === 401) {
-        setStatus("authStatus", "FAIL — Creator password rejected.", "FAIL");
-        log("auth", "-", "FAIL", "HTTP 401 creator password rejected");
-      } else {
-        setStatus("authStatus", "WARN — " + (r.error || "unknown"), "WARN");
-        log("auth", "-", "WARN", r.error || "unknown auth failure");
-      }
-    });
-  }
-
-  /* ---------- 02 STORAGE DIAGNOSTIC ---------- */
-  function runStorageDiagnostic() {
-    setStatus("storageDiagStatus", "Running storage diagnostic…", "PENDING");
-    log("storage-diag", "-", "INFO", "starting IDrive round-trip on both buckets");
-    var results = [];
-    ["music", "cover"].forEach(function (asset) {
-      results.push(apiCall("server-test", { asset: asset }).then(function (r) {
-        var label = asset === "music" ? "music" : "covers";
-        if (!r.ok) {
-          log("storage-diag", label, "FAIL", "server-test: " + (r.error || "unknown"));
-          return false;
+  /* ---------- LOGIN ---------- */
+  $("btnLogin").addEventListener("click", function () {
+    var pw = $("pw").value;
+    if (!pw) { setStatus("loginStatus", "Enter the Creator password.", "FAIL"); return; }
+    setStatus("loginStatus", "Verifying…", "PENDING");
+    fetch("/api/idrive-lab-storage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-creator-password": pw },
+      body: JSON.stringify({ action: "config-status" })
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok) {
+          var err = body.error || ("HTTP " + res.status);
+          setStatus("loginStatus", "FAIL — " + err, "FAIL");
+          log("login", "-", "FAIL", err);
+          return;
         }
-        var stages = r.data.results || [];
-        var allPass = true;
-        stages.forEach(function (stage) {
-          if (stage.status === "FAIL") allPass = false;
-          var detail = stage.detail || "";
-          var errText = stage.error
-            ? " (" + (stage.error.name || "") + ": " + (stage.error.message || "") +
-              (stage.error.httpStatus ? " HTTP " + stage.error.httpStatus : "") + ")"
-            : "";
-          log("storage-diag", label, stage.status, stage.stage + (detail ? " — " + detail : "") + errText);
-        });
-        return allPass;
-      }));
+        state.authed = true;
+        state.pw = pw;
+        state.bucketInfo.musicBucketName = body.musicBucketName || null;
+        state.bucketInfo.coversBucketName = body.coversBucketName || null;
+        $("loginOverlay").style.display = "none";
+        $("app").style.display = "block";
+        log("login", "-", "PASS", "creator password accepted; config-status 200");
+        log("config", "-", "INFO", "musicBucket=" + (state.bucketInfo.musicBucketName || "missing") +
+          "; coversBucket=" + (state.bucketInfo.coversBucketName || "missing"));
+        refreshStorageOverview();
+        refreshHistory();
+        updateReleaseTypeOptions();
+      });
+    }).catch(function (err) {
+      setStatus("loginStatus", "FAIL — " + err.name + ": " + err.message, "FAIL");
+      log("login", "-", "FAIL", err.name + ": " + err.message);
     });
-    Promise.all(results).then(function (arr) {
-      var ok = arr.every(Boolean);
-      setStatus("storageDiagStatus", ok ? "PASS — both buckets round-tripped." : "FAIL — see log.", ok ? "PASS" : "FAIL");
-    });
-  }
+  });
 
-  /* ---------- 04 TRACKS ---------- */
-  var trackSeq = 0;
-  function addTrackRow() {
-    trackSeq++;
-    var id = "t" + trackSeq;
-    var row = document.createElement("div");
-    row.className = "track-row";
-    row.setAttribute("data-track-id", id);
-    row.innerHTML =
-      '<h4>Track <span class="track-index"></span></h4>' +
-      '<label>Title *</label><input class="t-title" placeholder="Required">' +
-      '<div class="row">' +
-        '<div><label>Artist</label><input class="t-artist" placeholder="Defaults to release artist"></div>' +
-        '<div><label>Track #</label><input class="t-num" type="number" min="1"></div>' +
-        '<div><label>Disc #</label><input class="t-disc" type="number" min="1" value="1"></div>' +
-      '</div>' +
-      '<label>Audio file (max 100 MB)</label>' +
-      '<input class="t-audio" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm">' +
-      '<p class="hint t-audio-info">No file selected.</p>' +
-      '<div class="lyrics-tabs">' +
-        '<button type="button" class="tab-plain active">Plain text</button>' +
-        '<button type="button" class="tab-json">Timestamped JSON</button>' +
-      '</div>' +
-      '<div class="lyrics-panel panel-plain active">' +
-        '<label>Lyrics (plain text)</label>' +
-        '<textarea class="t-lyrics-plain" placeholder="Full lyrics text (unsynchronised)"></textarea>' +
-      '</div>' +
-      '<div class="lyrics-panel panel-json">' +
-        '<label>Timestamped JSON (Listener-compatible)</label>' +
-        '<textarea class="t-lyrics-json" placeholder=\'{"words":[{"start":0.52,"end":0.91,"text":"Hello"}]}\'></textarea>' +
-        '<button type="button" class="secondary t-validate-json">Validate JSON</button>' +
-        '<button type="button" class="secondary t-import-json">Import JSON file</button>' +
-        '<input type="file" class="t-json-file" accept=".json,application/json" hidden>' +
-        '<p class="hint json-result">No JSON imported or validated.</p>' +
-      '</div>' +
-      '<button type="button" class="secondary t-remove">Remove track</button>';
+  /* ---------- TRACK MANAGEMENT ---------- */
+  $("btnUpload").addEventListener("click", function () { $("fileInput").click(); });
 
-    $("tracksContainer").appendChild(row);
-
-    var audioInput = row.querySelector(".t-audio");
-    var audioInfo = row.querySelector(".t-audio-info");
-    audioInput.addEventListener("change", function () {
-      var f = audioInput.files && audioInput.files[0];
-      if (!f) { audioInfo.textContent = "No file selected."; return; }
-      audioInfo.textContent = f.name + " · " + fmtBytes(f.size) + " · " + (f.type || "(no MIME)");
-    });
-
-    var tabPlain = row.querySelector(".tab-plain");
-    var tabJson = row.querySelector(".tab-json");
-    var panelPlain = row.querySelector(".panel-plain");
-    var panelJson = row.querySelector(".panel-json");
-    tabPlain.addEventListener("click", function () {
-      tabPlain.classList.add("active"); tabJson.classList.remove("active");
-      panelPlain.classList.add("active"); panelJson.classList.remove("active");
-    });
-    tabJson.addEventListener("click", function () {
-      tabJson.classList.add("active"); tabPlain.classList.remove("active");
-      panelJson.classList.add("active"); panelPlain.classList.remove("active");
-    });
-
-    var jsonResult = row.querySelector(".json-result");
-    var jsonText = row.querySelector(".t-lyrics-json");
-    row.querySelector(".t-validate-json").addEventListener("click", function () {
-      var v = validateLyricsJson(jsonText.value);
-      jsonResult.textContent = v.message;
-      jsonResult.style.color = v.ok ? "#7be0a4" : "#ff8a7a";
-    });
-
-    var jsonFile = row.querySelector(".t-json-file");
-    row.querySelector(".t-import-json").addEventListener("click", function () {
-      jsonFile.click();
-    });
-    jsonFile.addEventListener("change", function () {
-      var f = jsonFile.files && jsonFile.files[0];
-      if (!f) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        jsonText.value = String(reader.result || "");
-        var v = validateLyricsJson(jsonText.value);
-        jsonResult.textContent = v.message;
-        jsonResult.style.color = v.ok ? "#7be0a4" : "#ff8a7a";
+  $("fileInput").addEventListener("change", function () {
+    var files = $("fileInput").files;
+    if (!files || !files.length) return;
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var title = f.name.replace(/\.[^.]+$/, "");
+      var t = {
+        id: "t" + (++trackSeq),
+        title: title,
+        artist: "",
+        file: f,
+        coverFile: null,
+        coverPreviewUrl: null,
+        lyricsText: "",
+        lyricsJson: null,
+        lyricsFormat: null
       };
-      reader.readAsText(f);
-    });
-
-    row.querySelector(".t-remove").addEventListener("click", function () {
-      row.parentNode.removeChild(row);
-      refreshTrackIndices();
-    });
-
-    refreshTrackIndices();
-  }
-
-  function refreshTrackIndices() {
-    var rows = $("tracksContainer").querySelectorAll(".track-row");
-    for (var i = 0; i < rows.length; i++) {
-      rows[i].querySelector(".track-index").textContent = (i + 1);
+      state.tracks.push(t);
+      log("upload", title, "INFO", "added " + f.name + " (" + fmtBytes(f.size) + ")");
     }
-    $("trackCountHint").textContent = rows.length + " track(s).";
-  }
+    $("fileInput").value = "";
+    renderTrackList();
+    updateReleaseTypeOptions();
+    if (!state.selectedTrackId && state.tracks.length) {
+      selectTrack(state.tracks[0].id);
+    }
+  });
 
   function fmtBytes(b) {
     if (b >= 1048576) return (b/1048576).toFixed(2) + " MB";
@@ -395,474 +442,38 @@
     return b + " B";
   }
 
-  /* ---------- LISTENER-COMPATIBLE LYRICS JSON VALIDATION ---------- */
-  // Matches the parseLyrics(song) structure in test-.h:
-  //   - root is an array of word objects, OR an object with a "words" array
-  //   - each word has start & end (seconds) and text (or word)
-  //   - alternatives: startTime, start_time, endTime, end_time, word
-  function validateLyricsJson(text) {
-    if (!text || !text.trim()) {
-      return { ok: false, message: "Empty. Nothing to validate." };
-    }
-    var parsed;
-    try { parsed = JSON.parse(text); }
-    catch (e) { return { ok: false, message: "Invalid JSON: " + e.message }; }
-
-    var words;
-    if (Array.isArray(parsed)) words = parsed;
-    else if (parsed && typeof parsed === "object" && Array.isArray(parsed.words)) words = parsed.words;
-    else return { ok: false, message: 'Must be an array of words, or an object with a "words" array.' };
-
-    if (words.length === 0) return { ok: false, message: "No words in the array." };
-
-    var errors = [];
-    for (var i = 0; i < words.length; i++) {
-      var w = words[i];
-      if (!w || typeof w !== "object") { errors.push("word " + i + " is not an object"); continue; }
-      var s = pick(w, ["start", "startTime", "start_time"]);
-      var e = pick(w, ["end", "endTime", "end_time"]);
-      var t = pick(w, ["text", "word"]);
-      if (typeof s !== "number" || typeof e !== "number") {
-        errors.push("word " + i + ": start/end must be numbers (seconds)");
-      } else if (e < s) {
-        errors.push("word " + i + ": end < start");
-      }
-      if (typeof t !== "string" || !t.length) {
-        errors.push("word " + i + ": text/word must be a non-empty string");
-      }
-      if (errors.length > 5) { errors.push("(more errors…)"); break; }
-    }
-    if (errors.length) return { ok: false, message: errors.join("; ") };
-
-    var sizeBytes = new Blob([text]).size;
-    if (sizeBytes > 100000) {
-      return { ok: false, message: "JSON is " + sizeBytes + " bytes; api/songs.js limit is 100 KB." };
-    }
-    return { ok: true, message: "Valid — " + words.length + " words, " + sizeBytes + " bytes.", parsed: parsed };
+  function findTrack(id) {
+    for (var i = 0; i < state.tracks.length; i++) if (state.tracks[i].id === id) return state.tracks[i];
+    return null;
   }
 
-  function pick(obj, keys) {
-    for (var i = 0; i < keys.length; i++) {
-      if (Object.prototype.hasOwnProperty.call(obj, keys[i])) return obj[keys[i]];
-    }
-    return undefined;
-  }
-
-  function collectTracks() {
-    var rows = $("tracksContainer").querySelectorAll(".track-row");
-    var out = [];
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i];
-      var plain = r.querySelector(".t-lyrics-plain").value;
-      var json = r.querySelector(".t-lyrics-json").value;
-      var useJson = json.trim().length > 0;
-      out.push({
-        index: i + 1,
-        title: r.querySelector(".t-title").value.trim(),
-        artist: r.querySelector(".t-artist").value.trim() || $("rArtist").value.trim(),
-        trackNumber: Number(r.querySelector(".t-num").value) || (i + 1),
-        discNumber: Number(r.querySelector(".t-disc").value) || 1,
-        file: r.querySelector(".t-audio").files && r.querySelector(".t-audio").files[0] || null,
-        lyricsPlain: plain,
-        lyricsJsonText: json,
-        useJson: useJson
-      });
-    }
-    return out;
-  }
-
-  /* ---------- 05 PUBLISH ---------- */
-  async function publish() {
-    if (!$("pw").value) { setStatus("publishStatus", "Enter the Creator password first.", "FAIL"); return; }
-    var releaseTitle = $("rTitle").value.trim();
-    var releaseArtist = $("rArtist").value.trim();
-    if (!releaseTitle) { setStatus("publishStatus", "FAIL — release title is required.", "FAIL"); return; }
-    if (!releaseArtist) { setStatus("publishStatus", "FAIL — release artist is required.", "FAIL"); return; }
-
-    var tracks = collectTracks();
-    if (tracks.length === 0) { setStatus("publishStatus", "FAIL — add at least one track.", "FAIL"); return; }
-    for (var i = 0; i < tracks.length; i++) {
-      if (!tracks[i].title) { setStatus("publishStatus", "FAIL — track " + (i+1) + " title is required.", "FAIL"); return; }
-      if (!tracks[i].file) { setStatus("publishStatus", "FAIL — track " + (i+1) + " audio file is required.", "FAIL"); return; }
-      if (tracks[i].useJson) {
-        var v = validateLyricsJson(tracks[i].lyricsJsonText);
-        if (!v.ok) { setStatus("publishStatus", "FAIL — track " + (i+1) + " JSON lyrics invalid: " + v.message, "FAIL"); return; }
-      }
-    }
-    var coverFile = $("rCover").files && $("rCover").files[0] || null;
-
-    attempt = { releaseId: null, release: null, songs: [], storage: { coverKey: null, audioKeys: {} }, submitted: null };
-
-    setStatus("publishStatus", "Publishing…", "PENDING");
-    $("btnPublish").disabled = true;
-    $("btnReadBack").disabled = true;
-    $("btnCleanupIdrive").disabled = true;
-
-    try {
-      log("publish", "-", "INFO",
-        "start; releaseType=" + $("rType").value + "; destination=" + $("rDest").value +
-        "; tracks=" + tracks.length + "; cover=" + (coverFile ? "yes" : "no"));
-
-      // Cover
-      var coverKey = null;
-      if (coverFile) {
-        var coverExt = fileExt(coverFile.name);
-        if (["jpg","jpeg","png","webp"].indexOf(coverExt) === -1) throw new Error("Cover extension not supported: " + coverExt);
-        var coverMime = coverFile.type || (coverExt === "png" ? "image/png" : coverExt === "webp" ? "image/webp" : "image/jpeg");
-        var coverPrep = await apiCall("publish-prepare", { asset: "cover", ext: coverExt, contentType: coverMime, sizeBytes: coverFile.size });
-        if (!coverPrep.ok || !coverPrep.data.putUrl) throw new Error("publish-prepare cover failed: " + (coverPrep.error || "no putUrl"));
-        log("publish", "cover", "INFO", "prepared cover; key=" + coverPrep.data.key);
-        var coverPut = await browserPut(coverPrep.data.putUrl, coverMime, coverFile);
-        log("publish", "cover", coverPut.ok ? "PASS" : "FAIL", "browser PUT: " + coverPut.detail);
-        if (!coverPut.ok) throw new Error("cover browser PUT failed: " + coverPut.detail);
-        var coverVerify = await apiCall("publish-verify", { asset: "cover", key: coverPrep.data.key, expectedSizeBytes: coverFile.size, expectedContentType: coverMime });
-        if (!coverVerify.ok || !coverVerify.data.exists) throw new Error("cover publish-verify failed: " + (coverVerify.error || "object not found"));
-        if (coverVerify.data.sizeMatch === false) throw new Error("cover size mismatch: expected " + coverFile.size + ", got " + coverVerify.data.contentLength);
-        coverKey = coverPrep.data.key;
-        attempt.storage.coverKey = coverKey;
-        log("publish", "cover", "PASS", "verified; size=" + coverVerify.data.contentLength + "; type=" + coverVerify.data.contentType);
-      } else {
-        log("publish", "cover", "SKIPPED", "no cover file provided");
-      }
-
-      // Tracks
-      var uploadedTracks = [];
-      for (var ti = 0; ti < tracks.length; ti++) {
-        var t = tracks[ti];
-        var label = "track " + (ti+1) + " — " + t.title;
-        var ext = fileExt(t.file.name);
-        if (["mp3","wav","m4a","aac","ogg","flac","webm"].indexOf(ext) === -1) {
-          throw new Error("Track " + (ti+1) + " extension not supported: " + ext);
-        }
-        var mime = t.file.type || defaultAudioMime(ext);
-        log("publish", label, "INFO", "preparing audio; ext=" + ext + "; size=" + t.file.size + "; mime=" + mime);
-        var prep = await apiCall("publish-prepare", { asset: "music", ext: ext, contentType: mime, sizeBytes: t.file.size });
-        if (!prep.ok || !prep.data.putUrl) throw new Error("Track " + (ti+1) + " publish-prepare failed: " + (prep.error || "no putUrl"));
-        log("publish", label, "INFO", "prepared audio; key=" + prep.data.key);
-        var put = await browserPut(prep.data.putUrl, mime, t.file);
-        log("publish", label, put.ok ? "PASS" : "FAIL", "browser PUT: " + put.detail);
-        if (!put.ok) throw new Error("Track " + (ti+1) + " browser PUT failed: " + put.detail);
-        var verify = await apiCall("publish-verify", { asset: "music", key: prep.data.key, expectedSizeBytes: t.file.size, expectedContentType: mime });
-        if (!verify.ok || !verify.data.exists) throw new Error("Track " + (ti+1) + " publish-verify failed: " + (verify.error || "object not found"));
-        if (verify.data.sizeMatch === false) throw new Error("Track " + (ti+1) + " size mismatch: expected " + t.file.size + ", got " + verify.data.contentLength);
-        log("publish", label, "PASS", "verified; size=" + verify.data.contentLength + "; type=" + verify.data.contentType);
-
-        var lyricsPayload = {};
-        if (t.useJson) {
-          var parsed = JSON.parse(t.lyricsJsonText);
-          lyricsPayload.synced_lyrics = parsed;
-          lyricsPayload.lyrics_format = "json";
-          // Optionally also store plain readable version in lyrics field.
-          if (t.lyricsPlain.trim()) lyricsPayload.lyrics = t.lyricsPlain;
-        } else if (t.lyricsPlain.trim()) {
-          lyricsPayload.lyrics = t.lyricsPlain;
-          lyricsPayload.lyrics_format = "plain_text";
-        } else {
-          lyricsPayload.lyrics_format = null;
-        }
-
-        uploadedTracks.push({
-          title: t.title,
-          artist: t.artist,
-          trackNumber: t.trackNumber,
-          discNumber: t.discNumber,
-          key: prep.data.key,
-          mime: mime,
-          size: t.file.size,
-          lyricsPayload: lyricsPayload,
-          lyricsOriginal: { useJson: t.useJson, json: t.lyricsJsonText, plain: t.lyricsPlain }
-        });
-      }
-
-      // Release payload — draft, fingerprint_status not_required
-      var releasePayload = {
-        title: releaseTitle,
-        artist: releaseArtist,
-        release_type: $("rType").value,
-        release_date: $("rDate").value || null,
-        genre: $("rGenre").value || null,
-        mood: $("rMood").value || null,
-        description: $("rDesc").value || null,
-        publish_destination: $("rDest").value,
-        cover_storage_key: coverKey,
-        status: "draft",
-        fingerprint_status: "not_required"
-      };
-      log("publish", "-", "INFO", "POST /api/releases; status=draft; destination=" + releasePayload.publish_destination);
-      var releaseRes = await creatorCall("/api/releases", "POST", { release: releasePayload });
-      if (!releaseRes.ok || !releaseRes.data.release || !releaseRes.data.release.id) {
-        throw new Error("release POST failed: " + (releaseRes.data.error || releaseRes.error || ("HTTP " + releaseRes.status)));
-      }
-      attempt.releaseId = releaseRes.data.release.id;
-      attempt.release = releaseRes.data.release;
-      log("publish", "-", "PASS", "release created id=" + attempt.releaseId);
-
-      // Songs — one per track, all linked to the same release_id
-      for (var si = 0; si < uploadedTracks.length; si++) {
-        var a = uploadedTracks[si];
-        var label2 = "song " + (si+1) + " — " + a.title;
-        var songPayload = {
-          title: a.title,
-          artist: a.artist,
-          release_id: attempt.releaseId,
-          track_number: a.trackNumber,
-          disc_number: a.discNumber,
-          audio_storage_key: a.key,
-          cover_storage_key: coverKey,
-          audio_mime_type: a.mime,
-          audio_file_size_bytes: a.size,
-          genre: $("rGenre").value || null,
-          mood: $("rMood").value || null,
-          release_date: $("rDate").value || null,
-          status: "draft"
-        };
-        if (a.lyricsPayload.lyrics !== undefined) songPayload.lyrics = a.lyricsPayload.lyrics;
-        if (a.lyricsPayload.synced_lyrics !== undefined) songPayload.synced_lyrics = a.lyricsPayload.synced_lyrics;
-        if (a.lyricsPayload.lyrics_format !== undefined) songPayload.lyrics_format = a.lyricsPayload.lyrics_format;
-        log("publish", label2, "INFO", "POST /api/songs");
-        var songRes = await creatorCall("/api/songs", "POST", { song: songPayload });
-        if (!songRes.ok || !songRes.data.song || !songRes.data.song.id) {
-          throw new Error("song " + (si+1) + " POST failed: " + (songRes.data.error || songRes.error || ("HTTP " + songRes.status)));
-        }
-        attempt.songs.push({ songId: songRes.data.song.id, idriveKey: a.key, title: a.title });
-        attempt.storage.audioKeys[si] = a.key;
-        log("publish", label2, "PASS", "song created id=" + songRes.data.song.id);
-      }
-
-      attempt.submitted = {
-        releaseTitle: releaseTitle,
-        releaseArtist: releaseArtist,
-        releaseType: $("rType").value,
-        destination: $("rDest").value,
-        coverKey: coverKey,
-        tracks: uploadedTracks
-      };
-
-      setStatus("publishStatus", "PASS — release and songs saved. Release ID=" + attempt.releaseId + ". Use Read-back to verify.", "PASS");
-      $("btnReadBack").disabled = false;
-      $("btnCleanupIdrive").disabled = false;
-
-      log("publish", "-", "INFO",
-        "NOTE: database records are draft and cannot be deleted from this page — no DELETE on api/releases.js or api/songs.js. " +
-        "Log release ID " + attempt.releaseId + " and song IDs " +
-        attempt.songs.map(function(s){return s.songId;}).join(", ") + " for manual cleanup in Supabase.");
-    } catch (err) {
-      log("publish", "-", "FAIL", err.message || String(err));
-      setStatus("publishStatus", "FAIL — " + (err.message || "unknown"), "FAIL");
-      // Enable cleanup if anything was uploaded
-      if (attempt.storage.coverKey || Object.keys(attempt.storage.audioKeys).length) {
-        $("btnCleanupIdrive").disabled = false;
-      }
-    } finally {
-      $("btnPublish").disabled = false;
-    }
-  }
-
-  function fileExt(name) {
-    var i = name.lastIndexOf(".");
-    return i < 0 ? "" : name.slice(i + 1).toLowerCase();
-  }
-  function defaultAudioMime(ext) {
-    return { mp3:"audio/mpeg", wav:"audio/wav", m4a:"audio/mp4", aac:"audio/aac", ogg:"audio/ogg", flac:"audio/flac", webm:"audio/webm" }[ext] || "application/octet-stream";
-  }
-
-  function browserPut(putUrl, contentType, blob) {
-    return fetch(putUrl, {
-      method: "PUT",
-      headers: { "Content-Type": contentType },
-      body: blob,
-      cache: "no-store"
-    }).then(function (res) {
-      if (res.ok) return { ok: true, status: res.status, detail: "HTTP " + res.status };
-      return res.text().then(function (t) {
-        return { ok: false, status: res.status, detail: "HTTP " + res.status + "; " + t.slice(0,200).replace(/https?:\/\/\S+/g,"[url]") };
-      });
-    }).catch(function (err) {
-      return { ok: false, status: 0, detail: "fetch rejected: " + err.name + ": " + err.message };
-    });
-  }
-
-  /* ---------- 06 READ BACK ---------- */
-  async function readBackNow() {
-    if (!attempt.releaseId) { setStatus("readBackStatus", "No release to read back.", "SKIPPED"); return; }
-    setStatus("readBackStatus", "Reading…", "PENDING");
-    log("read-back", "-", "INFO", "GET /api/releases?id=" + attempt.releaseId);
-    var rr = await creatorCall("/api/releases?id=" + attempt.releaseId, "GET");
-    if (!rr.ok || !rr.data.release) {
-      setStatus("readBackStatus", "FAIL — release read-back failed: " + (rr.data.error || rr.error || ("HTTP " + rr.status)), "FAIL");
-      log("read-back", "-", "FAIL", "release read-back: " + (rr.data.error || rr.error || ("HTTP " + rr.status)));
+  function renderTrackList() {
+    var el = $("trackList");
+    el.innerHTML = "";
+    if (!state.tracks.length) {
+      $("trackHint").textContent = "No tracks yet.";
+      $("uploadSummary").textContent = "No tracks selected.";
       return;
     }
-    var rel = rr.data.release;
-    var relChecks = [
-      ["id", rel.id === attempt.releaseId],
-      ["title", rel.title === attempt.submitted.releaseTitle],
-      ["artist", rel.artist === attempt.submitted.releaseArtist],
-      ["destination", rel.publish_destination === attempt.submitted.destination],
-      ["status", rel.status === "draft"],
-      ["cover_storage_key", !attempt.submitted.coverKey || rel.cover_storage_key === attempt.submitted.coverKey]
-    ];
-    var relOk = relChecks.every(function(c){return c[1];});
-    log("read-back", "release", relOk ? "PASS" : "WARN",
-      "id=" + rel.id + "; mismatches=" + relChecks.filter(function(c){return !c[1];}).map(function(c){return c[0];}).join(","));
-    log("read-back", "release", "INFO", "release ID=" + rel.id + " (record for manual cleanup)");
-
-    var allSongsOk = true;
-    for (var i = 0; i < attempt.songs.length; i++) {
-      var s = attempt.songs[i];
-      log("read-back", s.title, "INFO", "GET /api/songs?id=" + s.songId);
-      var sr = await creatorCall("/api/songs?id=" + s.songId, "GET");
-      if (!sr.ok || !sr.data.song) {
-        allSongsOk = false;
-        log("read-back", s.title, "FAIL", "song read-back: " + (sr.data.error || sr.error || ("HTTP " + sr.status)));
-        continue;
-      }
-      var got = sr.data.song;
-      var submittedTrack = attempt.submitted.tracks[i];
-      var checks = [
-        ["id", got.id === s.songId],
-        ["title", got.title === submittedTrack.title],
-        ["artist", got.artist === submittedTrack.artist],
-        ["track_number", got.track_number === submittedTrack.trackNumber],
-        ["disc_number", got.disc_number === submittedTrack.discNumber],
-        ["release_id", got.release_id === attempt.releaseId],
-        ["audio_storage_key", got.audio_storage_key === submittedTrack.key],
-        ["audio_mime_type", got.audio_mime_type === submittedTrack.mime],
-        ["audio_file_size_bytes", got.audio_file_size_bytes === submittedTrack.size]
-      ];
-      if (submittedTrack.lyricsPayload.synced_lyrics !== undefined) {
-        checks.push(["synced_lyrics", JSON.stringify(got.synced_lyrics) === JSON.stringify(submittedTrack.lyricsPayload.synced_lyrics)]);
-        checks.push(["lyrics_format_json", got.lyrics_format === "json"]);
-      } else if (submittedTrack.lyricsPayload.lyrics !== undefined) {
-        checks.push(["lyrics", got.lyrics === submittedTrack.lyricsPayload.lyrics]);
-      }
-      var ok = checks.every(function(c){return c[1];});
-      if (!ok) allSongsOk = false;
-      log("read-back", s.title, ok ? "PASS" : "WARN",
-        "id=" + got.id + "; mismatches=" + checks.filter(function(c){return !c[1];}).map(function(c){return c[0];}).join(","));
-      log("read-back", s.title, "INFO", "song ID=" + got.id + " (record for manual cleanup)");
-    }
-
-    // IDrive object existence check via publish-verify
-    log("read-back", "-", "INFO", "verifying IDrive objects still exist for read-back keys");
-    if (attempt.submitted.coverKey) {
-      var cv = await apiCall("publish-verify", { asset: "cover", key: attempt.submitted.coverKey });
-      log("read-back", "cover", cv.ok && cv.data.exists ? "PASS" : "FAIL", "IDrive cover exists=" + (cv.ok && cv.data.exists));
-    }
-    for (var k = 0; k < attempt.submitted.tracks.length; k++) {
-      var tr = attempt.submitted.tracks[k];
-      var av = await apiCall("publish-verify", { asset: "music", key: tr.key });
-      log("read-back", tr.title, av.ok && av.data.exists ? "PASS" : "FAIL", "IDrive audio exists=" + (av.ok && av.data.exists));
-    }
-
-    var overall = relOk && allSongsOk;
-    setStatus("readBackStatus", overall ? "PASS — release and songs match submitted values." : "WARN — see log for mismatches.", overall ? "PASS" : "WARN");
-  }
-
-  /* ---------- 07 CLEANUP (IDrive only) ---------- */
-  async function cleanupIdrive() {
-    if (!$("pw").value) { setStatus("cleanupStatus", "Enter Creator password again to delete IDrive test objects.", "FAIL"); return; }
-    var targets = [];
-    if (attempt.storage.coverKey) targets.push({ asset: "cover", key: attempt.storage.coverKey, label: "cover" });
-    Object.keys(attempt.storage.audioKeys).forEach(function (k) {
-      var idx = Number(k);
-      var label = "audio " + (idx+1);
-      targets.push({ asset: "music", key: attempt.storage.audioKeys[k], label: label });
-    });
-    if (targets.length === 0) { setStatus("cleanupStatus", "Nothing to delete on IDrive.", "SKIPPED"); return; }
-
-    var msg = "Delete these IDrive test-publish objects?\n\n" +
-      targets.map(function(t){return t.label + ": " + t.key;}).join("\n") +
-      "\n\nDatabase records (release and songs) will NOT be deleted. No DELETE exists on api/releases.js or api/songs.js. " +
-      "Release ID=" + (attempt.releaseId || "(none)") + "; Song IDs=" + attempt.songs.map(function(s){return s.songId;}).join(", ") + ".\n\n" +
-      "Delete these database records manually in Supabase.";
-    if (!confirm(msg)) return;
-
-    setStatus("cleanupStatus", "Deleting IDrive objects…", "PENDING");
-    log("cleanup", "-", "INFO", "starting IDrive object cleanup; " + targets.length + " object(s)");
-    var errors = 0;
-    for (var i = 0; i < targets.length; i++) {
-      var t = targets[i];
-      var r = await apiCall("publish-delete", { asset: t.asset, key: t.key });
-      if (r.ok && r.data.deleted && r.data.absent) {
-        log("cleanup", t.label, "PASS", "deleted and confirmed absent: " + t.key);
+    $("trackHint").textContent = state.tracks.length + " track(s). Tap a track to edit it.";
+    $("uploadSummary").textContent = state.tracks.length + " track(s) in pre-upload list. Not uploaded yet.";
+    state.tracks.forEach(function (t, i) {
+      var row = document.createElement("div");
+      row.className = "track-item" + (t.id === state.selectedTrackId ? " selected" : "");
+      row.setAttribute("data-track-id", t.id);
+      var thumb = document.createElement("div");
+      thumb.className = "thumb";
+      if (t.coverPreviewUrl) {
+        var img = document.createElement("img");
+        img.src = t.coverPreviewUrl;
+        thumb.appendChild(img);
       } else {
-        errors++;
-        log("cleanup", t.label, "FAIL", "delete failed: " + (r.error || JSON.stringify(r.data)));
+        thumb.textContent = "no img";
       }
-    }
-    if (errors === 0) {
-      setStatus("cleanupStatus", "PASS — all IDrive test objects deleted. Database records remain — delete manually using IDs in the log.", "PASS");
-      attempt.storage = { coverKey: null, audioKeys: {} };
-      $("btnCleanupIdrive").disabled = true;
-    } else {
-      setStatus("cleanupStatus", "FAIL — " + errors + " object(s) failed. See log.", "FAIL");
-    }
-  }
-
-  /* ---------- LOG UTILS ---------- */
-  function copyLogs() {
-    var lines = ["VIC-SOUND Publishing Test", "Generated: " + now(), "Origin: " + location.origin, ""];
-    for (var i = 0; i < logEntries.length; i++) {
-      var e = logEntries[i];
-      lines.push("[" + e.time + "] [" + e.stage + "] [" + e.track + "] " + e.status + ": " + e.message);
-    }
-    var text = lines.join("\n");
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(function(){alert("Logs copied.");}, function(){fallbackCopy(text);});
-    } else { fallbackCopy(text); }
-  }
-
-  function fallbackCopy(text) {
-    var ta = document.createElement("textarea");
-    ta.value = text; ta.setAttribute("readonly","");
-    ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.focus(); ta.select();
-    var ok = false;
-    try { ok = document.execCommand("copy"); } catch (_) {}
-    document.body.removeChild(ta);
-    alert(ok ? "Logs copied." : "Copy failed.");
-  }
-
-  function downloadLogs() {
-    var lines = ["VIC-SOUND Publishing Test", "Generated: " + now(), "Origin: " + location.origin, ""];
-    for (var i = 0; i < logEntries.length; i++) {
-      var e = logEntries[i];
-      lines.push("[" + e.time + "] [" + e.stage + "] [" + e.track + "] " + e.status + ": " + e.message);
-    }
-    var blob = new Blob([lines.join("\n")], { type: "text/plain" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "vic-sound-publish-test-" + Date.now() + ".txt";
-    a.click();
-  }
-
-  function clearLogs() {
-    if (!confirm("Clear the diagnostic log? Records already created in Supabase are NOT affected.")) return;
-    logEntries = [];
-    renderLog();
-  }
-
-  /* ---------- WIRING ---------- */
-  $("btnAuth").addEventListener("click", checkAuth);
-  $("btnStorageDiag").addEventListener("click", runStorageDiagnostic);
-  $("btnAddTrack").addEventListener("click", addTrackRow);
-  $("btnPublish").addEventListener("click", publish);
-  $("btnReadBack").addEventListener("click", readBackNow);
-  $("btnCleanupIdrive").addEventListener("click", cleanupIdrive);
-  $("btnCopy").addEventListener("click", copyLogs);
-  $("btnDownload").addEventListener("click", downloadLogs);
-  $("btnClear").addEventListener("click", clearLogs);
-
-  var rc = $("rCover");
-  rc.addEventListener("change", function () {
-    var f = rc.files && rc.files[0];
-    $("rCoverInfo").textContent = f ? (f.name + " · " + fmtBytes(f.size) + " · " + (f.type || "no MIME")) : "No cover selected.";
-  });
-
-  addTrackRow();
-
-})();
-</script>
-</body>
-</html>
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      meta.innerHTML = '<div class="title">' + escapeHtml((i+1) + ". " + (t.title || "(untitled)")) + '</div>' +
+                       '<div class="sub">' + escapeHtml((t.artist || "—") + " · " + fmtBytes(t.file.size) + " · " + (t.file.name || "")) + '</div>';
+      var rm = document.createElement("button");
+      rm.className = "remove";
+      
