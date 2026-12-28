@@ -577,3 +577,292 @@
       // Release payload — draft, fingerprint_status not_required
       var releasePayload = {
         title: releaseTitle,
+        artist: releaseArtist,
+        release_type: $("rType").value,
+        release_date: $("rDate").value || null,
+        genre: $("rGenre").value || null,
+        mood: $("rMood").value || null,
+        description: $("rDesc").value || null,
+        publish_destination: $("rDest").value,
+        cover_storage_key: coverKey,
+        status: "draft",
+        fingerprint_status: "not_required"
+      };
+      log("publish", "-", "INFO", "POST /api/releases; status=draft; destination=" + releasePayload.publish_destination);
+      var releaseRes = await creatorCall("/api/releases", "POST", { release: releasePayload });
+      if (!releaseRes.ok || !releaseRes.data.release || !releaseRes.data.release.id) {
+        throw new Error("release POST failed: " + (releaseRes.data.error || releaseRes.error || ("HTTP " + releaseRes.status)));
+      }
+      attempt.releaseId = releaseRes.data.release.id;
+      attempt.release = releaseRes.data.release;
+      log("publish", "-", "PASS", "release created id=" + attempt.releaseId);
+
+      // Songs — one per track, all linked to the same release_id
+      for (var si = 0; si < uploadedTracks.length; si++) {
+        var a = uploadedTracks[si];
+        var label2 = "song " + (si+1) + " — " + a.title;
+        var songPayload = {
+          title: a.title,
+          artist: a.artist,
+          release_id: attempt.releaseId,
+          track_number: a.trackNumber,
+          disc_number: a.discNumber,
+          audio_storage_key: a.key,
+          cover_storage_key: coverKey,
+          audio_mime_type: a.mime,
+          audio_file_size_bytes: a.size,
+          genre: $("rGenre").value || null,
+          mood: $("rMood").value || null,
+          release_date: $("rDate").value || null,
+          status: "draft"
+        };
+        if (a.lyricsPayload.lyrics !== undefined) songPayload.lyrics = a.lyricsPayload.lyrics;
+        if (a.lyricsPayload.synced_lyrics !== undefined) songPayload.synced_lyrics = a.lyricsPayload.synced_lyrics;
+        if (a.lyricsPayload.lyrics_format !== undefined) songPayload.lyrics_format = a.lyricsPayload.lyrics_format;
+        log("publish", label2, "INFO", "POST /api/songs");
+        var songRes = await creatorCall("/api/songs", "POST", { song: songPayload });
+        if (!songRes.ok || !songRes.data.song || !songRes.data.song.id) {
+          throw new Error("song " + (si+1) + " POST failed: " + (songRes.data.error || songRes.error || ("HTTP " + songRes.status)));
+        }
+        attempt.songs.push({ songId: songRes.data.song.id, idriveKey: a.key, title: a.title });
+        attempt.storage.audioKeys[si] = a.key;
+        log("publish", label2, "PASS", "song created id=" + songRes.data.song.id);
+      }
+
+      attempt.submitted = {
+        releaseTitle: releaseTitle,
+        releaseArtist: releaseArtist,
+        releaseType: $("rType").value,
+        destination: $("rDest").value,
+        coverKey: coverKey,
+        tracks: uploadedTracks
+      };
+
+      setStatus("publishStatus", "PASS — release and songs saved. Release ID=" + attempt.releaseId + ". Use Read-back to verify.", "PASS");
+      $("btnReadBack").disabled = false;
+      $("btnCleanupIdrive").disabled = false;
+
+      log("publish", "-", "INFO",
+        "NOTE: database records are draft and cannot be deleted from this page — no DELETE on api/releases.js or api/songs.js. " +
+        "Log release ID " + attempt.releaseId + " and song IDs " +
+        attempt.songs.map(function(s){return s.songId;}).join(", ") + " for manual cleanup in Supabase.");
+    } catch (err) {
+      log("publish", "-", "FAIL", err.message || String(err));
+      setStatus("publishStatus", "FAIL — " + (err.message || "unknown"), "FAIL");
+      // Enable cleanup if anything was uploaded
+      if (attempt.storage.coverKey || Object.keys(attempt.storage.audioKeys).length) {
+        $("btnCleanupIdrive").disabled = false;
+      }
+    } finally {
+      $("btnPublish").disabled = false;
+    }
+  }
+
+  function fileExt(name) {
+    var i = name.lastIndexOf(".");
+    return i < 0 ? "" : name.slice(i + 1).toLowerCase();
+  }
+  function defaultAudioMime(ext) {
+    return { mp3:"audio/mpeg", wav:"audio/wav", m4a:"audio/mp4", aac:"audio/aac", ogg:"audio/ogg", flac:"audio/flac", webm:"audio/webm" }[ext] || "application/octet-stream";
+  }
+
+  function browserPut(putUrl, contentType, blob) {
+    return fetch(putUrl, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: blob,
+      cache: "no-store"
+    }).then(function (res) {
+      if (res.ok) return { ok: true, status: res.status, detail: "HTTP " + res.status };
+      return res.text().then(function (t) {
+        return { ok: false, status: res.status, detail: "HTTP " + res.status + "; " + t.slice(0,200).replace(/https?:\/\/\S+/g,"[url]") };
+      });
+    }).catch(function (err) {
+      return { ok: false, status: 0, detail: "fetch rejected: " + err.name + ": " + err.message };
+    });
+  }
+
+  /* ---------- 06 READ BACK ---------- */
+  async function readBackNow() {
+    if (!attempt.releaseId) { setStatus("readBackStatus", "No release to read back.", "SKIPPED"); return; }
+    setStatus("readBackStatus", "Reading…", "PENDING");
+    log("read-back", "-", "INFO", "GET /api/releases?id=" + attempt.releaseId);
+    var rr = await creatorCall("/api/releases?id=" + attempt.releaseId, "GET");
+    if (!rr.ok || !rr.data.release) {
+      setStatus("readBackStatus", "FAIL — release read-back failed: " + (rr.data.error || rr.error || ("HTTP " + rr.status)), "FAIL");
+      log("read-back", "-", "FAIL", "release read-back: " + (rr.data.error || rr.error || ("HTTP " + rr.status)));
+      return;
+    }
+    var rel = rr.data.release;
+    var relChecks = [
+      ["id", rel.id === attempt.releaseId],
+      ["title", rel.title === attempt.submitted.releaseTitle],
+      ["artist", rel.artist === attempt.submitted.releaseArtist],
+      ["destination", rel.publish_destination === attempt.submitted.destination],
+      ["status", rel.status === "draft"],
+      ["cover_storage_key", !attempt.submitted.coverKey || rel.cover_storage_key === attempt.submitted.coverKey]
+    ];
+    var relOk = relChecks.every(function(c){return c[1];});
+    log("read-back", "release", relOk ? "PASS" : "WARN",
+      "id=" + rel.id + "; mismatches=" + relChecks.filter(function(c){return !c[1];}).map(function(c){return c[0];}).join(","));
+    log("read-back", "release", "INFO", "release ID=" + rel.id + " (record for manual cleanup)");
+
+    var allSongsOk = true;
+    for (var i = 0; i < attempt.songs.length; i++) {
+      var s = attempt.songs[i];
+      log("read-back", s.title, "INFO", "GET /api/songs?id=" + s.songId);
+      var sr = await creatorCall("/api/songs?id=" + s.songId, "GET");
+      if (!sr.ok || !sr.data.song) {
+        allSongsOk = false;
+        log("read-back", s.title, "FAIL", "song read-back: " + (sr.data.error || sr.error || ("HTTP " + sr.status)));
+        continue;
+      }
+      var got = sr.data.song;
+      var submittedTrack = attempt.submitted.tracks[i];
+      var checks = [
+        ["id", got.id === s.songId],
+        ["title", got.title === submittedTrack.title],
+        ["artist", got.artist === submittedTrack.artist],
+        ["track_number", got.track_number === submittedTrack.trackNumber],
+        ["disc_number", got.disc_number === submittedTrack.discNumber],
+        ["release_id", got.release_id === attempt.releaseId],
+        ["audio_storage_key", got.audio_storage_key === submittedTrack.key],
+        ["audio_mime_type", got.audio_mime_type === submittedTrack.mime],
+        ["audio_file_size_bytes", got.audio_file_size_bytes === submittedTrack.size]
+      ];
+      if (submittedTrack.lyricsPayload.synced_lyrics !== undefined) {
+        checks.push(["synced_lyrics", JSON.stringify(got.synced_lyrics) === JSON.stringify(submittedTrack.lyricsPayload.synced_lyrics)]);
+        checks.push(["lyrics_format_json", got.lyrics_format === "json"]);
+      } else if (submittedTrack.lyricsPayload.lyrics !== undefined) {
+        checks.push(["lyrics", got.lyrics === submittedTrack.lyricsPayload.lyrics]);
+      }
+      var ok = checks.every(function(c){return c[1];});
+      if (!ok) allSongsOk = false;
+      log("read-back", s.title, ok ? "PASS" : "WARN",
+        "id=" + got.id + "; mismatches=" + checks.filter(function(c){return !c[1];}).map(function(c){return c[0];}).join(","));
+      log("read-back", s.title, "INFO", "song ID=" + got.id + " (record for manual cleanup)");
+    }
+
+    // IDrive object existence check via publish-verify
+    log("read-back", "-", "INFO", "verifying IDrive objects still exist for read-back keys");
+    if (attempt.submitted.coverKey) {
+      var cv = await apiCall("publish-verify", { asset: "cover", key: attempt.submitted.coverKey });
+      log("read-back", "cover", cv.ok && cv.data.exists ? "PASS" : "FAIL", "IDrive cover exists=" + (cv.ok && cv.data.exists));
+    }
+    for (var k = 0; k < attempt.submitted.tracks.length; k++) {
+      var tr = attempt.submitted.tracks[k];
+      var av = await apiCall("publish-verify", { asset: "music", key: tr.key });
+      log("read-back", tr.title, av.ok && av.data.exists ? "PASS" : "FAIL", "IDrive audio exists=" + (av.ok && av.data.exists));
+    }
+
+    var overall = relOk && allSongsOk;
+    setStatus("readBackStatus", overall ? "PASS — release and songs match submitted values." : "WARN — see log for mismatches.", overall ? "PASS" : "WARN");
+  }
+
+  /* ---------- 07 CLEANUP (IDrive only) ---------- */
+  async function cleanupIdrive() {
+    if (!$("pw").value) { setStatus("cleanupStatus", "Enter Creator password again to delete IDrive test objects.", "FAIL"); return; }
+    var targets = [];
+    if (attempt.storage.coverKey) targets.push({ asset: "cover", key: attempt.storage.coverKey, label: "cover" });
+    Object.keys(attempt.storage.audioKeys).forEach(function (k) {
+      var idx = Number(k);
+      var label = "audio " + (idx+1);
+      targets.push({ asset: "music", key: attempt.storage.audioKeys[k], label: label });
+    });
+    if (targets.length === 0) { setStatus("cleanupStatus", "Nothing to delete on IDrive.", "SKIPPED"); return; }
+
+    var msg = "Delete these IDrive test-publish objects?\n\n" +
+      targets.map(function(t){return t.label + ": " + t.key;}).join("\n") +
+      "\n\nDatabase records (release and songs) will NOT be deleted. No DELETE exists on api/releases.js or api/songs.js. " +
+      "Release ID=" + (attempt.releaseId || "(none)") + "; Song IDs=" + attempt.songs.map(function(s){return s.songId;}).join(", ") + ".\n\n" +
+      "Delete these database records manually in Supabase.";
+    if (!confirm(msg)) return;
+
+    setStatus("cleanupStatus", "Deleting IDrive objects…", "PENDING");
+    log("cleanup", "-", "INFO", "starting IDrive object cleanup; " + targets.length + " object(s)");
+    var errors = 0;
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      var r = await apiCall("publish-delete", { asset: t.asset, key: t.key });
+      if (r.ok && r.data.deleted && r.data.absent) {
+        log("cleanup", t.label, "PASS", "deleted and confirmed absent: " + t.key);
+      } else {
+        errors++;
+        log("cleanup", t.label, "FAIL", "delete failed: " + (r.error || JSON.stringify(r.data)));
+      }
+    }
+    if (errors === 0) {
+      setStatus("cleanupStatus", "PASS — all IDrive test objects deleted. Database records remain — delete manually using IDs in the log.", "PASS");
+      attempt.storage = { coverKey: null, audioKeys: {} };
+      $("btnCleanupIdrive").disabled = true;
+    } else {
+      setStatus("cleanupStatus", "FAIL — " + errors + " object(s) failed. See log.", "FAIL");
+    }
+  }
+
+  /* ---------- LOG UTILS ---------- */
+  function copyLogs() {
+    var lines = ["VIC-SOUND Publishing Test", "Generated: " + now(), "Origin: " + location.origin, ""];
+    for (var i = 0; i < logEntries.length; i++) {
+      var e = logEntries[i];
+      lines.push("[" + e.time + "] [" + e.stage + "] [" + e.track + "] " + e.status + ": " + e.message);
+    }
+    var text = lines.join("\n");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function(){alert("Logs copied.");}, function(){fallbackCopy(text);});
+    } else { fallbackCopy(text); }
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly","");
+    ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+    alert(ok ? "Logs copied." : "Copy failed.");
+  }
+
+  function downloadLogs() {
+    var lines = ["VIC-SOUND Publishing Test", "Generated: " + now(), "Origin: " + location.origin, ""];
+    for (var i = 0; i < logEntries.length; i++) {
+      var e = logEntries[i];
+      lines.push("[" + e.time + "] [" + e.stage + "] [" + e.track + "] " + e.status + ": " + e.message);
+    }
+    var blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "vic-sound-publish-test-" + Date.now() + ".txt";
+    a.click();
+  }
+
+  function clearLogs() {
+    if (!confirm("Clear the diagnostic log? Records already created in Supabase are NOT affected.")) return;
+    logEntries = [];
+    renderLog();
+  }
+
+  /* ---------- WIRING ---------- */
+  $("btnAuth").addEventListener("click", checkAuth);
+  $("btnStorageDiag").addEventListener("click", runStorageDiagnostic);
+  $("btnAddTrack").addEventListener("click", addTrackRow);
+  $("btnPublish").addEventListener("click", publish);
+  $("btnReadBack").addEventListener("click", readBackNow);
+  $("btnCleanupIdrive").addEventListener("click", cleanupIdrive);
+  $("btnCopy").addEventListener("click", copyLogs);
+  $("btnDownload").addEventListener("click", downloadLogs);
+  $("btnClear").addEventListener("click", clearLogs);
+
+  var rc = $("rCover");
+  rc.addEventListener("change", function () {
+    var f = rc.files && rc.files[0];
+    $("rCoverInfo").textContent = f ? (f.name + " · " + fmtBytes(f.size) + " · " + (f.type || "no MIME")) : "No cover selected.";
+  });
+
+  addTrackRow();
+
+})();
+</script>
+</body>
+</html>
