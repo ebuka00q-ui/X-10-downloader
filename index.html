@@ -637,4 +637,241 @@
     });
   }
 
-  /* ============== DOWNLOAD QUEUE
+
+  
+  /* ============== DOWNLOAD QUEUE ============== */
+  function enqueue(releaseId, songId, mode) {
+    if (state.queue.some(function (q) { return q.songId === songId; })) return;
+    state.queue.push({ releaseId: releaseId, songId: songId, mode: mode, state: "waiting" });
+  }
+  function startLatestDownload(releaseId) {
+    var tracks = state.songsByRelease[releaseId] || [];
+    for (var i = 0; i < tracks.length; i++) if (!tracks[i].cached) enqueue(releaseId, tracks[i].id, "latest");
+    state.paused = false;
+    runQueue();
+  }
+  function togglePause() {
+    state.paused = !state.paused;
+    if (state.paused) {
+      log("download", "-", "INFO", "paused");
+      if (currentAbort) { try { currentAbort.abort(); } catch (_) {} }
+    } else {
+      log("download", "-", "INFO", "resumed");
+      runQueue();
+    }
+    renderHome(); renderLatest();
+  }
+
+  async function runQueue() {
+    if (state.activeJob || state.paused) return;
+    var next = null;
+    for (var i = 0; i < state.queue.length; i++) if (state.queue[i].state === "waiting") { next = state.queue[i]; break; }
+    if (!next) return;
+    state.activeJob = next;
+    next.state = "downloading";
+
+    var song = null;
+    var tracks = state.songsByRelease[next.releaseId] || [];
+    for (var j = 0; j < tracks.length; j++) if (tracks[j].id === next.songId) { song = tracks[j]; break; }
+    if (!song) { next.state = "failed"; state.activeJob = null; log("download", "song " + next.songId, "FAIL", "song object missing"); runQueue(); return; }
+    song.downloading = true;
+    renderHome(); renderLatest();
+
+    try {
+      var signRes = await apiPost("/api/public-media", { asset: "audio", songId: next.songId });
+      if (!signRes.ok) {
+        song.cacheFailed = true; song.downloading = false;
+        log("download", song.title || ("song " + song.id), "FAIL",
+          "public-media HTTP " + signRes.status + " — " + (signRes.body.code || "unknown"));
+        next.state = "failed"; state.activeJob = null; runQueue(); return;
+      }
+      var url = signRes.body.url;
+      var expected = Number(signRes.body.byteLength) || 0;
+      song._expectedSize = expected;
+      log("download", song.title || ("song " + song.id), "INFO",
+        "signed URL host=" + new URL(url).host + " expiresAt=" + signRes.body.expiresAt + " byteLength=" + expected);
+
+      // Range test once
+      if (state.rangeSupported === null) {
+        try {
+          var probe = await fetch(url, { headers: { Range: "bytes=0-0" } });
+          var cr = probe.headers.get("Content-Range");
+          var okRange = probe.status === 206 && cr && /^bytes 0-0\/\d+$/.test(cr);
+          state.rangeSupported = okRange;
+          log("download", "-", okRange ? "PASS" : "WARN",
+            okRange
+              ? "IDrive supports Range requests (HTTP 206, Content-Range valid)"
+              : "IDrive does not return a valid 206+Content-Range (HTTP " + probe.status + ") — pause/resume will restart from byte 0");
+        } catch (e) {
+          state.rangeSupported = false;
+          log("download", "-", "WARN", "Range probe failed: " + e.message);
+        }
+      }
+
+      log("download", song.title || ("song " + song.id), "PENDING", "starting download");
+      currentAbort = new AbortController();
+      var parts = []; var received = 0;
+
+      if (state.rangeSupported && expected > 0) {
+        var chunk = 512 * 1024; var offset = 0;
+        while (offset < expected) {
+          if (state.paused) throw new Error("paused");
+          var end = Math.min(offset + chunk - 1, expected - 1);
+          var resp = await fetch(url, {
+            headers: { Range: "bytes=" + offset + "-" + end },
+            signal: currentAbort.signal
+          });
+          if (resp.status !== 206 && resp.status !== 200) throw new Error("chunk HTTP " + resp.status);
+          var buf = await resp.arrayBuffer();
+          parts.push(new Uint8Array(buf));
+          received += buf.byteLength;
+          song._bytes = received;
+          renderHome(); renderLatest();
+          offset = received;
+        }
+      } else {
+        var resp2 = await fetch(url, { signal: currentAbort.signal });
+        if (!resp2.ok) throw new Error("download HTTP " + resp2.status);
+        var reader = resp2.body.getReader();
+        while (true) {
+          var r = await reader.read();
+          if (r.done) break;
+          parts.push(r.value);
+          received += r.value.byteLength;
+          song._bytes = received;
+          renderHome(); renderLatest();
+        }
+      }
+
+      var blob = new Blob(parts, { type: signRes.body.contentType || "audio/mpeg" });
+      if (expected > 0 && blob.size !== expected) throw new Error("size mismatch: got " + blob.size + " expected " + expected);
+
+      var record = {
+        id: song.id, release_id: next.releaseId,
+        title: song.title, artist: song.artist,
+        track_number: song.track_number, disc_number: song.disc_number,
+        duration_seconds: song.duration_seconds,
+        lyrics: song.lyrics, synced_lyrics: song.synced_lyrics, lyrics_format: song.lyrics_format,
+        audioBlob: blob, audioMimeType: signRes.body.contentType || "audio/mpeg",
+        audioByteLength: blob.size, cachedAt: now()
+      };
+      await dbPut("songs", record);
+      var readBack = await dbGet("songs", song.id);
+      if (!readBack || readBack.audioByteLength !== blob.size) throw new Error("IndexedDB verification failed");
+
+      song.cached = true; song.downloading = false;
+      next.state = "done";
+      log("download", song.title || ("song " + song.id), "PASS", "cached (" + blob.size + " B)");
+      if (next.mode === "latest") await checkMoveLatestToHome(next.releaseId);
+    } catch (e) {
+      song.downloading = false;
+      if (state.paused || (e && e.message === "paused")) {
+        next.state = "waiting";
+        log("download", song.title || ("song " + song.id), "WARN", "paused mid-download");
+      } else {
+        song.cacheFailed = true; next.state = "failed";
+        log("download", song.title || ("song " + song.id), "FAIL", e.message || String(e));
+      }
+    } finally {
+      currentAbort = null; state.activeJob = null;
+      renderHome(); renderLatest();
+      runQueue();
+    }
+  }
+
+  async function checkMoveLatestToHome(releaseId) {
+    var tracks = state.songsByRelease[releaseId] || [];
+    if (!tracks.length) return;
+    if (!tracks.every(function (s) { return s.cached; })) return;
+    try { await dbPut("markers", { k: "latest-to-home:" + releaseId, v: true, when: now() }); }
+    catch (e) { log("move", releaseId, "FAIL", "marker write: " + e.message); return; }
+    var idx = state.latestIds.indexOf(releaseId);
+    if (idx !== -1) state.latestIds.splice(idx, 1);
+    if (state.homeIds.indexOf(releaseId) === -1) state.homeIds.push(releaseId);
+    var r = releaseById(releaseId);
+    log("move", r ? (r.title || releaseId) : releaseId, "PASS", "moved from Latest to Home locally");
+    renderHome(); renderLatest();
+  }
+
+  /* ============== PLAYBACK ============== */
+  async function playSong(song, release) {
+    try {
+      if (audioObjectUrl) { URL.revokeObjectURL(audioObjectUrl); audioObjectUrl = null; }
+      var blob = null; var local = false;
+      try {
+        var cached = await dbGet("songs", song.id);
+        if (cached && cached.audioBlob) { blob = cached.audioBlob; local = true; log("playback", song.title || ("song " + song.id), "INFO", "using IndexedDB blob"); }
+      } catch (_) {}
+      if (!blob) {
+        var signRes = await apiPost("/api/public-media", { asset: "audio", songId: song.id });
+        if (!signRes.ok) { log("playback", song.title || ("song " + song.id), "FAIL", "public-media HTTP " + signRes.status); return; }
+        audio.src = signRes.body.url;
+        state.current.audioUrl = signRes.body.url;
+        state.current.isLocalBlob = false;
+      } else {
+        audioObjectUrl = URL.createObjectURL(blob);
+        audio.src = audioObjectUrl;
+        state.current.audioUrl = audioObjectUrl;
+        state.current.isLocalBlob = true;
+      }
+      var tracks = state.songsByRelease[release.id] || [];
+      state.current.queue = tracks.slice();
+      state.current.queueIndex = tracks.findIndex(function (t) { return t.id === song.id; });
+      state.current.song = song; state.current.release = release;
+      updatePlayerUI(song, release, state.coversByRelease[release.id] || null);
+      await audio.play().catch(function (e) { log("playback", song.title || ("song " + song.id), "FAIL", "play(): " + e.message); });
+      log("playback", song.title || ("song " + song.id), "PASS", "started (" + (local ? "offline" : "streaming") + ")");
+    } catch (e) {
+      log("playback", song.title || ("song " + song.id), "FAIL", "playback error: " + e.message);
+    }
+  }
+  function updatePlayerUI(song, release, coverUrl) {
+    $("mTitle").textContent = song.title || "(untitled)";
+    $("mArtist").textContent = song.artist || release.artist || "—";
+    $("mCover").innerHTML = coverUrl ? '<img src="' + coverUrl + '">' : '';
+    $("mini").classList.add("show");
+    $("fpCover").innerHTML = coverUrl ? '<img src="' + coverUrl + '">' : '';
+    $("fpTitle").textContent = song.title || "(untitled)";
+    $("fpArtist").textContent = song.artist || release.artist || "—";
+    $("fpPrev").disabled = state.current.queueIndex <= 0;
+    $("fpNext").disabled = state.current.queueIndex >= state.current.queue.length - 1;
+  }
+  $("mPlay").addEventListener("click", function () { togglePlay(); });
+  $("mini").addEventListener("click", function (ev) { if (ev.target.id === "mPlay") return; $("fullPlayer").classList.add("open"); });
+  $("fpClose").addEventListener("click", function () { $("fullPlayer").classList.remove("open"); });
+  $("fpPlay").addEventListener("click", function () { togglePlay(); });
+  $("fpPrev").addEventListener("click", playPrev);
+  $("fpNext").addEventListener("click", playNext);
+  $("fpLyricsBtn").addEventListener("click", openLyrics);
+  $("lpClose").addEventListener("click", function () { $("lyricsPanel").classList.remove("open"); });
+  $("lpPlay").addEventListener("click", function () { togglePlay(); });
+
+  function togglePlay() {
+    if (audio.paused) audio.play().catch(function (e) { log("playback", state.current.song ? state.current.song.title : "-", "FAIL", "play(): " + e.message); });
+    else audio.pause();
+  }
+  function playPrev() { if (state.current.queueIndex <= 0) return; state.current.queueIndex--; var s = state.current.queue[state.current.queueIndex]; playSong(s, state.current.release); }
+  function playNext() { if (state.current.queueIndex >= state.current.queue.length - 1) return; state.current.queueIndex++; var s = state.current.queue[state.current.queueIndex]; playSong(s, state.current.release); }
+
+  audio.addEventListener("play", function () { $("mPlay").textContent = "⏸"; $("fpPlay").textContent = "⏸"; $("lpPlay").textContent = "⏸"; });
+  audio.addEventListener("pause", function () { $("mPlay").textContent = "▶"; $("fpPlay").textContent = "▶"; $("lpPlay").textContent = "▶"; });
+  audio.addEventListener("timeupdate", function () {
+    var dur = audio.duration || 0, cur = audio.currentTime || 0;
+    $("fpTimeline").max = dur; $("fpTimeline").value = cur;
+    $("lpTimeline").max = dur; $("lpTimeline").value = cur;
+    $("fpCur").textContent = fmtTime(cur); $("fpTot").textContent = fmtTime(dur);
+    $("lpCur").textContent = fmtTime(cur); $("lpTot").textContent = fmtTime(dur);
+    $("mProgress").style.width = (dur > 0 ? (cur / dur) * 100 : 0) + "%";
+    updateLyricsHighlight(cur);
+  });
+  audio.addEventListener("ended", function () { if (state.current.queueIndex < state.current.queue.length - 1) playNext(); });
+  $("fpTimeline").addEventListener("input", function () { var v = parseFloat($("fpTimeline").value); if (isFinite(v)) audio.currentTime = v; });
+  $("lpTimeline").addEventListener("input", function () { var v = parseFloat($("lpTimeline").value); if (isFinite(v)) audio.currentTime = v; });
+
+  function fmtTime(s) {
+    if (!isFinite(s) || s < 0) return "0:00";
+    var m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return m + ":" + (sec < 10 ? "0" : "") + sec;
+  }
+
+  /* ============== LYRICS ===========
