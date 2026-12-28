@@ -450,4 +450,130 @@
 
   function collectTracks() {
     var rows = $("tracksContainer").querySelectorAll(".track-row");
-    var out 
+    var out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var plain = r.querySelector(".t-lyrics-plain").value;
+      var json = r.querySelector(".t-lyrics-json").value;
+      var useJson = json.trim().length > 0;
+      out.push({
+        index: i + 1,
+        title: r.querySelector(".t-title").value.trim(),
+        artist: r.querySelector(".t-artist").value.trim() || $("rArtist").value.trim(),
+        trackNumber: Number(r.querySelector(".t-num").value) || (i + 1),
+        discNumber: Number(r.querySelector(".t-disc").value) || 1,
+        file: r.querySelector(".t-audio").files && r.querySelector(".t-audio").files[0] || null,
+        lyricsPlain: plain,
+        lyricsJsonText: json,
+        useJson: useJson
+      });
+    }
+    return out;
+  }
+
+  /* ---------- 05 PUBLISH ---------- */
+  async function publish() {
+    if (!$("pw").value) { setStatus("publishStatus", "Enter the Creator password first.", "FAIL"); return; }
+    var releaseTitle = $("rTitle").value.trim();
+    var releaseArtist = $("rArtist").value.trim();
+    if (!releaseTitle) { setStatus("publishStatus", "FAIL — release title is required.", "FAIL"); return; }
+    if (!releaseArtist) { setStatus("publishStatus", "FAIL — release artist is required.", "FAIL"); return; }
+
+    var tracks = collectTracks();
+    if (tracks.length === 0) { setStatus("publishStatus", "FAIL — add at least one track.", "FAIL"); return; }
+    for (var i = 0; i < tracks.length; i++) {
+      if (!tracks[i].title) { setStatus("publishStatus", "FAIL — track " + (i+1) + " title is required.", "FAIL"); return; }
+      if (!tracks[i].file) { setStatus("publishStatus", "FAIL — track " + (i+1) + " audio file is required.", "FAIL"); return; }
+      if (tracks[i].useJson) {
+        var v = validateLyricsJson(tracks[i].lyricsJsonText);
+        if (!v.ok) { setStatus("publishStatus", "FAIL — track " + (i+1) + " JSON lyrics invalid: " + v.message, "FAIL"); return; }
+      }
+    }
+    var coverFile = $("rCover").files && $("rCover").files[0] || null;
+
+    attempt = { releaseId: null, release: null, songs: [], storage: { coverKey: null, audioKeys: {} }, submitted: null };
+
+    setStatus("publishStatus", "Publishing…", "PENDING");
+    $("btnPublish").disabled = true;
+    $("btnReadBack").disabled = true;
+    $("btnCleanupIdrive").disabled = true;
+
+    try {
+      log("publish", "-", "INFO",
+        "start; releaseType=" + $("rType").value + "; destination=" + $("rDest").value +
+        "; tracks=" + tracks.length + "; cover=" + (coverFile ? "yes" : "no"));
+
+      // Cover
+      var coverKey = null;
+      if (coverFile) {
+        var coverExt = fileExt(coverFile.name);
+        if (["jpg","jpeg","png","webp"].indexOf(coverExt) === -1) throw new Error("Cover extension not supported: " + coverExt);
+        var coverMime = coverFile.type || (coverExt === "png" ? "image/png" : coverExt === "webp" ? "image/webp" : "image/jpeg");
+        var coverPrep = await apiCall("publish-prepare", { asset: "cover", ext: coverExt, contentType: coverMime, sizeBytes: coverFile.size });
+        if (!coverPrep.ok || !coverPrep.data.putUrl) throw new Error("publish-prepare cover failed: " + (coverPrep.error || "no putUrl"));
+        log("publish", "cover", "INFO", "prepared cover; key=" + coverPrep.data.key);
+        var coverPut = await browserPut(coverPrep.data.putUrl, coverMime, coverFile);
+        log("publish", "cover", coverPut.ok ? "PASS" : "FAIL", "browser PUT: " + coverPut.detail);
+        if (!coverPut.ok) throw new Error("cover browser PUT failed: " + coverPut.detail);
+        var coverVerify = await apiCall("publish-verify", { asset: "cover", key: coverPrep.data.key, expectedSizeBytes: coverFile.size, expectedContentType: coverMime });
+        if (!coverVerify.ok || !coverVerify.data.exists) throw new Error("cover publish-verify failed: " + (coverVerify.error || "object not found"));
+        if (coverVerify.data.sizeMatch === false) throw new Error("cover size mismatch: expected " + coverFile.size + ", got " + coverVerify.data.contentLength);
+        coverKey = coverPrep.data.key;
+        attempt.storage.coverKey = coverKey;
+        log("publish", "cover", "PASS", "verified; size=" + coverVerify.data.contentLength + "; type=" + coverVerify.data.contentType);
+      } else {
+        log("publish", "cover", "SKIPPED", "no cover file provided");
+      }
+
+      // Tracks
+      var uploadedTracks = [];
+      for (var ti = 0; ti < tracks.length; ti++) {
+        var t = tracks[ti];
+        var label = "track " + (ti+1) + " — " + t.title;
+        var ext = fileExt(t.file.name);
+        if (["mp3","wav","m4a","aac","ogg","flac","webm"].indexOf(ext) === -1) {
+          throw new Error("Track " + (ti+1) + " extension not supported: " + ext);
+        }
+        var mime = t.file.type || defaultAudioMime(ext);
+        log("publish", label, "INFO", "preparing audio; ext=" + ext + "; size=" + t.file.size + "; mime=" + mime);
+        var prep = await apiCall("publish-prepare", { asset: "music", ext: ext, contentType: mime, sizeBytes: t.file.size });
+        if (!prep.ok || !prep.data.putUrl) throw new Error("Track " + (ti+1) + " publish-prepare failed: " + (prep.error || "no putUrl"));
+        log("publish", label, "INFO", "prepared audio; key=" + prep.data.key);
+        var put = await browserPut(prep.data.putUrl, mime, t.file);
+        log("publish", label, put.ok ? "PASS" : "FAIL", "browser PUT: " + put.detail);
+        if (!put.ok) throw new Error("Track " + (ti+1) + " browser PUT failed: " + put.detail);
+        var verify = await apiCall("publish-verify", { asset: "music", key: prep.data.key, expectedSizeBytes: t.file.size, expectedContentType: mime });
+        if (!verify.ok || !verify.data.exists) throw new Error("Track " + (ti+1) + " publish-verify failed: " + (verify.error || "object not found"));
+        if (verify.data.sizeMatch === false) throw new Error("Track " + (ti+1) + " size mismatch: expected " + t.file.size + ", got " + verify.data.contentLength);
+        log("publish", label, "PASS", "verified; size=" + verify.data.contentLength + "; type=" + verify.data.contentType);
+
+        var lyricsPayload = {};
+        if (t.useJson) {
+          var parsed = JSON.parse(t.lyricsJsonText);
+          lyricsPayload.synced_lyrics = parsed;
+          lyricsPayload.lyrics_format = "json";
+          // Optionally also store plain readable version in lyrics field.
+          if (t.lyricsPlain.trim()) lyricsPayload.lyrics = t.lyricsPlain;
+        } else if (t.lyricsPlain.trim()) {
+          lyricsPayload.lyrics = t.lyricsPlain;
+          lyricsPayload.lyrics_format = "plain_text";
+        } else {
+          lyricsPayload.lyrics_format = null;
+        }
+
+        uploadedTracks.push({
+          title: t.title,
+          artist: t.artist,
+          trackNumber: t.trackNumber,
+          discNumber: t.discNumber,
+          key: prep.data.key,
+          mime: mime,
+          size: t.file.size,
+          lyricsPayload: lyricsPayload,
+          lyricsOriginal: { useJson: t.useJson, json: t.lyricsJsonText, plain: t.lyricsPlain }
+        });
+      }
+
+      // Release payload — draft, fingerprint_status not_required
+      var releasePayload = {
+        title: releaseTitle,
