@@ -405,6 +405,7 @@
     });
   });
 
+  
   /* ---------- TRACK MANAGEMENT ---------- */
   $("btnUpload").addEventListener("click", function () { $("fileInput").click(); });
 
@@ -476,4 +477,144 @@
                        '<div class="sub">' + escapeHtml((t.artist || "—") + " · " + fmtBytes(t.file.size) + " · " + (t.file.name || "")) + '</div>';
       var rm = document.createElement("button");
       rm.className = "remove";
-      
+      rm.textContent = "Remove";
+      rm.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        removeTrack(t.id);
+      });
+      row.appendChild(thumb);
+      row.appendChild(meta);
+      row.appendChild(rm);
+      row.addEventListener("click", function () { selectTrack(t.id); });
+      el.appendChild(row);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c];
+    });
+  }
+
+  function removeTrack(id) {
+    var idx = state.tracks.findIndex(function (t) { return t.id === id; });
+    if (idx === -1) return;
+    var removed = state.tracks[idx];
+    state.tracks.splice(idx, 1);
+    if (state.selectedTrackId === id) {
+      state.selectedTrackId = state.tracks.length ? state.tracks[0].id : null;
+      if (state.selectedTrackId) selectTrack(state.selectedTrackId);
+      else closeEditPanel();
+    }
+    renderTrackList();
+    updateReleaseTypeOptions();
+    log("upload", removed.title, "INFO", "removed from pre-upload list");
+  }
+
+  /* ---------- SHARED EDIT PANEL ---------- */
+  function selectTrack(id) {
+    var t = findTrack(id);
+    if (!t) return;
+    state.selectedTrackId = id;
+    $("editPanel").classList.add("active");
+    $("editWhich").textContent = "Editing: " + (t.title || "(untitled)");
+    $("eTitle").value = t.title;
+    $("eArtist").value = t.artist;
+    $("eLyricsText").value = t.lyricsText;
+    if (t.coverPreviewUrl) {
+      $("eCoverPreview").innerHTML = '<img src="' + t.coverPreviewUrl + '">';
+    } else {
+      $("eCoverPreview").textContent = "No cover";
+    }
+    $("eLyricsHint").textContent = t.lyricsFormat === "json"
+      ? "Timestamped JSON imported (" + (t.lyricsJson && t.lyricsJson.words ? t.lyricsJson.words.length : "?") + " words). Kept for saving."
+      : "No JSON imported.";
+    $("eLyricsWarn").textContent = "";
+    renderTrackList();  // re-render to update highlight
+  }
+  function closeEditPanel() {
+    $("editPanel").classList.remove("active");
+    state.selectedTrackId = null;
+    renderTrackList();
+  }
+
+  function bindEditField(inputId, setter) {
+    $(inputId).addEventListener("input", function () {
+      var t = state.selectedTrackId ? findTrack(state.selectedTrackId) : null;
+      if (!t) return;
+      setter(t, $(inputId).value);
+      // Update title label in list without re-rendering the whole thing to keep focus.
+      if (inputId === "eTitle") {
+        $("editWhich").textContent = "Editing: " + (t.title || "(untitled)");
+        renderTrackList();
+      }
+    });
+  }
+  bindEditField("eTitle", function (t, v) { t.title = v; });
+  bindEditField("eArtist", function (t, v) { t.artist = v; });
+  bindEditField("eLyricsText", function (t, v) { t.lyricsText = v; });
+
+  $("eCover").addEventListener("change", function () {
+    var t = state.selectedTrackId ? findTrack(state.selectedTrackId) : null;
+    if (!t) return;
+    var f = $("eCover").files && $("eCover").files[0];
+    if (!f) return;
+    var ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (["jpg","jpeg","png","webp"].indexOf(ext) === -1) {
+      log("cover", t.title, "FAIL", "unsupported cover extension: " + ext);
+      toast("Unsupported cover file type: " + ext, true);
+      return;
+    }
+    if (f.size > 10 * 1024 * 1024) {
+      log("cover", t.title, "FAIL", "cover too large: " + fmtBytes(f.size));
+      toast("Cover exceeds 10 MB.", true);
+      return;
+    }
+    t.coverFile = f;
+    if (t.coverPreviewUrl) URL.revokeObjectURL(t.coverPreviewUrl);
+    t.coverPreviewUrl = URL.createObjectURL(f);
+    $("eCoverPreview").innerHTML = '<img src="' + t.coverPreviewUrl + '">';
+    renderTrackList();
+    log("cover", t.title, "PASS", "cover selected for track");
+    $("eCover").value = "";
+  });
+
+  $("eLyricsJson").addEventListener("change", function () {
+    var t = state.selectedTrackId ? findTrack(state.selectedTrackId) : null;
+    if (!t) return;
+    var f = $("eLyricsJson").files && $("eLyricsJson").files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || "");
+      var v = validateLyricsJson(text);
+      if (!v.ok) {
+        $("eLyricsHint").textContent = "";
+        $("eLyricsWarn").textContent = "Import failed: " + v.message;
+        log("lyrics", t.title, "FAIL", "JSON import failed: " + v.message);
+        $("eLyricsJson").value = "";
+        return;
+      }
+      t.lyricsJson = v.parsed;
+      t.lyricsFormat = "json";
+      // Display readable words without timestamps in the text area.
+      t.lyricsText = v.words.map(function (w) { return w.text; }).join(" ");
+      $("eLyricsText").value = t.lyricsText;
+      $("eLyricsHint").textContent = "Timestamped JSON imported (" + v.words.length + " words). Original JSON preserved for saving.";
+      $("eLyricsWarn").textContent = "";
+      log("lyrics", t.title, "PASS", "JSON imported: " + v.words.length + " words");
+      $("eLyricsJson").value = "";
+    };
+    reader.onerror = function () {
+      $("eLyricsWarn").textContent = "File read error.";
+      log("lyrics", t.title, "FAIL", "file read error");
+      $("eLyricsJson").value = "";
+    };
+    reader.readAsText(f);
+  });
+
+  /* ---------- LYRIC JSON VALIDATION ---------- */
+  // Compatible with the Listener's parseLyrics(song):
+  //   root array OR object with "words" array.
+  //   Each word: start/end seconds + text (or alternates).
+  function validateLyricsJson(text) {
