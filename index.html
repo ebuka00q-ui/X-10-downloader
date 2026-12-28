@@ -755,9 +755,381 @@
     });
   }
 
-  /* ---------- PUBLISHING HISTORY ---------- */
-  // Two sources, both labeled:
+    // Two sources, both labeled:
   //  - "Supabase": from GET /api/releases with password (real server data)
   //  - "Browser session": what this page has published since load
   function refreshHistory() {
     var el = $("historyBody");
+    el.innerHTML = "";
+    var wrapper = document.createElement("div");
+
+    var sbSection = document.createElement("div");
+    sbSection.innerHTML = '<div class="history-source">Supabase (source: GET /api/releases)</div>';
+    var sbList = document.createElement("div");
+    sbSection.appendChild(sbList);
+    wrapper.appendChild(sbSection);
+
+    var jsSection = document.createElement("div");
+    jsSection.style.marginTop = "14px";
+    jsSection.innerHTML = '<div class="history-source">JavaScript (source: this browser session)</div>';
+    var jsList = document.createElement("div");
+    if (state.publishHistory.length === 0) {
+      jsList.innerHTML = '<div class="hint">No releases published from this page yet.</div>';
+    } else {
+      state.publishHistory.forEach(function (h) {
+        var d = document.createElement("div");
+        d.className = "history-entry";
+        d.innerHTML =
+          '<div class="htitle">' + escapeHtml(h.title) + '</div>' +
+          '<div class="hmeta">type=' + escapeHtml(h.type) +
+          ' · date=' + escapeHtml(h.date || "—") +
+          ' · destination=' + escapeHtml(h.destination) +
+          ' · tracks=' + h.trackCount +
+          ' · releaseId=' + escapeHtml(String(h.releaseId)) + '</div>';
+        jsList.appendChild(d);
+      });
+    }
+    jsSection.appendChild(jsList);
+    wrapper.appendChild(jsSection);
+
+    el.appendChild(wrapper);
+
+    // Call Supabase
+    creatorCall("/api/releases", "GET").then(function (r) {
+      if (!r.ok) {
+        sbList.innerHTML = '<div class="hint">unavailable: ' + escapeHtml(r.data && r.data.error ? r.data.error : ("HTTP " + r.status)) + '</div>';
+        log("history", "-", "WARN", "GET /api/releases failed: " + (r.data && r.data.error ? r.data.error : ("HTTP " + r.status)));
+        return;
+      }
+      var releases = r.data.releases || r.data.release || [];
+      if (!Array.isArray(releases)) releases = [];
+      if (releases.length === 0) {
+        sbList.innerHTML = '<div class="hint">No releases returned by API.</div>';
+        return;
+      }
+      // Show most recent first
+      releases.slice().reverse().forEach(function (rel) {
+        var d = document.createElement("div");
+        d.className = "history-entry";
+        var trackCount = null;
+        if (typeof rel.track_count === "number") trackCount = rel.track_count;
+        else if (Array.isArray(rel.songs)) trackCount = rel.songs.length;
+        d.innerHTML =
+          '<div class="htitle">' + escapeHtml(rel.title || "(untitled)") + '</div>' +
+          '<div class="hmeta">type=' + escapeHtml(rel.release_type || "—") +
+          ' · date=' + escapeHtml(rel.release_date || "—") +
+          ' · destination=' + escapeHtml(rel.publish_destination || "—") +
+          ' · status=' + escapeHtml(rel.status || "—") +
+          ' · tracks=' + (trackCount === null ? "?" : trackCount) +
+          ' · id=' + escapeHtml(String(rel.id)) + '</div>';
+        sbList.appendChild(d);
+      });
+    });
+  }
+
+  /* ---------- PUBLISH FLOW ---------- */
+  var pendingDestination = null;
+
+  $("btnPublish").addEventListener("click", function () {
+    if (!state.authed) { toast("Authenticate first.", true); return; }
+    if (state.tracks.length === 0) { toast("Add at least one track.", true); return; }
+    var releaseTitle = $("rTitle").value.trim() || state.tracks[0].title;
+    var releaseArtist = $("rArtist").value.trim() || state.tracks[0].artist;
+    if (!releaseTitle) { toast("Release title is required.", true); return; }
+    if (!releaseArtist) { toast("Release artist is required.", true); return; }
+    $("destModal").classList.add("open");
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".dest-option"), function (opt) {
+    opt.addEventListener("click", function () {
+      pendingDestination = opt.getAttribute("data-dest");
+      $("destModal").classList.remove("open");
+      $("pwModalInput").value = "";
+      $("pwModalStatus").textContent = "Not verified.";
+      $("pwModalStatus").className = "status NOT_TESTED";
+      $("pwModal").classList.add("open");
+    });
+  });
+  $("btnDestCancel").addEventListener("click", function () {
+    $("destModal").classList.remove("open");
+    pendingDestination = null;
+  });
+
+  $("btnPwCancel").addEventListener("click", function () {
+    $("pwModal").classList.remove("open");
+    // Return to destination selection, not to publishing.
+    pendingDestination = null;
+    $("destModal").classList.add("open");
+  });
+
+  $("btnPwVerify").addEventListener("click", function () {
+    var pw2 = $("pwModalInput").value;
+    if (!pw2) { $("pwModalStatus").textContent = "Enter the Creator password."; $("pwModalStatus").className = "status FAIL"; return; }
+    $("pwModalStatus").textContent = "Verifying…"; $("pwModalStatus").className = "status PENDING";
+    fetch("/api/idrive-lab-storage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-creator-password": pw2 },
+      body: JSON.stringify({ action: "config-status" })
+    }).then(function (res) {
+      if (res.status === 401) {
+        $("pwModalStatus").textContent = "Rejected. Wrong password."; $("pwModalStatus").className = "status FAIL";
+        log("publish", "-", "FAIL", "password verification rejected");
+        return;
+      }
+      if (!res.ok) {
+        $("pwModalStatus").textContent = "Server error. Try again."; $("pwModalStatus").className = "status FAIL";
+        log("publish", "-", "FAIL", "password verify endpoint error: HTTP " + res.status);
+        return;
+      }
+      $("pwModal").classList.remove("open");
+      // First notification: password verified, publishing access confirmed.
+      toast("Password verified successfully. Publishing access confirmed.");
+      log("publish", "-", "PASS", "password verified — publishing access confirmed");
+      // Update session password in case it differed; use the verified one.
+      state.pw = pw2;
+      // Now perform the actual publish.
+      performPublish(pendingDestination);
+    }).catch(function (err) {
+      $("pwModalStatus").textContent = "Network error: " + err.message;
+      $("pwModalStatus").className = "status FAIL";
+      log("publish", "-", "FAIL", "password verify network: " + err.message);
+    });
+  });
+
+  async function performPublish(destination) {
+    $("btnPublish").disabled = true;
+    setStatus("publishStatus", "Publishing…", "PENDING");
+    log("publish", "-", "INFO", "start publish; destination=" + destination + "; tracks=" + state.tracks.length);
+
+    try {
+      // Validate release fields
+      var releaseTitle = $("rTitle").value.trim() || state.tracks[0].title;
+      var releaseArtist = $("rArtist").value.trim() || state.tracks[0].artist;
+      var releaseType = $("rType").value;
+      var releaseDate = $("rDate").value || null;
+      var releaseGenre = $("rGenre").value || null;
+      var releaseMood = $("rMood").value || null;
+      var releaseDesc = $("rDesc").value || null;
+      var releaseCoverFile = $("rCover").files && $("rCover").files[0] || null;
+
+      if (!releaseTitle) throw new Error("Release title is required.");
+      if (!releaseArtist) throw new Error("Release artist is required.");
+      if (!releaseType) throw new Error("Release type is required.");
+
+      // Upload release cover (if provided). Else use first track cover if present.
+      var releaseCoverKey = null;
+      if (releaseCoverFile) {
+        releaseCoverKey = await uploadCoverFile(releaseCoverFile, "release");
+      } else {
+        // Use first track's cover if any track has one
+        for (var ci = 0; ci < state.tracks.length; ci++) {
+          if (state.tracks[ci].coverFile) {
+            releaseCoverKey = await uploadCoverFile(state.tracks[ci].coverFile, "release (from track " + (ci+1) + ")");
+            break;
+          }
+        }
+      }
+
+      // Create release first (draft) so we have releaseId for songs.
+      var releasePayload = {
+        title: releaseTitle,
+        artist: releaseArtist,
+        release_type: releaseType,
+        release_date: releaseDate,
+        genre: releaseGenre,
+        mood: releaseMood,
+        description: releaseDesc,
+        publish_destination: destination,
+        cover_storage_key: releaseCoverKey,
+        status: "draft",
+        fingerprint_status: "not_required"
+      };
+      log("publish", "-", "INFO", "POST /api/releases; status=draft; destination=" + destination);
+      var relRes = await creatorCall("/api/releases", "POST", { release: releasePayload });
+      if (!relRes.ok || !relRes.data.release || !relRes.data.release.id) {
+        throw new Error("release POST failed: " + (relRes.data.error || relRes.error || ("HTTP " + relRes.status)));
+      }
+      var releaseId = relRes.data.release.id;
+      log("publish", releaseTitle, "PASS", "release created id=" + releaseId);
+
+      // Upload each track's audio and create song record.
+      var createdSongIds = [];
+      for (var i = 0; i < state.tracks.length; i++) {
+        var t = state.tracks[i];
+        var trackLabel = "track " + (i+1) + " — " + (t.title || "(untitled)");
+
+        var audioExt = (t.file.name.split(".").pop() || "").toLowerCase();
+        if (["mp3","wav","m4a","aac","ogg","flac","webm"].indexOf(audioExt) === -1) {
+          throw new Error("Track " + (i+1) + " unsupported extension: " + audioExt);
+        }
+        if (t.file.size > 100 * 1024 * 1024) {
+          throw new Error("Track " + (i+1) + " exceeds 100 MB.");
+        }
+        var mime = t.file.type || defaultAudioMime(audioExt);
+        log("publish", trackLabel, "INFO", "preparing audio; ext=" + audioExt + "; size=" + fmtBytes(t.file.size));
+        var prep = await apiCall("publish-prepare", { asset: "music", ext: audioExt, contentType: mime, sizeBytes: t.file.size });
+        if (!prep.ok || !prep.data.putUrl) throw new Error("Track " + (i+1) + " publish-prepare failed: " + (prep.error || "no putUrl"));
+        log("publish", trackLabel, "INFO", "uploading audio; key=" + prep.data.key);
+
+        var put = await browserPut(prep.data.putUrl, mime, t.file);
+        log("publish", trackLabel, put.ok ? "PASS" : "FAIL", "browser PUT: " + put.detail);
+        if (!put.ok) throw new Error("Track " + (i+1) + " browser PUT failed: " + put.detail);
+
+        var verify = await apiCall("publish-verify", { asset: "music", key: prep.data.key, expectedSizeBytes: t.file.size, expectedContentType: mime });
+        if (!verify.ok || !verify.data.exists) throw new Error("Track " + (i+1) + " publish-verify failed: " + (verify.error || "object not found"));
+        if (verify.data.sizeMatch === false) throw new Error("Track " + (i+1) + " size mismatch");
+        log("publish", trackLabel, "PASS", "audio verified; size=" + verify.data.contentLength + "; type=" + verify.data.contentType);
+
+        // Per-track cover
+        var trackCoverKey = releaseCoverKey;
+        if (t.coverFile && releaseCoverFile && t.coverFile !== releaseCoverFile) {
+          trackCoverKey = await uploadCoverFile(t.coverFile, trackLabel + " cover");
+        }
+
+        // Song record
+        var songPayload = {
+          title: t.title,
+          artist: t.artist || releaseArtist,
+          release_id: releaseId,
+          track_number: i + 1,
+          disc_number: 1,
+          audio_storage_key: prep.data.key,
+          cover_storage_key: trackCoverKey,
+          audio_mime_type: mime,
+          audio_file_size_bytes: t.file.size,
+          genre: releaseGenre,
+          mood: releaseMood,
+          release_date: releaseDate,
+          status: "draft"
+        };
+        if (t.lyricsFormat === "json" && t.lyricsJson) {
+          songPayload.synced_lyrics = t.lyricsJson;
+          songPayload.lyrics_format = "json";
+          if (t.lyricsText && t.lyricsText.trim()) songPayload.lyrics = t.lyricsText.trim();
+        } else if (t.lyricsText && t.lyricsText.trim()) {
+          songPayload.lyrics = t.lyricsText.trim();
+          songPayload.lyrics_format = "plain_text";
+        }
+        log("publish", trackLabel, "INFO", "POST /api/songs");
+        var songRes = await creatorCall("/api/songs", "POST", { song: songPayload });
+        if (!songRes.ok || !songRes.data.song || !songRes.data.song.id) {
+          throw new Error("Track " + (i+1) + " song POST failed: " + (songRes.data.error || songRes.error || ("HTTP " + songRes.status)));
+        }
+        createdSongIds.push(songRes.data.song.id);
+        log("publish", trackLabel, "PASS", "song created id=" + songRes.data.song.id);
+      }
+
+      // Record in JS history
+      state.publishHistory.push({
+        releaseId: releaseId,
+        title: releaseTitle,
+        type: releaseType,
+        date: releaseDate,
+        destination: destination,
+        trackCount: state.tracks.length,
+        songIds: createdSongIds,
+        when: now()
+      });
+
+      setStatus("publishStatus", "PASS — release " + releaseId + " and " + createdSongIds.length + " song(s) saved.", "PASS");
+      // Second notification: only after the backend actually completed publishing.
+      toast("Published successfully! Your release has been saved.");
+      log("publish", "-", "PASS", "publish complete; releaseId=" + releaseId + "; songIds=" + createdSongIds.join(","));
+
+      // Clear tracks after successful publish so a subsequent publish creates a separate bundle
+      state.tracks = [];
+      state.selectedTrackId = null;
+      closeEditPanel();
+      renderTrackList();
+      updateReleaseTypeOptions();
+
+      refreshStorageOverview();
+      refreshHistory();
+    } catch (err) {
+      log("publish", "-", "FAIL", err.message || String(err));
+      setStatus("publishStatus", "FAIL — " + (err.message || "unknown"), "FAIL");
+    } finally {
+      $("btnPublish").disabled = false;
+    }
+  }
+
+  async function uploadCoverFile(file, label) {
+    var ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (["jpg","jpeg","png","webp"].indexOf(ext) === -1) throw new Error("Cover extension unsupported: " + ext);
+    if (file.size > 10 * 1024 * 1024) throw new Error("Cover exceeds 10 MB.");
+    var mime = file.type || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg");
+    var prep = await apiCall("publish-prepare", { asset: "cover", ext: ext, contentType: mime, sizeBytes: file.size });
+    if (!prep.ok || !prep.data.putUrl) throw new Error("publish-prepare cover failed: " + (prep.error || "no putUrl"));
+    log("publish", label, "INFO", "uploading cover; key=" + prep.data.key);
+    var put = await browserPut(prep.data.putUrl, mime, file);
+    log("publish", label, put.ok ? "PASS" : "FAIL", "browser PUT: " + put.detail);
+    if (!put.ok) throw new Error("Cover browser PUT failed: " + put.detail);
+    var verify = await apiCall("publish-verify", { asset: "cover", key: prep.data.key, expectedSizeBytes: file.size, expectedContentType: mime });
+    if (!verify.ok || !verify.data.exists) throw new Error("Cover publish-verify failed: " + (verify.error || "object not found"));
+    if (verify.data.sizeMatch === false) throw new Error("Cover size mismatch");
+    log("publish", label, "PASS", "cover verified; size=" + verify.data.contentLength + "; type=" + verify.data.contentType);
+    return prep.data.key;
+  }
+
+  function defaultAudioMime(ext) {
+    return { mp3:"audio/mpeg", wav:"audio/wav", m4a:"audio/mp4", aac:"audio/aac", ogg:"audio/ogg", flac:"audio/flac", webm:"audio/webm" }[ext] || "application/octet-stream";
+  }
+
+  function browserPut(putUrl, contentType, blob) {
+    return fetch(putUrl, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: blob,
+      cache: "no-store"
+    }).then(function (res) {
+      if (res.ok) return { ok: true, status: res.status, detail: "HTTP " + res.status };
+      return res.text().then(function (t) {
+        return { ok: false, status: res.status, detail: "HTTP " + res.status + "; " + t.slice(0,200).replace(/https?:\/\/\S+/g,"[url]") };
+      });
+    }).catch(function (err) {
+      return { ok: false, status: 0, detail: "fetch rejected: " + err.name + ": " + err.message };
+    });
+  }
+
+  /* ---------- LOG CONTROLS ---------- */
+  $("btnCopyLogs").addEventListener("click", function () {
+    var lines = ["VIC-SOUND Creator Catalog log", "Generated: " + now(), "Origin: " + location.origin, ""];
+    state.logEntries.forEach(function (e) {
+      lines.push("[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message);
+    });
+    var text = lines.join("\n");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { toast("Logs copied."); }, function () { fallbackCopy(text); });
+    } else { fallbackCopy(text); }
+  });
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly","");
+    ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+    toast(ok ? "Logs copied." : "Copy failed.", !ok);
+  }
+  $("btnDownloadLogs").addEventListener("click", function () {
+    var lines = ["VIC-SOUND Creator Catalog log", "Generated: " + now(), "Origin: " + location.origin, ""];
+    state.logEntries.forEach(function (e) {
+      lines.push("[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message);
+    });
+    var blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "vic-sound-creator-log-" + Date.now() + ".txt";
+    a.click();
+  });
+  $("btnClearLogs").addEventListener("click", function () {
+    if (!confirm("Clear the diagnostic log? This does not delete any records or files.")) return;
+    state.logEntries = [];
+    renderLog();
+  });
+
+})();
+</script>
+</body>
+</html>
