@@ -1,251 +1,418 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080b09"><title>VIC-SOUND Diagnostic Lab</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IDrive e2 Diagnostics</title>
 <style>
-:root{color-scheme:dark;--bg:#080b09;--panel:#111713;--panel2:#0c110e;--line:#253329;--green:#39f28b;--text:#eef7f0;--muted:#9aada0;--red:#ff6b6b;--yellow:#ffd166}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px 12px 50px}
-header,main{max-width:900px;margin-left:auto;margin-right:auto}header{margin-bottom:14px}h1{font-size:21px;margin:0;color:var(--green);letter-spacing:.06em}header p{margin:3px 0;color:var(--muted);font-size:12px}
-.tabs{display:flex;gap:8px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 12px}.tab{flex:1;border:1px solid var(--line);border-radius:10px;background:#101611;color:var(--muted);padding:12px 8px;font-weight:800}.tab.active{background:#12351f;color:var(--green);border-color:#277344}
-.screen{display:none}.screen.active{display:block}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
-h2{font-size:15px;margin:0 0 8px;color:var(--green)}h3{font-size:13px;color:var(--muted);margin:15px 0 5px}p{margin:6px 0}.muted,.hint{color:var(--muted);font-size:12px}
-label{display:block;color:var(--muted);font-size:12px;margin:11px 0 5px}input[type=password],input[type=text],textarea,input[type=file]{width:100%;border:1px solid #304136;background:var(--panel2);color:var(--text);padding:11px;border-radius:9px;font:inherit}input[type=file]{font-size:12px}textarea{min-height:75px;resize:vertical}
-button{border:1px solid #287747;background:#164b2b;color:white;border-radius:9px;padding:11px 13px;font:inherit;font-weight:750;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.primary{width:100%;background:#176d39;border-color:#2b9c59}.secondary{background:#18221b;border-color:#344b3a}.danger{background:#4b1919;border-color:#8d3939}.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.btnrow button{flex:1}
-.status{padding:9px 10px;background:#0b100d;border:1px solid var(--line);border-radius:9px;margin-top:9px;font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--yellow)}
-.notice{border-left:3px solid var(--yellow);padding:9px 11px;background:#211c0e;color:#f5d98a;font-size:12px;border-radius:5px;margin:10px 0}
-.result{border-top:1px solid var(--line);padding:9px 0;font-size:12px;overflow-wrap:anywhere}.result:first-child{border-top:0}.pill{font-size:10px;font-weight:900;display:inline-block;min-width:58px;margin-right:7px;padding:2px 6px;border-radius:5px;background:#273229;color:var(--muted)}.pill.PASS{color:var(--green)}.pill.FAIL{color:var(--red)}.pill.WARN{color:var(--yellow)}
-audio,img{max-width:100%;width:100%;margin-top:8px;border-radius:8px;background:#050705}img{max-height:220px;object-fit:contain}
-.lyrics{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:8px;margin-top:8px}.lyricline{display:flex;gap:12px;padding:5px 3px;border-bottom:1px solid #1b281e;font-size:13px}.lyricline time{color:var(--green);font-variant-numeric:tabular-nums;min-width:55px}
-.chat{height:230px;overflow:auto;background:#0a0f0c;border:1px solid var(--line);border-radius:9px;padding:10px;margin:10px 0}.msg{margin:7px 0;padding:8px 10px;border-radius:9px;background:#17231a;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}.msg.user{background:#132c1d}.msg small{display:block;color:var(--muted);font-size:10px;margin-bottom:3px}
-#log{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#060907;border:1px solid var(--line);padding:10px;border-radius:9px;font:11px/1.5 ui-monospace,monospace}.hidden{display:none!important}
-@media(min-width:700px){body{padding:22px}.card{padding:18px}}
+  :root { --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2; --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; --line:#232a33; --line2:#2c3540; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:12px 12px 40px; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size:1.2rem; margin:0 0 4px; }
+  h2 { font-size:.95rem; margin:0 0 10px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:0 0 12px; }
+  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.82rem; }
+  input[type=password] { width:100%; padding:11px; border-radius:9px; border:1px solid var(--line2); background:#0f1419; color:var(--text); font:inherit; }
+  button { width:100%; padding:11px; border-radius:9px; border:1px solid #1f6feb; background:#1f6feb; color:#fff; font:inherit; font-weight:700; cursor:pointer; margin:8px 0 0; }
+  button.secondary { background:#2c3540; border-color:#3a4552; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:.78rem; margin:6px 0 0; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > * { flex:1 1 140px; }
+  .status { margin-top:10px; padding:8px 10px; border-radius:8px; background:#0f1419; border:1px solid var(--line); font-weight:700; font-size:.9rem; }
+  .status.PASS { color:var(--ok); }
+  .status.FAIL { color:var(--fail); }
+  .status.WARN, .status.WARNING { color:var(--warn); }
+  .status.INFO, .status.SKIPPED, .status.NOT_TESTED { color:var(--muted); }
+  #log { max-height:380px; overflow:auto; background:#0a0d11; border:1px solid var(--line); border-radius:9px; padding:9px; font:11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; word-break:break-word; }
+  .log-line { padding:2px 0; }
+  .log-line.PASS { color:#7be0a4; }
+  .log-line.FAIL { color:#ff8a7a; }
+  .log-line.WARN { color:#ffd166; }
+  .log-line.INFO { color:#9aa6b2; }
+  .log-line.SKIPPED { color:#7a8390; }
+  .kv { display:grid; grid-template-columns:max-content 1fr; gap:2px 10px; font:12px/1.6 ui-monospace, monospace; margin-top:6px; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; word-break:break-all; }
+  .tag { display:inline-block; padding:1px 6px; border-radius:4px; background:#232a33; font-size:.72rem; margin-left:4px; }
+  details { margin-top:8px; background:#0f1419; border:1px solid var(--line); border-radius:9px; padding:9px; }
+  summary { cursor:pointer; font-weight:700; font-size:.84rem; }
+  code { background:#0a0d11; padding:1px 5px; border-radius:4px; font-size:.85em; }
 </style>
 </head>
 <body>
-<header><h1>VIC-SOUND / DIAGNOSTIC LAB</h1><p>Isolated IDrive e2 and AI provider testing. This page does not use Backblaze.</p></header>
-<main>
-<nav class="tabs"><button class="tab active" data-tab="storage">01 · STORAGE & LYRICS</button><button class="tab" data-tab="ai">02 · GROQ & CARTESIA</button></nav>
 
-<section id="storage" class="screen active">
-<div class="card">
-<h2>Creator authentication · Storage</h2>
-<label for="storagePassword">Creator password</label><input id="storagePassword" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
-<div class="btnrow"><button class="secondary" id="storageAuth">Confirm password</button><button class="secondary" id="storageEnv">Test IDrive variables & buckets</button></div>
-<div id="storageAuthStatus" class="status">Not authenticated.</div><div id="storageEnvResults"></div>
-</div>
-<div class="card">
-<h2>Choose test files</h2>
-<label for="audioFile">Audio file (MP3, M4A, AAC, WAV, FLAC, OGG or WebM)</label><input id="audioFile" type="file" accept="audio/*">
-<label for="coverFile">Music cover (JPG, PNG or WebP)</label><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp">
-<label for="lyricsFile">Timed lyrics JSON</label><input id="lyricsFile" type="file" accept=".json,application/json">
-<div id="fileInfo" class="status">Select the files you want to test.</div>
-<h3>Timed lyrics preview · word-level timing</h3><div id="lyricsPreview" class="lyrics muted">Choose the timed lyrics JSON file.</div>
-</div>
-<div class="card">
-<h2>Live IDrive e2 upload / read / delete test</h2>
-<div class="notice">Browser uploads require CORS on BOTH buckets. Allowed origin: https://x-10-downloader-cfjw.vercel.app · Methods: GET, PUT, HEAD · Allowed headers: * · Expose: ETag, Accept-Ranges, Content-Range, Content-Length. Configure and save these rules in each bucket before testing uploads.</div>
-<label for="testTitle">Test label (optional)</label><input id="testTitle" type="text" placeholder="e.g. My first IDrive test">
-<button class="primary" id="publishTest">UPLOAD TEST FILES TO IDRIVE</button><div id="storageResults"></div><div id="previews"></div>
-<div class="btnrow"><button class="danger" id="deleteTest" disabled>DELETE TEST OBJECTS</button><button class="secondary" id="copyStorage">COPY STORAGE REPORT</button></div>
-<p class="hint">Temporary diagnostic objects only. No Supabase songs/releases are created or modified.</p>
-</div>
-</section>
+<h1>IDrive e2 Diagnostics</h1>
+<p class="hint">Separate page from the production Listener and Creator. Tests IDrive e2 with temporary objects and cleans them up. No production data is touched.</p>
 
-<section id="ai" class="screen">
+<!-- ============================= AUTH ============================= -->
 <div class="card">
-<h2>Creator authentication · AI</h2>
-<label for="aiPassword">Enter Creator password again</label><input id="aiPassword" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
-<button class="secondary" id="aiAuth">Confirm password</button><div id="aiAuthStatus" class="status">Not authenticated.</div>
-<button class="primary" id="testAllEnv">TEST ALL ENVIRONMENT VARIABLES</button><div id="aiEnvResults"></div>
+  <h2>01 — Creator authentication</h2>
+  <label for="pw">Creator password (never stored, never logged, never returned)</label>
+  <input id="pw" type="password" autocomplete="off" placeholder="CREATOR_ACCESS_PASSWORD">
+  <button id="btnAuth" class="secondary">Check authentication</button>
+  <div id="authStatus" class="status NOT_TESTED">Not checked.</div>
 </div>
-<div class="card">
-<h2>GroqCloud chat · Cartesia voice</h2>
-<div id="chat" class="chat"><div class="muted">Your messages and the DJ's replies will appear here.</div></div>
-<label for="chatInput">Message the VIC-SOUND DJ</label><textarea id="chatInput" placeholder="Type a message for the DJ..."></textarea>
-<button class="primary" id="sendChat">SEND TO GROQ & SPEAK WITH CARTESIA</button>
-<audio id="voicePlayer" controls class="hidden"></audio><div id="aiResults"></div>
-<div class="btnrow"><button class="secondary" id="copyAI">COPY AI REPORT</button></div>
-</div>
-</section>
 
-<div class="card"><h2>Complete diagnostic log</h2><div id="log">Diagnostic lab ready. No test has run yet.</div><div class="btnrow"><button class="secondary" id="copyAll">COPY COMPLETE LOG</button><button class="secondary" id="clearLog">CLEAR LOG</button></div></div>
-</main>
+<!-- ============================= CONFIG ============================= -->
+<div class="card">
+  <h2>02 — IDrive e2 configuration</h2>
+  <p class="hint">Shows which environment variable names the server resolved. It never shows the values.</p>
+  <button id="btnConfig" class="secondary">Read server configuration</button>
+  <dl id="configKv" class="kv"></dl>
+</div>
+
+<!-- ============================= TEST A ============================= -->
+<div class="card">
+  <h2>03 — Test A · Server-side IDrive round-trip</h2>
+  <p class="hint">Bypasses the browser. Tests HeadBucket → PutObject → HeadObject → GetObject+compare → DeleteObject → confirm absent for each bucket.</p>
+  <div class="row">
+    <button id="btnServerMusic">Music bucket</button>
+    <button id="btnServerCovers">Covers bucket</button>
+  </div>
+  <button id="btnServerBoth" class="secondary">Run both buckets</button>
+  <div id="serverStatus" class="status NOT_TESTED">Not tested.</div>
+</div>
+
+<!-- ============================= TEST B ============================= -->
+<div class="card">
+  <h2>04 — Test B · Browser presigned-URL round-trip</h2>
+  <p class="hint">Uses presigned URLs from <code>/api/idrive-lab-storage</code>. If the browser PUT fails, the server is still asked whether the object exists, so we can distinguish browser/CORS problems from real upload failures.</p>
+  <div class="row">
+    <button id="btnBrowserMusic">Music bucket</button>
+    <button id="btnBrowserCovers">Covers bucket</button>
+  </div>
+  <button id="btnBrowserBoth" class="secondary">Run both buckets</button>
+  <div id="browserStatus" class="status NOT_TESTED">Not tested.</div>
+  <details>
+    <summary>Interpreting a browser PUT failure</summary>
+    <p>A fetch rejection with no HTTP status usually means the browser blocked the request at the OPTIONS preflight stage. The server’s subsequent <code>verify-object</code> call tells us whether the object actually landed. The four outcomes are:</p>
+    <ul>
+      <li><strong>PUT ok, object exists, bytes match</strong> — browser path works.</li>
+      <li><strong>PUT failed, object does not exist</strong> — the upload genuinely did not happen; most likely a CORS rule or network problem.</li>
+      <li><strong>PUT failed, object exists</strong> — the browser blocked the response but the request itself succeeded. This is a CORS response-header or exposed-header issue, not a storage failure.</li>
+      <li><strong>PUT ok, object absent</strong> — the server-side verify endpoint or bucket config disagrees with the browser; treat as a real problem.</li>
+    </ul>
+  </details>
+</div>
+
+<!-- ============================= LOG ============================= -->
+<div class="card">
+  <h2>05 — Diagnostic log</h2>
+  <div id="log"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="btnCopy" class="secondary">Copy logs</button>
+    <button id="btnClear" class="secondary">Clear logs</button>
+  </div>
+</div>
+
 <script>
-(function(){
-"use strict";
-const $=id=>document.getElementById(id);
-let storagePassword="",aiPassword="",storageAuth=false,aiAuth=false,objects=[],storageReport=[],aiReport=[],logs=[],audioUrl=null,chatHistory=[];
-function now(){return new Date().toISOString();}
-function log(section,name,status,detail){
- const x={time:now(),section,name,status,detail:detail||""};logs.push(x);if(logs.length>600)logs=logs.slice(-600);
- $("log").textContent=logs.map(v=>"["+v.time+"] "+v.section+" | "+v.status+" | "+v.name+(v.detail?" | "+v.detail:"")).join("\n");$("log").scrollTop=$("log").scrollHeight;
- if(section==="STORAGE")storageReport.push(x);if(section==="AI")aiReport.push(x);
-}
-function result(section,container,name,status,detail){
- log(section,name,status,detail);if(!container)return;
- const row=document.createElement("div");row.className="result";
- const badge=document.createElement("span");badge.className="pill "+status;badge.textContent=status;
- const strong=document.createElement("strong");strong.textContent=name;
- const d=document.createElement("div");d.className="muted";d.textContent=detail||"";
- row.append(badge,strong,d);$(container).appendChild(row);
-}
-function clear(id){$(id).innerHTML="";}
-function status(id,text,ok){$(id).textContent=text;$(id).className="status "+(ok===true?"ok":ok===false?"bad":"");}
-function stringify(x){try{return JSON.stringify(x,null,2);}catch(_){return String(x);}}
-function err(e){return (e&&e.name?e.name+": ":"")+(e&&e.message||String(e));}
-function detail(e){return "HTTP "+(e.status||"no response")+" · "+err(e)+(e.data?" · "+stringify(e.data):"");}
-async function api(path,password,body){
- const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","x-creator-password":password},body:JSON.stringify(body)});
- const t=await r.text();let d=null;try{d=JSON.parse(t);}catch(_){}
- if(!r.ok){const e=new Error(d&&d.error||t||("HTTP "+r.status));e.status=r.status;e.data=d;throw e;}return d;
-}
-document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".screen").forEach(x=>x.classList.toggle("active",x.id===b.dataset.tab));});
+(function () {
+  "use strict";
 
-$("storageAuth").onclick=async()=>{
- storagePassword=$("storagePassword").value;if(!storagePassword){status("storageAuthStatus","Enter the Creator password.",false);return;}
- try{await api("/api/idrive-lab-storage",storagePassword,{action:"auth"});storageAuth=true;status("storageAuthStatus","Creator password accepted by server.",true);result("STORAGE",null,"Creator authentication","PASS","Password verified server-side; not saved in browser storage.");}
- catch(e){storageAuth=false;status("storageAuthStatus",detail(e),false);result("STORAGE",null,"Creator authentication","FAIL",detail(e));}
-};
-$("aiAuth").onclick=async()=>{
- aiPassword=$("aiPassword").value;if(!aiPassword){status("aiAuthStatus","Enter the Creator password.",false);return;}
- try{await api("/api/idrive-lab-ai",aiPassword,{action:"auth"});aiAuth=true;status("aiAuthStatus","Creator password accepted by server.",true);result("AI",null,"Creator authentication","PASS","Password verified server-side; not saved in browser storage.");}
- catch(e){aiAuth=false;status("aiAuthStatus",detail(e),false);result("AI",null,"Creator authentication","FAIL",detail(e));}
-};
-$("storageEnv").onclick=async()=>{
- clear("storageEnvResults");if(!storageAuth){result("STORAGE","storageEnvResults","IDrive diagnostics","FAIL","Confirm Creator password first.");return;}
- try{
-  const d=await api("/api/idrive-lab-storage",storagePassword,{action:"diagnostics"}),r=d.report||{};
-  Object.entries(r.environment||{}).forEach(([k,v])=>result("STORAGE","storageEnvResults",k,v?"PASS":"FAIL",v?"Present; value hidden.":"Missing from Vercel."));
-  ["music","covers"].forEach(k=>{const b=r.buckets&&r.buckets[k]||{};result("STORAGE","storageEnvResults",k+" bucket access",b.status==="PASS"?"PASS":"FAIL",(b.name||"No bucket name")+" · "+(b.error?stringify(b.error):d.reason||"No additional details."));});
-  if(r.endpoint)result("STORAGE","storageEnvResults","Endpoint and region","PASS",r.endpoint+" · "+r.region);
-  if(!d.success)result("STORAGE","storageEnvResults","IDrive overall","FAIL",d.reason||"One or more checks failed.");
- }catch(e){result("STORAGE","storageEnvResults","IDrive diagnostics","FAIL",detail(e));}
-};
-$("testAllEnv").onclick=async()=>{
- clear("aiEnvResults");if(!aiAuth){result("AI","aiEnvResults","Environment test","FAIL","Confirm Creator password first.");return;}
- try{
-  const d=await api("/api/idrive-lab-ai",aiPassword,{action:"environment"});
-  Object.entries(d.environment||{}).forEach(([k,v])=>result("AI","aiEnvResults",k,v?"PASS":"FAIL",v?"Present; secret value hidden.":"Missing from Vercel."));
-  result("AI","aiEnvResults","Supabase health",d.supabase&&d.supabase.status==="PASS"?"PASS":"FAIL",stringify(d.supabase||{}));
-  result("AI","aiEnvResults","Environment summary",d.success?"PASS":"FAIL","Missing: "+((d.missing||[]).join(", ")||"none")+".");
- }catch(e){result("AI","aiEnvResults","Environment diagnostics","FAIL",detail(e));}
-};
+  var $ = function (id) { return document.getElementById(id); };
+  var logEntries = [];
 
-function lyricSeconds(v){
- if(typeof v==="number")return v;
- if(typeof v==="string"){const n=Number(v);if(Number.isFinite(n))return n;}
- return null;
-}
-function sectionToken(t){return /^\[(INTRO|VERSE|CHORUS|BRIDGE|OUTRO|HOOK|PRE[- ]?CHORUS|INTERLUDE|REFRAIN)/i.test(t);}
-$("lyricsFile").onchange=async()=>{
- clear("lyricsPreview");const f=$("lyricsFile").files[0];if(!f)return;
- try{
-  const data=JSON.parse(await f.text());
-  if(!data||!Array.isArray(data.words))throw new Error('Expected the agreed format: a top-level "words" array.');
-  const words=data.words.map((w,i)=>{
-   if(!w||typeof w!=="object"||typeof w.text!=="string"||typeof w.start!=="number"||typeof w.end!=="number")throw new Error("Word "+i+" must contain numeric start/end and text.");
-   if(w.end<w.start)throw new Error("Word "+i+" has end earlier than start.");
-   return {start:w.start,end:w.end,text:w.text,score:w.score};
-  });
-  for(let i=0;i<words.length;i++){
-   const w=words[i],row=document.createElement("div");row.className="lyricline";
-   const time=document.createElement("time");time.textContent=w.start.toFixed(2)+"–"+w.end.toFixed(2)+"s";
-   const text=document.createElement("span");
-   if(sectionToken(w.text)){
-    let heading=w.text, consumed=0;
-     // The agreed export can split a section marker into tokens such as
-    // "[INTRO", "—", "0:00–0:18]". Combine visually only; retain source tokens/timings.
-    for(let j=i+1;j<Math.min(words.length,i+3);j++){
-     const token=words[j].text.trim();
-     if(token==="—"||token==="–"||token==="-"||/^\d{1,2}:\d{2}[–-]\d{1,2}:\d{2}\]?$/.test(token)){
-      heading+=" "+token;consumed++;
-     }else break;
-    }
-    text.textContent=heading;
-    row.style.color="var(--green)";row.style.fontWeight="800";
-    row.title="Section marker. Original word tokens and timing values are retained.";
-    i+=consumed;
-   }else{
-    text.textContent=w.text+(w.score!==undefined?" · score "+w.score:"");
-   }
-   row.append(time,text);$("lyricsPreview").appendChild(row);
+  function now() { return new Date().toISOString(); }
+
+  function log(category, asset, status, message) {
+    var entry = { time: now(), category: category, asset: asset || "-", status: status, message: message };
+    logEntries.push(entry);
+    renderLog();
   }
-  result("STORAGE","storageResults","Timed lyrics JSON","PASS",words.length+" word tokens parsed. Exact start/end/text/score values retained; no timings invented.");
- }catch(e){$("lyricsPreview").textContent="Lyrics JSON error: "+err(e);result("STORAGE","storageResults","Timed lyrics JSON","FAIL",err(e));}
-};
-["audioFile","coverFile","lyricsFile"].forEach(id=>$(id).onchange=()=>{
- const a=$("audioFile").files[0],c=$("coverFile").files[0],l=$("lyricsFile").files[0];
- $("fileInfo").textContent="Audio: "+(a?a.name+" ("+a.size+" bytes)":"not selected")+" · Cover: "+(c?c.name+" ("+c.size+" bytes)":"not selected")+" · Lyrics: "+(l?l.name:"not selected");
-});
-function allowedMime(f,asset){
- const list=asset==="audio"?["audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/x-wav","audio/flac","audio/ogg","audio/webm"]:["image/jpeg","image/png","image/webp"];
- return list.includes(f.type);
-}
-async function upload(file,asset){
- if(!allowedMime(file,asset))throw new Error("Unsupported "+asset+" MIME type: "+file.type);
- const meta=await api("/api/idrive-lab-storage",storagePassword,{action:"create-upload-url",asset,contentType:file.type,size:file.size});
- let put;
- try{put=await fetch(meta.uploadUrl,{method:"PUT",headers:{"Content-Type":file.type},body:file});}
- catch(e){throw new Error("Browser PUT failed before an HTTP response. Likely CORS preflight/origin/header configuration or network interruption. "+err(e));}
- if(!put.ok)throw new Error("IDrive PUT returned HTTP "+put.status+": "+(await put.text()).slice(0,600));
- result("STORAGE","storageResults","Upload "+asset,"PASS","HTTP "+put.status+" · "+file.size+" bytes · bucket "+meta.bucket);
- const verify=await api("/api/idrive-lab-storage",storagePassword,{action:"verify-upload",asset,key:meta.key,contentType:file.type});
- if(!verify.verified)throw new Error("HeadObject verification failed: "+stringify(verify));
- result("STORAGE","storageResults","HeadObject "+asset,"PASS",verify.contentLength+" bytes; stored Content-Type "+verify.contentType);
- const signed=await api("/api/idrive-lab-storage",storagePassword,{action:"get-download-url",asset,key:meta.key});
- let get;try{get=await fetch(signed.downloadUrl);}catch(e){throw new Error("Browser GET failed; check bucket CORS GET/allowed origin. "+err(e));}
- if(!get.ok)throw new Error("IDrive GET returned HTTP "+get.status);
- const blob=await get.blob();if(blob.size!==file.size)throw new Error("Read-back size mismatch: sent "+file.size+" bytes, received "+blob.size+".");
- result("STORAGE","storageResults","Download/read-back "+asset,"PASS","Downloaded "+blob.size+" bytes; size matches original.");
- const local=URL.createObjectURL(blob);
- if(asset==="audio"){const au=document.createElement("audio");au.controls=true;au.src=local;$("previews").appendChild(au);}
- else{const im=document.createElement("img");im.alt="Cover read back from IDrive";im.src=local;$("previews").appendChild(im);}
- objects.push({asset,key:meta.key,bucket:meta.bucket});
-}
-$("publishTest").onclick=async()=>{
- if(!storageAuth){result("STORAGE","storageResults","Test publish","FAIL","Confirm Creator password first.");return;}
- const a=$("audioFile").files[0],c=$("coverFile").files[0];
- if(!a||!c){result("STORAGE","storageResults","Test publish","FAIL","Select both an audio file and a cover image.");return;}
- if(a.size>100*1024*1024||c.size>10*1024*1024){result("STORAGE","storageResults","File limits","FAIL","Audio maximum 100 MB; cover maximum 10 MB.");return;}
- $("publishTest").disabled=true;clear("storageResults");clear("previews");objects=[];
- try{result("STORAGE","storageResults","Test publish","WARN",($("testTitle").value||"Test")+" · temporary objects only; no Supabase rows.");await upload(a,"audio");await upload(c,"cover");result("STORAGE","storageResults","Upload/read test complete","PASS","Both objects uploaded, verified, downloaded and byte-size checked. Delete them when finished.");$("deleteTest").disabled=false;}
- catch(e){result("STORAGE","storageResults","Test publish failed","FAIL",err(e));$("deleteTest").disabled=objects.length===0;}
- finally{$("publishTest").disabled=false;}
-};
-$("deleteTest").onclick=async()=>{
- if(!storageAuth){result("STORAGE","storageResults","Delete test objects","FAIL","Confirm Creator password first.");return;}
- $("deleteTest").disabled=true;const remaining=[];
- for(const o of objects){try{const d=await api("/api/idrive-lab-storage",storagePassword,{action:"delete-object",asset:o.asset,key:o.key});if(d.deleted)result("STORAGE","storageResults","Delete "+o.asset,"PASS",o.bucket+" · HeadObject verified not-found.");else{remaining.push(o);result("STORAGE","storageResults","Delete "+o.asset,"FAIL",stringify(d));}}catch(e){remaining.push(o);result("STORAGE","storageResults","Delete "+o.asset,"FAIL",detail(e));}}
- objects=remaining;$("deleteTest").disabled=!objects.length;
- if(!objects.length)result("STORAGE","storageResults","Cleanup","PASS","All tracked test objects deleted. Buckets were not touched.");
- else result("STORAGE","storageResults","Cleanup","FAIL",objects.length+" object(s) remain; retry deletion.");
-};
-function message(role,text){
- const d=document.createElement("div");d.className="msg "+role;const s=document.createElement("small");s.textContent=role==="user"?"YOU":"VIC-SOUND DJ";const p=document.createElement("div");p.textContent=text;d.append(s,p);$("chat").appendChild(d);$("chat").scrollTop=$("chat").scrollHeight;
-}
-$("sendChat").onclick=async()=>{
- if(!aiAuth){result("AI","aiResults","Chat test","FAIL","Confirm Creator password on this screen.");return;}
- const text=$("chatInput").value.trim();if(!text)return;$("chatInput").value="";message("user",text);$("sendChat").disabled=true;
- try{
-  const d=await api("/api/idrive-lab-ai",aiPassword,{action:"chat",message:text,messages:chatHistory});
-  chatHistory.push({role:"user",content:text},{role:"assistant",content:d.reply});
-  message("assistant",d.reply);result("AI","aiResults","Groq chat","PASS","Model "+d.model+" · usage "+stringify(d.usage||{}));
-  const r=await fetch("/api/idrive-lab-ai",{method:"POST",headers:{"Content-Type":"application/json","x-creator-password":aiPassword},body:JSON.stringify({action:"speak",text:d.reply})});
-  if(!r.ok){const raw=await r.text();let detailText=raw;try{detailText=stringify(JSON.parse(raw));}catch(_){}result("AI","aiResults","Cartesia speech","FAIL","HTTP "+r.status+" · "+detailText);}
-  else{const blob=await r.blob();if(!blob.size)throw new Error("Cartesia returned empty audio.");if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(blob);$("voicePlayer").src=audioUrl;$("voicePlayer").classList.remove("hidden");try{await $("voicePlayer").play();result("AI","aiResults","Cartesia speech","PASS",blob.size+" audio bytes; playback started.");}catch(e){result("AI","aiResults","Cartesia audio generated","PASS",blob.size+" bytes received. Autoplay blocked; press Play on the audio control.");}}
- }catch(e){result("AI","aiResults","Groq chat","FAIL",detail(e));}
- finally{$("sendChat").disabled=false;}
-};
-$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("sendChat").click();}});
-async function copy(text){if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text);const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();}
-$("copyAll").onclick=()=>copy(logs.map(x=>"["+x.time+"] "+x.section+" | "+x.status+" | "+x.name+" | "+x.detail).join("\n")).then(()=>log("SYSTEM","Copy complete log","PASS","Copied to clipboard.")).catch(e=>log("SYSTEM","Copy complete log","FAIL",err(e)));
-$("copyStorage").onclick=()=>copy(storageReport.map(x=>"["+x.time+"] "+x.status+" | "+x.name+" | "+x.detail).join("\n")).then(()=>log("SYSTEM","Copy storage report","PASS","Copied to clipboard."));
-$("copyAI").onclick=()=>copy(aiReport.map(x=>"["+x.time+"] "+x.status+" | "+x.name+" | "+x.detail).join("\n")).then(()=>log("SYSTEM","Copy AI report","PASS","Copied to clipboard."));
-$("clearLog").onclick=()=>{logs=[];storageReport=[];aiReport=[];$("log").textContent="Log cleared.";};
-window.addEventListener("beforeunload",()=>{if(audioUrl)URL.revokeObjectURL(audioUrl);});
-log("SYSTEM","Diagnostic lab ready","INFO","Backblaze is not referenced by this page or the new diagnostic API endpoints.");
-})();
-</script>
-</body>
-</html>
+
+  function renderLog() {
+    var el = $("log");
+    el.innerHTML = "";
+    for (var i = 0; i < logEntries.length; i++) {
+      var e = logEntries[i];
+      var div = document.createElement("div");
+      div.className = "log-line " + e.status;
+      div.textContent = "[" + e.time + "] [" + e.category + "] [" + e.asset + "] " + e.status + ": " + e.message;
+      el.appendChild(div);
+    }
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function setStatus(id, text, status) {
+    var el = $(id);
+    el.textContent = text;
+    el.className = "status " + status;
+  }
+
+  /* ---------- API CALL ---------- */
+  async function apiCall(action, payload) {
+    var pw = $("pw").value;
+    try {
+      var res = await fetch("/api/idrive-lab-storage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-creator-password": pw
+        },
+        body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+      });
+      var data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        return { ok: false, status: res.status, error: (data && data.error) || ("HTTP " + res.status), data: data };
+      }
+      return { ok: true, status: res.status, data: data };
+    } catch (err) {
+      return { ok: false, error: err.name + ": " + err.message };
+    }
+  }
+
+  /* ---------- BASE64 → BLOB ---------- */
+  function b64ToBlob(b64, contentType) {
+    var binary = atob(b64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: contentType });
+  }
+
+  /* ---------- AUTH ---------- */
+  async function checkAuth() {
+    if (!$("pw").value) { setStatus("authStatus", "Enter the Creator password first.", "FAIL"); return; }
+    setStatus("authStatus", "Checking…", "INFO");
+    log("auth", "-", "INFO", "Checking Creator password via /api/idrive-lab-storage config-status");
+    var r = await apiCall("config-status", {});
+    if (r.ok) {
+      setStatus("authStatus", "PASS — Creator password accepted.", "PASS");
+      log("auth", "-", "PASS", "Creator password accepted by /api/idrive-lab-storage");
+    } else if (r.status === 401) {
+      setStatus("authStatus", "FAIL — Creator password rejected.", "FAIL");
+      log("auth", "-", "FAIL", "Creator password rejected: HTTP 401");
+    } else {
+      setStatus("authStatus", "WARN — " + (r.error || "Unknown"), "WARN");
+      log("auth", "-", "WARN", r.error || "Unknown auth check failure");
+    }
+  }
+
+  /* ---------- CONFIG ---------- */
+  async function loadConfig() {
+    var r = await apiCall("config-status", {});
+    var kv = $("configKv");
+    kv.innerHTML = "";
+    if (!r.ok) {
+      log("config", "-", "FAIL", r.error || "config-status failed");
+      return;
+    }
+    var d = r.data;
+    var rows = [
+      ["configured", d.configured],
+      ["endpoint host", d.endpointHost || "(missing)"],
+      ["endpoint env source", d.endpointSource || "(missing)"],
+      ["region", d.region || "(missing)"],
+      ["access key env source", d.accessKeySource || "(missing)"],
+      ["secret key env source", d.secretKeySource || "(missing)"],
+      ["music bucket env source", d.musicBucketSource || "(missing)"],
+      ["covers bucket env source", d.coversBucketSource || "(missing)"],
+      ["music bucket present", d.musicBucketPresent],
+      ["covers bucket present", d.coversBucketPresent]
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      var dt = document.createElement("dt"); dt.textContent = rows[i][0];
+      var dd = document.createElement("dd"); dd.textContent = String(rows[i][1]);
+      kv.appendChild(dt); kv.appendChild(dd);
+    }
+    log("config", "-", "PASS", "Configuration read; endpoint=" + (d.endpointHost || "missing") + ", region=" + d.region);
+  }
+
+  /* ---------- TEST A · SERVER-SIDE ---------- */
+  async function runServerTest(asset) {
+    var label = asset === "music" ? "music" : "covers";
+    setStatus("serverStatus", "Testing " + label + " bucket…", "INFO");
+    log("server-test", label, "INFO", "Starting server-side round-trip");
+    var r = await apiCall("server-test", { asset: asset });
+    if (!r.ok) {
+      setStatus("serverStatus", "FAIL — " + (r.error || "endpoint call failed"), "FAIL");
+      log("server-test", label, "FAIL", "server-test call failed: " + (r.error || "unknown"));
+      return false;
+    }
+    var allPass = true;
+    var results = r.data.results || [];
+    for (var i = 0; i < results.length; i++) {
+      var stage = results[i];
+      var detail = stage.detail || "";
+      var err = stage.error ? " (" + (stage.error.name || "Error") + ": " + (stage.error.message || "") +
+        (stage.error.providerCode ? ", code=" + stage.error.providerCode : "") +
+        (stage.error.httpStatus ? ", http=" + stage.error.httpStatus : "") +
+        (stage.error.requestId ? ", reqId=" + stage.error.requestId : "") + ")" : "";
+      log("server-test", label, stage.status, stage.stage + (detail ? " — " + detail : "") + err);
+      if (stage.status === "FAIL") allPass = false;
+    }
+    setStatus("serverStatus", allPass ? "PASS — " + label + " round-trip completed." : "FAIL — " + label + " round-trip had failures.", allPass ? "PASS" : "FAIL");
+    return allPass;
+  }
+
+  /* ---------- TEST B · BROWSER ---------- */
+  async function browserPut(putUrl, contentType, blob) {
+    try {
+      var res = await fetch(putUrl, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: blob,
+        cache: "no-store"
+      });
+      if (res.ok) return { ok: true, status: res.status, detail: "HTTP " + res.status };
+      var text = "";
+      try { text = await res.text(); } catch (_) {}
+      return { ok: false, status: res.status, detail: "HTTP " + res.status + (text ? "; " + text.slice(0, 200).replace(/https?:\/\/\S+/g, "[url]") : "") };
+    } catch (err) {
+      return { ok: false, error: err, detail: "Fetch rejected before an HTTP response was exposed: " + err.name + ": " + err.message };
+    }
+  }
+
+  async function browserGetAndCompare(getUrl, expectedBlob) {
+    try {
+      var res = await fetch(getUrl, { cache: "no-store" });
+      if (!res.ok) return { ok: false, status: res.status, detail: "HTTP " + res.status };
+      var downloaded = await res.blob();
+      var expectedBuf = await expectedBlob.arrayBuffer();
+      var downloadedBuf = await downloaded.arrayBuffer();
+      var e = new Uint8Array(expectedBuf);
+      var d = new Uint8Array(downloadedBuf);
+      var equal = e.length === d.length;
+      if (equal) {
+        for (var i = 0; i < e.length; i++) { if (e[i] !== d[i]) { equal = false; break; } }
+      }
+      return {
+        ok: true,
+        status: res.status,
+        byteMatch: equal,
+        detail: "HTTP " + res.status + "; downloaded=" + d.length + "B; expected=" + e.length + "B; byteMatch=" + equal
+      };
+    } catch (err) {
+      return { ok: false, error: err, detail: "Fetch rejected: " + err.name + ": " + err.message };
+    }
+  }
+
+  async function runBrowserTest(asset) {
+    var label = asset === "music" ? "music" : "covers";
+    setStatus("browserStatus", "Testing " + label + " bucket (browser)…", "INFO");
+    log("browser-test", label, "INFO", "Starting presigned-URL round-trip");
+
+    // 1. prepare
+    var prep = await apiCall("prepare", { asset: asset });
+    if (!prep.ok) {
+      setStatus("browserStatus", "FAIL — prepare failed: " + (prep.error || "unknown"), "FAIL");
+      log("browser-test", label, "FAIL", "prepare call failed: " + (prep.error || "unknown"));
+      return false;
+    }
+    var key = prep.data.key;
+    var putUrl = prep.data.putUrl;
+    var getUrl = prep.data.getUrl;
+    var contentType = prep.data.contentType;
+    var sizeBytes = prep.data.sizeBytes;
+    var expectedBlob = b64ToBlob(prep.data.testFileBase64, contentType);
+    log("browser-test", label, "INFO", "prepare ok; key=" + key + "; size=" + sizeBytes + "B; contentType=" + contentType);
+
+    // 2. browser PUT
+    var putResult = await browserPut(putUrl, contentType, expectedBlob);
+    log("browser-test", label, putResult.ok ? "PASS" : "FAIL", "browser PUT: " + putResult.detail);
+
+    // 3. server verify-object (always, regardless of PUT outcome)
+    var verify = await apiCall("verify-object", { asset: asset, key: key });
+    var objectExists = false;
+    if (verify.ok && verify.data.exists) {
+      objectExists = true;
+      log("browser-test", label, "PASS", "server verify-object: exists; contentLength=" + verify.data.contentLength + "; contentType=" + verify.data.contentType);
+    } else if (verify.ok && verify.data.exists === false) {
+      log("browser-test", label, "FAIL", "server verify-object: object does NOT exist (browser PUT " + (putResult.ok ? "reported success" : "failed") + ")");
+    } else {
+      log("browser-test", label, "FAIL", "verify-object call failed: " + (verify.error || "unknown"));
+    }
+
+    // 4. server read-and-compare (only meaningful if object exists)
+    if (objectExists) {
+      var compare = await apiCall("read-and-compare", { asset: asset, key: key });
+      if (compare.ok && compare.data.byteMatch) {
+        log("browser-test", label, "PASS", "server byte comparison: match (" + compare.data.receivedBytes + "B)");
+      } else if (compare.ok && compare.data.exists === false) {
+        log("browser-test", label, "WARN", "server read: object disappeared between verify and read");
+      } else if (compare.ok) {
+        log("browser-test", label, "FAIL", "server byte comparison: mismatch (received=" + compare.data.receivedBytes + "B, expected=" + compare.data.expectedBytes + "B)");
+      } else {
+        log("browser-test", label, "FAIL", "read-and-compare call failed: " + (compare.error || "unknown"));
+      }
+
+      // 5. browser GET and compare
+      var getResult = await browserGetAndCompare(getUrl, expectedBlob);
+      log("browser-test", label, getResult.ok ? "PASS" : "FAIL", "browser GET: " + getResult.detail);
+      if (getResult.ok && getResult.byteMatch === false) {
+        log("browser-test", label, "WARN", "browser byte comparison: downloaded bytes differ from expected");
+      }
+    } else {
+      log("browser-test", label, "SKIPPED", "browser GET skipped because object does not exist on server");
+    }
+
+    // 6. delete
+    var del = await apiCall("delete-object", { asset: asset, key: key });
+    if (del.ok && del.data.deleted) {
+      log("browser-test", label, "PASS", "server deleted object");
+    } else {
+      log("browser-test", label, "FAIL", "delete-object failed: " + (del.error || "unknown"));
+    }
+
+    // 7. confirm absent
+    var confirm = await apiCall("confirm-absent", { asset: asset, key: key });
+    if (confirm.ok && confirm.data.absent) {
+      log("browser-test", label, "PASS", "confirmed absent");
+    } else if (confirm.ok && confirm.data.absent === false) {
+      log("browser-test", label, "FAIL", "object still exists after delete");
+    } else {
+      log("browser-test", label, "WARN", "confirm-absent call failed: " + (confirm.error || "unknown"));
+    }
+
+    var overallOk = putResult.ok && objectExists && !!(confirm.ok && confirm.data.absent);
+    setStatus("browserStatus", overallOk ? "PASS — " + label + " browser round-trip completed." : "FAIL — " + label + " browser round-trip had failures.", overallOk ? "PASS" : "FAIL");
+    return overallOk;
+  }
+
+  /* ---------- COPY ---------- */
+  function copyLogs() {
+    var lines = ["IDrive e2 diagnostic report", "Generated: " + now(), "Origin: " + location.origin, ""];
+    for (var i = 0; i < logEntries.length; i++) {
+      var e = logEntries[i];
+      lines.push("[" + e.time + "] [" + e.category + "] [" + e.asset + "] " + e.status + ": " + e.message);
+    }
+    var text = lines.join("\n");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(
+        function () { alert("Logs copied."); },
+        function () { fallbackCopy(text); }
+      );
+    } else {
+      fallbackCopy(text);
+    }
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+    alert(ok ? "Logs copied." : "Copy failed. Select the log text manually.");
+  }
+
+  function clearLogs() {
+    logEntries = [];
+    renderLog();
+    log("ui", "-", "INFO", "Logs cleared");
+  }
+
+  /* ---------- WIRING ---------- */
+  $("btnAuth").addEventListener("click", checkAuth);
+  $("btnConfig").addEventListener("click", loadConfig);
+
+  $("btnServerMusic").addEventListener("click", function () { runServerTest("music"); });
+  $("btnServerCovers").addEventListener("click", function () { runServerTest("cover"); });
+  $("btnServerBoth").addEventListener("click", function () {
+    runServerTest("music").then(function () { return runServerTest("co
