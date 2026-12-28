@@ -79,3 +79,4 @@ module.exports=async function handler(req,res) {
   }
   return res.status(400).json({success:false,error:"Unknown AI diagnostic action."});
 };
+
