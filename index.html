@@ -613,8 +613,151 @@
     reader.readAsText(f);
   });
 
+  
   /* ---------- LYRIC JSON VALIDATION ---------- */
   // Compatible with the Listener's parseLyrics(song):
   //   root array OR object with "words" array.
   //   Each word: start/end seconds + text (or alternates).
   function validateLyricsJson(text) {
+    if (!text || !text.trim()) return { ok: false, message: "Empty file." };
+    var parsed;
+    try { parsed = JSON.parse(text); }
+    catch (e) { return { ok: false, message: "Invalid JSON: " + e.message }; }
+    var rawWords;
+    if (Array.isArray(parsed)) rawWords = parsed;
+    else if (parsed && typeof parsed === "object" && Array.isArray(parsed.words)) rawWords = parsed.words;
+    else return { ok: false, message: 'JSON must be an array of words, or an object with a "words" array.' };
+    if (rawWords.length === 0) return { ok: false, message: "No words in JSON." };
+    var words = [];
+    var errors = [];
+    for (var i = 0; i < rawWords.length; i++) {
+      var w = rawWords[i];
+      if (!w || typeof w !== "object") { errors.push("word " + i + " is not an object"); continue; }
+      var s = pick(w, ["start", "startTime", "start_time"]);
+      var e = pick(w, ["end", "endTime", "end_time"]);
+      var t = pick(w, ["text", "word"]);
+      if (typeof s !== "number" || typeof e !== "number") errors.push("word " + i + ": start/end must be numbers (seconds)");
+      else if (e < s) errors.push("word " + i + ": end < start");
+      if (typeof t !== "string" || !t.length) errors.push("word " + i + ": text/word must be a non-empty string");
+      words.push({ start: s, end: e, text: t });
+      if (errors.length > 5) { errors.push("(more errors…)"); break; }
+    }
+    if (errors.length) return { ok: false, message: errors.join("; ") };
+    var sizeBytes = new Blob([text]).size;
+    if (sizeBytes > 100000) return { ok: false, message: "JSON is " + sizeBytes + " bytes; api/songs.js limit is 100 KB." };
+    return { ok: true, words: words, parsed: parsed, message: "Valid — " + words.length + " words, " + sizeBytes + " bytes." };
+  }
+  function pick(obj, keys) {
+    for (var i = 0; i < keys.length; i++) if (Object.prototype.hasOwnProperty.call(obj, keys[i])) return obj[keys[i]];
+    return undefined;
+  }
+
+  /* ---------- RELEASE TYPE OPTIONS ---------- */
+  function updateReleaseTypeOptions() {
+    var sel = $("rType");
+    sel.innerHTML = "";
+    if (state.tracks.length === 1) {
+      var opt = document.createElement("option");
+      opt.value = "single"; opt.textContent = "Single";
+      sel.appendChild(opt);
+      sel.disabled = false;
+      log("release", "-", "INFO", "release type locked to single (1 track)");
+    } else if (state.tracks.length > 1) {
+      ["ep", "album"].forEach(function (v) {
+        var opt = document.createElement("option");
+        opt.value = v; opt.textContent = v === "ep" ? "EP" : "Album";
+        sel.appendChild(opt);
+      });
+      sel.disabled = false;
+    } else {
+      sel.disabled = true;
+    }
+    $("btnPublish").disabled = state.tracks.length === 0;
+  }
+
+  /* ---------- STORAGE OVERVIEW ---------- */
+  function refreshStorageOverview() {
+    $("musicStorageBody").textContent = "Checking…";
+    $("coverStorageBody").textContent = "Checking…";
+
+    // Music
+    renderStorageCard("musicStorageBody", "music", state.bucketInfo.musicBucketName);
+    renderStorageCard("coverStorageBody", "covers", state.bucketInfo.coversBucketName);
+  }
+
+  function renderStorageCard(targetId, asset, bucketName) {
+    var el = $(targetId);
+    el.innerHTML = "";
+    if (!bucketName) {
+      el.innerHTML = '<div class="bucket-line"><span class="k">Bucket</span><span class="v">unavailable</span></div>' +
+        '<div class="hint">Env var not set on server. Storage is not configured for ' + asset + '.</div>';
+      return;
+    }
+    var card = document.createElement("div");
+    card.innerHTML =
+      '<div class="bucket-line"><span class="k">Bucket</span><span class="v">' + escapeHtml(bucketName) + '</span></div>' +
+      '<div class="bucket-line"><span class="k">Status</span><span class="v" id="' + targetId + '_status">checking…</span></div>' +
+      '<div class="bucket-line"><span class="k">Objects (source: IDrive)</span><span class="v" id="' + targetId + '_count">checking…</span></div>' +
+      '<div class="bucket-line"><span class="k">Total size (source: IDrive)</span><span class="v" id="' + targetId + '_size">checking…</span></div>';
+    el.appendChild(card);
+
+    // Server-test to confirm access
+    apiCall("server-test", { asset: asset === "music" ? "music" : "cover" }).then(function (r) {
+      var statusEl = document.getElementById(targetId + "_status");
+      if (!r.ok) {
+        statusEl.textContent = "access: FAIL (" + (r.error || "unknown") + ")";
+        statusEl.style.color = "var(--fail)";
+        log("storage", asset, "FAIL", "server-test: " + (r.error || "unknown"));
+        return;
+      }
+      var stages = r.data.results || [];
+      var failed = stages.filter(function (s) { return s.status === "FAIL"; });
+      if (failed.length) {
+        statusEl.textContent = "access: FAIL (see log)";
+        statusEl.style.color = "var(--fail)";
+        failed.forEach(function (s) {
+          log("storage", asset, "FAIL", s.stage + " — " + (s.error ? (s.error.message || "") : ""));
+        });
+      } else {
+        statusEl.textContent = "access: PASS";
+        statusEl.style.color = "var(--ok)";
+        log("storage", asset, "PASS", "server-test all stages passed");
+      }
+    });
+
+    // Bucket stats — count and size, honest source label
+    apiCall("bucket-stats", {}).then(function (r) {
+      var countEl = document.getElementById(targetId + "_count");
+      var sizeEl = document.getElementById(targetId + "_size");
+      if (!r.ok) {
+        countEl.textContent = "unavailable (" + (r.error || "unknown") + ")";
+        sizeEl.textContent = "unavailable";
+        log("storage", asset, "WARN", "bucket-stats: " + (r.error || "unknown"));
+        return;
+      }
+      var entry = (r.data.buckets || []).filter(function (b) { return b.asset === (asset === "music" ? "music" : "cover"); })[0];
+      if (!entry) {
+        countEl.textContent = "unavailable";
+        sizeEl.textContent = "unavailable";
+        return;
+      }
+      if (entry.error) {
+        countEl.textContent = "unavailable (" + (entry.error.message || "error") + ")";
+        sizeEl.textContent = "unavailable";
+        log("storage", asset, "WARN", "bucket-stats entry error: " + (entry.error.message || ""));
+        return;
+      }
+      countEl.textContent = (entry.truncated ? "≥ " : "") + entry.count + " object(s)";
+      sizeEl.textContent = (entry.truncated ? "≥ " : "") + fmtBytes(entry.totalBytes) +
+        (entry.truncated ? " (listing capped)" : "");
+      log("storage", asset, "PASS", "bucket-stats: " + entry.count + " object(s), " + fmtBytes(entry.totalBytes) +
+        (entry.truncated ? " (truncated)" : ""));
+    });
+  }
+
+  /* ---------- PUBLISHING HISTORY ---------- */
+  // Two sources, both labeled:
+  //  - "Supabase": from GET /api/releases with password (real server data)
+  //  - "Browser session": what this page has published since load
+  function refreshHistory() {
+    var el = $("historyBody");
