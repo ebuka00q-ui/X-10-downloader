@@ -1,1 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b09"><title>VIC-SOUND Diagnostic Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#080b09;--panel:#111713;--panel2:#0c110e;--line:#253329;--green:#39f28b;--text:#eef7f0;--muted:#9aada0;--red:#ff6b6b;--yellow:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px 12px 50px}
+header,main{max-width:900px;margin-left:auto;margin-right:auto}header{margin-bottom:14px}h1{font-size:21px;margin:0;color:var(--green);letter-spacing:.06em}header p{margin:3px 0;color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:8px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 12px}.tab{flex:1;border:1px solid var(--line);border-radius:10px;background:#101611;color:var(--muted);padding:12px 8px;font-weight:800}.tab.active{background:#12351f;color:var(--green);border-color:#277344}
+.screen{display:none}.screen.active{display:block}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+h2{font-size:15px;margin:0 0 8px;color:var(--green)}h3{font-size:13px;color:var(--muted);margin:15px 0 5px}p{margin:6px 0}.muted,.hint{color:var(--muted);font-size:12px}
+label{display:block;color:var(--muted);font-size:12px;margin:11px 0 5px}input[type=password],input[type=text],textarea,input[type=file]{width:100%;border:1px solid #304136;background:var(--panel2);color:var(--text);padding:11px;border-radius:9px;font:inherit}input[type=file]{font-size:12px}textarea{min-height:75px;resize:vertical}
+button{border:1px solid #287747;background:#164b2b;color:white;border-radius:9px;padding:11px 13px;font:inherit;font-weight:750;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.primary{width:100%;background:#176d39;border-color:#2b9c59}.secondary{background:#18221b;border-color:#344b3a}.danger{background:#4b1919;border-color:#8d3939}.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.btnrow button{flex:1}
+.status{padding:9px 10px;background:#0b100d;border:1px solid var(--line);border-radius:9px;margin-top:9px;font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--yellow)}
+.notice{border-left:3px solid var(--yellow);padding:9px 11px;background:#211c0e;color:#f5d98a;font-size:12px;border-radius:5px;margin:10px 0}
+.result{border-top:1px solid var(--line);padding:9px 0;font-size:12px;overflow-wrap:anywhere}.result:first-child{border-top:0}.pill{font-size:10px;font-weight:900;display:inline-block;min-width:58px;margin-right:7px;padding:2px 6px;border-radius:5px;background:#273229;color:var(--muted)}.pill.PASS{color:var(--green)}.pill.FAIL{color:var(--red)}.pill.WARN{color:var(--yellow)}
+audio,img{max-width:100%;width:100%;margin-top:8px;border-radius:8px;background:#050705}img{max-height:220px;object-fit:contain}
+.lyrics{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:8px;margin-top:8px}.lyricline{display:flex;gap:12px;padding:5px 3px;border-bottom:1px solid #1b281e;font-size:13px}.lyricline time{color:var(--green);font-variant-numeric:tabular-nums;min-width:55px}
+.chat{height:230px;overflow:auto;background:#0a0f0c;border:1px solid var(--line);border-radius:9px;padding:10px;margin:10px 0}.msg{margin:7px 0;padding:8px 10px;border-radius:9px;background:#17231a;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}.msg.user{background:#132c1d}.msg small{display:block;color:var(--muted);font-size:10px;margin-bottom:3px}
+#log{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#060907;border:1px solid var(--line);padding:10px;border-radius:9px;font:11px/1.5 ui-monospace,monospace}.hidden{display:none!important}
+@media(min-width:700px){body{padding:22px}.card{padding:18px}}
+</style>
+</head>
+<body>
+<header><h1>VIC-SOUND / DIAGNOSTIC LAB</h1><p>Isolated IDrive e2 and AI provider testing. This page does not use Backblaze.</p></header>
+<main>
+<nav class="tabs"><button class="tab active" data-tab="storage">01 · STORAGE & LYRICS</button><button class="tab" data-tab="ai">02 · GROQ & CARTESIA</button></nav>
 
+<section id="storage" class="screen active">
+<div class="card">
+<h2>Creator authentication · Storage</h2>
+<label for="storagePassword">Creator password</label><input id="storagePassword" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
+<div class="btnrow"><button class="secondary" id="storageAuth">Confirm password</button><button class="secondary" id="storageEnv">Test IDrive variables & buckets</button></div>
+<div id="storageAuthStatus" class="status">Not authenticated.</div><div id="storageEnvResults"></div>
+</div>
+<div class="card">
+<h2>Choose test files</h2>
+<label for="audioFile">Audio file (MP3, M4A, AAC, WAV, FLAC, OGG or WebM)</label><input id="audioFile" type="file" accept="audio/*">
+<label for="coverFile">Music cover (JPG, PNG or WebP)</label><input id="coverFile" type="file" accept="image/jpeg,image/png,image/webp">
+<label for="lyricsFile">Timed lyrics JSON</label><input id="lyricsFile" type="file" accept=".json,application/json">
+<div id="fileInfo" class="status">Select the files you want to test.</div>
+<h3>Timed lyrics preview · word-level timing</h3><div id="lyricsPreview" class="lyrics muted">Choose the timed lyrics JSON file.</div>
+</div>
+<div class="card">
+<h2>Live IDrive e2 upload / read / delete test</h2>
+<div class="notice">Browser uploads require CORS on BOTH buckets. Allowed origin: https://x-10-downloader-cfjw.vercel.app · Methods: GET, PUT, HEAD · Allowed headers: * · Expose: ETag, Accept-Ranges, Content-Range, Content-Length. Configure and save these rules in each bucket before testing uploads.</div>
+<label for="testTitle">Test label (optional)</label><input id="testTitle" type="text" placeholder="e.g. My first IDrive test">
+<button class="primary" id="publishTest">UPLOAD TEST FILES TO IDRIVE</button><div id="storageResults"></div><div id="previews"></div>
+<div class="btnrow"><button class="danger" id="deleteTest" disabled>DELETE TEST OBJECTS</button><button class="secondary" id="copyStorage">COPY STORAGE REPORT</button></div>
+<p class="hint">Temporary diagnostic objects only. No Supabase songs/releases are created or modified.</p>
+</div>
+</section>
+
+<section id="ai" class="screen">
+<div class="card">
+<h2>Creator authentication · AI</h2>
+<label for="aiPassword">Enter Creator password again</label><input id="aiPassword" type="password" autocomplete="off" placeholder="Enter CREATOR_ACCESS_PASSWORD">
+<button class="secondary" id="aiAuth">Confirm password</button><div id="aiAuthStatus" class="status">Not authenticated.</div>
+<button class="primary" id="testAllEnv">TEST ALL ENVIRONMENT VARIABLES</button><div id="aiEnvResults"></div>
+</div>
+<div class="card">
+<h2>GroqCloud chat · Cartesia voice</h2>
+<div id="chat" class="chat"><div class="muted">Your messages and the DJ's replies will appear here.</div></div>
+<label for="chatInput">Message the VIC-SOUND DJ</label><textarea id="chatInput" placeholder="Type a message for the DJ..."></textarea>
+<button class="primary" id="sendChat">SEND TO GROQ & SPEAK WITH CARTESIA</button>
+<audio id="voicePlayer" controls class="hidden"></audio><div id="aiResults"></div>
+<div class="btnrow"><button class="secondary" id="copyAI">COPY AI REPORT</button></div>
+</div>
+</section>
+
+<div class="card"><h2>Complete diagnostic log</h2><div id="log">Diagnostic lab ready. No test has run yet.</div><div class="btnrow"><button class="secondary" id="copyAll">COPY COMPLETE LOG</button><button class="secondary" id="clearLog">CLEAR LOG</button></div></div>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let storagePassword="",aiPassword="",storageAuth=false,aiAuth=false,objects=[],storageReport=[],aiReport=[],logs=[],audioUrl=null,chatHistory=[];
+function now(){return new Date().toISOString();}
+function log(section,name,status,detail){
+ const x={time:now(),section,name,status,detail:detail||""};logs.push(x);if(logs.length>600)logs=logs.slice(-600);
+ $("log").textContent=logs.map(v=>"["+v.time+"] "+v.section+" | "+v.status+" | "+v.name+(v.detail?" | "+v.detail:"")).join("\n");$("log").scrollTop=$("log").scrollHeight;
+ if(section==="STORAGE")storageReport.push(x);if(section==="AI")aiReport.push(x);
+}
+function result(section,container,name,status,detail){
+ log(section,name,status,detail);if(!container)return;
+ const row=document.createElement("div");row.className="result";
+ const badge=document.createElement("span");badge.className="pill "+status;badge.textContent=status;
+ const strong=document.createElement("strong");strong.textContent=name;
+ const d=document.createElement("div");d.className="muted";d.textContent=detail||"";
+ row.append(badge,strong,d);$(container).appendChild(row);
+}
+function clear(id){$(id).innerHTML="";}
+function status(id,text,ok){$(id).textContent=text;$(id).className="status "+(ok===true?"ok":ok===false?"bad":"");}
+function stringify(x){try{return JSON.stringify(x,null,2);}catch(_){return String(x);}}
+function err(e){return (e&&e.name?e.name+": ":"")+(e&&e.message||String(e));}
+function detail(e){return "HTTP "+(e.status||"no response")+" · "+err(e)+(e.data?" · "+stringify(e.data):"");}
+async function api(path,password,body){
+ const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","x-creator-password":password},body:JSON.stringify(body)});
+ const t=await r.text();let d=null;try{d=JSON.parse(t);}catch(_){}
+ if(!r.ok){const e=new Error(d&&d.error||t||("HTTP "+r.status));e.status=r.status;e.data=d;throw e;}return d;
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".screen").forEach(x=>x.classList.toggle("active",x.id===b.dataset.tab));});
+
+$("storageAuth").onclick=async()=>{
+ storagePassword=$("storagePassword").value;if(!storagePassword){status("storageAuthStatus","Enter the Creator password.",false);return;}
+ try{await api("/api/idrive-lab-storage",storagePassword,{action:"auth"});storageAuth=true;status("storageAuthStatus","Creator password accepted by server.",true);result("STORAGE",null,"Creator authentication","PASS","Password verified server-side; not saved in browser storage.");}
+ catch(e){storageAuth=false;status("storageAuthStatus",detail(e),false);result("STORAGE",null,"Creator authentication","FAIL",detail(e));}
+};
+$("aiAuth").onclick=async()=>{
+ aiPassword=$("aiPassword").value;if(!aiPassword){status("aiAuthStatus","Enter the Creator password.",false);return;}
+ try{await api("/api/idrive-lab-ai",aiPassword,{action:"auth"});aiAuth=true;status("aiAuthStatus","Creator password accepted by server.",true);result("AI",null,"Creator authentication","PASS","Password verified server-side; not saved in browser storage.");}
+ catch(e){aiAuth=false;status("aiAuthStatus",detail(e),false);result("AI",null,"Creator authentication","FAIL",detail(e));}
+};
+$("storageEnv").onclick=async()=>{
+ clear("storageEnvResults");if(!storageAuth){result("STORAGE","storageEnvResults","IDrive diagnostics","FAIL","Confirm Creator password first.");return;}
+ try{
+  const d=await api("/api/idrive-lab-storage",storagePassword,{action:"diagnostics"}),r=d.report||{};
+  Object.entries(r.environment||{}).forEach(([k,v])=>result("STORAGE","storageEnvResults",k,v?"PASS":"FAIL",v?"Present; value hidden.":"Missing from Vercel."));
+  ["music","covers"].forEach(k=>{const b=r.buckets&&r.buckets[k]||{};result("STORAGE","storageEnvResults",k+" bucket access",b.status==="PASS"?"PASS":"FAIL",(b.name||"No bucket name")+" · "+(b.error?stringify(b.error):d.reason||"No additional details."));});
+  if(r.endpoint)result("STORAGE","storageEnvResults","Endpoint and region","PASS",r.endpoint+" · "+r.region);
+  if(!d.success)result("STORAGE","storageEnvResults","IDrive overall","FAIL",d.reason||"One or more checks failed.");
+ }catch(e){result("STORAGE","storageEnvResults","IDrive diagnostics","FAIL",detail(e));}
+};
+$("testAllEnv").onclick=async()=>{
+ clear("aiEnvResults");if(!aiAuth){result("AI","aiEnvResults","Environment test","FAIL","Confirm Creator password first.");return;}
+ try{
+  const d=await api("/api/idrive-lab-ai",aiPassword,{action:"environment"});
+  Object.entries(d.environment||{}).forEach(([k,v])=>result("AI","aiEnvResults",k,v?"PASS":"FAIL",v?"Present; secret value hidden.":"Missing from Vercel."));
+  result("AI","aiEnvResults","Supabase health",d.supabase&&d.supabase.status==="PASS"?"PASS":"FAIL",stringify(d.supabase||{}));
+  result("AI","aiEnvResults","Environment summary",d.success?"PASS":"FAIL","Missing: "+((d.missing||[]).join(", ")||"none")+".");
+ }catch(e){result("AI","aiEnvResults","Environment diagnostics","FAIL",detail(e));}
+};
+
+function lyricSeconds(v){
+ if(typeof v==="number")return v;
+ if(typeof v==="string"){const n=Number(v);if(Number.isFinite(n))return n;}
+ return null;
+}
+function sectionToken(t){return /^\[(INTRO|VERSE|CHORUS|BRIDGE|OUTRO|HOOK|PRE[- ]?CHORUS|INTERLUDE|REFRAIN)/i.test(t);}
+$("lyricsFile").onchange=async()=>{
+ clear("lyricsPreview");const f=$("lyricsFile").files[0];if(!f)return;
+ try{
+  const data=JSON.parse(await f.text());
+  if(!data||!Array.isArray(data.words))throw new Error('Expected the agreed format: a top-level "words" array.');
+  const words=data.words.map((w,i)=>{
+   if(!w||typeof w!=="object"||typeof w.text!=="string"||typeof w.start!=="number"||typeof w.end!=="number")throw new Error("Word "+i+" must contain numeric start/end and text.");
+   if(w.end<w.start)throw new Error("Word "+i+" has end earlier than start.");
+   return {start:w.start,end:w.end,text:w.text,score:w.score};
+  });
+  for(let i=0;i<words.length;i++){
+   const w=words[i],row=document.createElement("div");row.className="lyricline";
+   const time=document.createElement("time");time.textContent=w.start.toFixed(2)+"–"+w.end.toFixed(2)+"s";
+   const text=document.createElement("span");
+   if(sectionToken(w.text)){
+    let heading=w.text, consumed=0;
+     // The agreed export can split a section marker into tokens such as
+    // "[INTRO", "—", "0:00–0:18]". Combine visually only; retain source tokens/timings.
+    for(let j=i+1;j<Math.min(words.length,i+3);j++){
+     const token=words[j].text.trim();
+     if(token==="—"||token==="–"||token==="-"||/^\d{1,2}:\d{2}[–-]\d{1,2}:\d{2}\]?$/.test(token)){
+      heading+=" "+token;consumed++;
+     }else break;
+    }
+    text.textContent=heading;
+    row.style.color="var(--green)";row.style.fontWeight="800";
+    row.title="Section marker. Original word tokens and timing values are retained.";
+    i+=consumed;
+   }else{
+    text.textContent=w.text+(w.score!==undefined?" · score "+w.score:"");
+   }
+   row.append(time,text);$("lyricsPreview").appendChild(row);
+  }
+  result("STORAGE","storageResults","Timed lyrics JSON","PASS",words.length+" word tokens parsed. Exact start/end/text/score values retained; no timings invented.");
+ }catch(e){$("lyricsPreview").textContent="Lyrics JSON error: "+err(e);result("STORAGE","storageResults","Timed lyrics JSON","FAIL",err(e));}
+};
+["audioFile","coverFile","lyricsFile"].forEach(id=>$(id).onchange=()=>{
+ const a=$("audioFile").files[0],c=$("coverFile").files[0],l=$("lyricsFile").files[0];
+ $("fileInfo").textContent="Audio: "+(a?a.name+" ("+a.size+" bytes)":"not selected")+" · Cover: "+(c?c.name+" ("+c.size+" bytes)":"not selected")+" · Lyrics: "+(l?l.name:"not selected");
+});
+function allowedMime(f,asset){
+ const list=asset==="audio"?["audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/x-wav","audio/flac","audio/ogg","audio/webm"]:["image/jpeg","image/png","image/webp"];
+ return list.includes(f.type);
+}
+async function upload(file,asset){
+ if(!allowedMime(file,asset))throw new Error("Unsupported "+asset+" MIME type: "+file.type);
+ const meta=await api("/api/idrive-lab-storage",storagePassword,{action:"create-upload-url",asset,contentType:file.type,size:file.size});
+ let put;
+ try{put=await fetch(meta.uploadUrl,{method:"PUT",headers:{"Content-Type":file.type},body:file});}
+ catch(e){throw new Error("Browser PUT failed before an HTTP response. Likely CORS preflight/origin/header configuration or network interruption. "+err(e));}
+ if(!put.ok)throw new Error("IDrive PUT returned HTTP "+put.status+": "+(await put.text()).slice(0,600));
+ result("STORAGE","storageResults","Upload "+asset,"PASS","HTTP "+put.status+" · "+file.size+" bytes · bucket "+meta.bucket);
+ const verify=await api("/api/idrive-lab-storage",storagePassword,{action:"verify-upload",asset,key:meta.key,contentType:file.type});
+ if(!verify.verified)throw new Error("HeadObject verification failed: "+stringify(verify));
+ result("STORAGE","storageResults","HeadObject "+asset,"PASS",verify.contentLength+" bytes; stored Content-Type "+verify.contentType);
+ const signed=await api("/api/idrive-lab-storage",storagePassword,{action:"get-download-url",asset,key:meta.key});
+ let get;try{get=await fetch(signed.downloadUrl);}catch(e){throw new Error("Browser GET failed; check bucket CORS GET/allowed origin. "+err(e));}
+ if(!get.ok)throw new Error("IDrive GET returned HTTP "+get.status);
+ const blob=await get.blob();if(blob.size!==file.size)throw new Error("Read-back size mismatch: sent "+file.size+" bytes, received "+blob.size+".");
+ result("STORAGE","storageResults","Download/read-back "+asset,"PASS","Downloaded "+blob.size+" bytes; size matches original.");
+ const local=URL.createObjectURL(blob);
+ if(asset==="audio"){const au=document.createElement("audio");au.controls=true;au.src=local;$("previews").appendChild(au);}
+ else{const im=document.createElement("img");im.alt="Cover read back from IDrive";im.src=local;$("previews").appendChild(im);}
+ objects.push({asset,key:meta.key,bucket:meta.bucket});
+}
+$("publishTest").onclick=async()=>{
+ if(!storageAuth){result("STORAGE","storageResults","Test publish","FAIL","Confirm Creator password first.");return;}
+ const a=$("audioFile").files[0],c=$("coverFile").files[0];
+ if(!a||!c){result("STORAGE","storageResults","Test publish","FAIL","Select both an audio file and a cover image.");return;}
+ if(a.size>100*1024*1024||c.size>10*1024*1024){result("STORAGE","storageResults","File limits","FAIL","Audio maximum 100 MB; cover maximum 10 MB.");return;}
+ $("publishTest").disabled=true;clear("storageResults");clear("previews");objects=[];
+ try{result("STORAGE","storageResults","Test publish","WARN",($("testTitle").value||"Test")+" · temporary objects only; no Supabase rows.");await upload(a,"audio");await upload(c,"cover");result("STORAGE","storageResults","Upload/read test complete","PASS","Both objects uploaded, verified, downloaded and byte-size checked. Delete them when finished.");$("deleteTest").disabled=false;}
+ catch(e){result("STORAGE","storageResults","Test publish failed","FAIL",err(e));$("deleteTest").disabled=objects.length===0;}
+ finally{$("publishTest").disabled=false;}
+};
+$("deleteTest").onclick=async()=>{
+ if(!storageAuth){result("STORAGE","storageResults","Delete test objects","FAIL","Confirm Creator password first.");return;}
+ $("deleteTest").disabled=true;const remaining=[];
+ for(const o of objects){try{const d=await api("/api/idrive-lab-storage",storagePassword,{action:"delete-object",asset:o.asset,key:o.key});if(d.deleted)result("STORAGE","storageResults","Delete "+o.asset,"PASS",o.bucket+" · HeadObject verified not-found.");else{remaining.push(o);result("STORAGE","storageResults","Delete "+o.asset,"FAIL",stringify(d));}}catch(e){remaining.push(o);result("STORAGE","storageResults","Delete "+o.asset,"FAIL",detail(e));}}
+ objects=remaining;$("deleteTest").disabled=!objects.length;
+ if(!objects.length)result("STORAGE","storageResults","Cleanup","PASS","All tracked test objects deleted. Buckets were not touched.");
+ else result("STORAGE","storageResults","Cleanup","FAIL",objects.length+" object(s) remain; retry deletion.");
+};
+function message(role,text){
+ const d=document.createElement("div");d.className="msg "+role;const s=document.createElement("small");s.textContent=role==="user"?"YOU":"VIC-SOUND DJ";const p=document.createElement("div");p.textContent=text;d.append(s,p);$("chat").appendChild(d);$("chat").scrollTop=$("chat").scrollHeight;
+}
+$("sendChat").onclick=async()=>{
+ if(!aiAuth){result("AI","aiResults","Chat test","FAIL","Confirm Creator password on this screen.");return;}
+ const text=$("chatInput").value.trim();if(!text)return;$("chatInput").value="";message("user",text);$("sendChat").disabled=true;
+ try{
+  const d=await api("/api/idrive-lab-ai",aiPassword,{action:"chat",message:text,messages:chatHistory});
+  chatHistory.push({role:"user",content:text},{role:"assistant",content:d.reply});
+  message("assistant",d.reply);result("AI","aiResults","Groq chat","PASS","Model "+d.model+" · usage "+stringify(d.usage||{}));
+  const r=await fetch("/api/idrive-lab-ai",{method:"POST",headers:{"Content-Type":"application/json","x-creator-password":aiPassword},body:JSON.stringify({action:"speak",text:d.reply})});
+  if(!r.ok){const raw=await r.text();let detailText=raw;try{detailText=stringify(JSON.parse(raw));}catch(_){}result("AI","aiResults","Cartesia speech","FAIL","HTTP "+r.status+" · "+detailText);}
+  else{const blob=await r.blob();if(!blob.size)throw new Error("Cartesia returned empty audio.");if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(blob);$("voicePlayer").src=audioUrl;$("voicePlayer").classList.remove("hidden");try{await $("voicePlayer").play();result("AI","aiResults","Cartesia speech","PASS",blob.size+" audio bytes; playback started.");}catch(e){result("AI","aiResults","Cartesia audio generated","PASS",blob.size+" bytes received. Autoplay blocked; press Play on the audio control.");}}
+ }catch(e){result("AI","aiResults","Groq chat","FAIL",detail(e));}
+ finally{$("sendChat").disabled=false;}
+};
+$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("sendChat").click();}});
+async function copy(text){if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text);const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();}
+$("copyAll").onclick=()=>copy(logs.map(x=>"["+x.time+"] "+x.section+" | "+x.status+" | "+x.name+" | "+x.detail).join("\n")).then(()=>log("SYSTEM","Copy complete log","PASS","Copied to clipboard.")).catch(e=>log("SYSTEM","Copy complete log","FAIL",err(e)));
+$("copyStorage").onclick=()=>copy(storageReport.map(x=>"["+x.time+"] "+x.status+" | "+x.name+" | "+x.detail).join("\n")).then(()=>log("SYSTEM","Copy storage report","PASS","Copied to clipboard."));
+$("copyAI").onclick=()=>copy(aiReport.map(x=>"["+x.time+"] "+x.status+" | "+x.name+" | "+x.detail).join("\n")).then(()=>log("SYSTEM","Copy AI report","PASS","Copied to clipboard."));
+$("clearLog").onclick=()=>{logs=[];storageReport=[];aiReport=[];$("log").textContent="Log cleared.";};
+window.addEventListener("beforeunload",()=>{if(audioUrl)URL.revokeObjectURL(audioUrl);});
+log("SYSTEM","Diagnostic lab ready","INFO","Backblaze is not referenced by this page or the new diagnostic API endpoints.");
+})();
+</script>
+</body>
+</html>
