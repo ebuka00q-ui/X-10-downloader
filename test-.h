@@ -1,1447 +1,439 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#050805">
-<title>VIC SOUND — Listener Mini Test</title>
-
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VIC-SOUND Listener</title>
 <style>
-:root {
-  --bg:#050805;
-  --panel:#101510;
-  --panel2:#171e17;
-  --green:#39ff75;
-  --muted:#899489;
-  --border:#263126;
-  --white:#f3fff4;
-}
-* { box-sizing:border-box; }
-body {
-  margin:0;
-  background:var(--bg);
-  color:var(--white);
-  font-family:Arial,sans-serif;
-  padding-bottom:105px;
-}
-button,input { font:inherit; }
-button { cursor:pointer; }
-header {
-  padding:20px 17px 13px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  border-bottom:1px solid var(--border);
-}
-.logo {
-  font-size:19px;
-  font-weight:900;
-  letter-spacing:1px;
-}
-.logo span { color:var(--green); }
-.small-label {
-  font-size:10px;
-  color:var(--muted);
-  letter-spacing:1.5px;
-}
-main {
-  padding:18px 15px;
-  max-width:700px;
-  margin:auto;
-}
-h1 { font-size:25px; margin:5px 0 7px; }
-.subtitle {
-  color:var(--muted);
-  font-size:13px;
-  line-height:1.5;
-}
-.section-head {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  margin:24px 0 12px;
-}
-.section-head h2 { font-size:17px; margin:0; }
-.muted { color:var(--muted); font-size:12px; }
-.status {
-  margin-top:12px;
-  padding:10px 12px;
-  border-radius:9px;
-  background:var(--panel);
-  color:var(--muted);
-  font-size:12px;
-  line-height:1.5;
-}
-.status.error { color:#ff8888; }
-.status.good { color:var(--green); }
+  :root { --bg:#0b0d10; --bg2:#0f1419; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2;
+          --neon:#39ff14; --ok:#39ff14; --fail:#ff5c5c; --warn:#ffd166; --info:#5dade2;
+          --line:#232a33; --line2:#2c3540; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
+  body { font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding-bottom:130px; }
+  h1 { font-size:1.15rem; margin:14px 12px 6px; color:var(--neon); letter-spacing:.02em; }
+  h2 { font-size:.9rem; margin:0 0 8px; color:var(--neon); font-weight:800;
+       text-transform:uppercase; letter-spacing:.06em; }
+  .container { padding:0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:12px; margin:0 0 12px; }
+  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.85rem; font-weight:600; }
+  button { width:100%; min-height:48px; padding:12px; border-radius:10px; border:1px solid var(--neon);
+    background:var(--neon); color:#001600; font:inherit; font-weight:800; font-size:.95rem;
+    cursor:pointer; margin:8px 0 0; letter-spacing:.02em; }
+  button.secondary { background:transparent; border-color:var(--line2); color:var(--text); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:.78rem; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > * { flex:1 1 140px; }
+  .badge { display:inline-block; padding:2px 7px; border-radius:5px; font-size:.7rem;
+           font-weight:800; letter-spacing:.03em; background:#232a33; color:var(--muted); }
+  .badge.PASS { color:var(--ok); }
+  .badge.FAIL { color:var(--fail); }
+  .badge.WARN { color:var(--warn); }
+  .badge.INFO, .badge.PENDING, .badge.SKIPPED, .badge.BLOCKED { color:var(--muted); }
 
-.song-list { display:grid; gap:10px; }
-.song {
-  display:flex;
-  gap:12px;
-  align-items:center;
-  background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:12px;
-  padding:11px;
-}
-.cover {
-  width:58px;
-  height:58px;
-  flex-shrink:0;
-  border-radius:8px;
-  background:var(--panel2);
-  object-fit:cover;
-  display:grid;
-  place-items:center;
-  color:var(--green);
-  font-weight:bold;
-}
-.song-info { min-width:0; flex:1; }
-.song-info strong {
-  display:block;
-  font-size:14px;
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-}
-.song-info small {
-  display:block;
-  color:var(--muted);
-  margin-top:5px;
-  font-size:12px;
-}
-.actions { display:flex; gap:6px; }
-.btn {
-  border:1px solid var(--border);
-  color:var(--white);
-  background:var(--panel2);
-  border-radius:8px;
-  padding:9px 11px;
-  font-size:12px;
-}
-.btn.primary {
-  background:var(--green);
-  color:#061008;
-  border-color:var(--green);
-  font-weight:bold;
-}
-.btn:disabled { opacity:.5; cursor:wait; }
-.empty {
-  border:1px dashed var(--border);
-  border-radius:12px;
-  padding:28px 16px;
-  text-align:center;
-  color:var(--muted);
-  font-size:13px;
-  line-height:1.6;
-}
-.release {
-  background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:12px;
-  padding:13px;
-  margin-bottom:12px;
-}
-.release h3 { margin:0 0 5px; font-size:16px; }
-.release-tracks {
-  display:grid;
-  gap:9px;
-  margin-top:12px;
-}
+  #tabs { display:flex; position:sticky; top:0; z-index:30; background:#000;
+          border-bottom:1px solid var(--line); }
+  #tabs button { flex:1; margin:0; border-radius:0; border:0; border-bottom:3px solid transparent;
+                 background:transparent; color:var(--muted); padding:14px 8px; min-height:52px;
+                 font-weight:800; letter-spacing:.05em; font-size:.88rem; }
+  #tabs button.active { color:var(--neon); border-bottom-color:var(--neon); }
 
-.tabs {
-  display:flex;
-  gap:8px;
-  padding:12px 15px;
-  border-bottom:1px solid var(--border);
-  overflow-x:auto;
-}
-.tab {
-  flex:1;
-  min-width:75px;
-  border:1px solid var(--border);
-  background:var(--panel);
-  color:var(--muted);
-  padding:10px;
-  border-radius:9px;
-  font-size:12px;
-}
-.tab.active {
-  color:var(--green);
-  border-color:var(--green);
-}
-.page { display:none; }
-.page.active { display:block; }
+  .tabpage { display:none; }
+  .tabpage.active { display:block; }
 
-/* PLAYER */
-#player {
-  position:fixed;
-  z-index:10;
-  bottom:0;
-  left:0;
-  right:0;
-  background:#101710;
-  border-top:1px solid var(--border);
-  padding:10px 13px calc(10px + env(safe-area-inset-bottom));
-}
-.player-top {
-  display:flex;
-  align-items:center;
-  gap:10px;
-}
-.player-cover {
-  width:42px;
-  height:42px;
-  border-radius:7px;
-  background:var(--panel2);
-  object-fit:cover;
-}
-.player-info { flex:1; min-width:0; }
-.player-info strong {
-  display:block;
-  font-size:12px;
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-}
-.player-info small { color:var(--muted); font-size:11px; }
-.player-controls { display:flex; gap:7px; }
-.player-controls button {
-  border:0;
-  border-radius:50%;
-  width:36px;
-  height:36px;
-  background:var(--panel2);
-  color:var(--white);
-}
-.player-controls .play {
-  background:var(--green);
-  color:#061008;
-}
-.progress-row {
-  display:flex;
-  gap:8px;
-  align-items:center;
-  margin-top:8px;
-  color:var(--muted);
-  font-size:10px;
-}
-input[type="range"] {
-  flex:1;
-  accent-color:var(--green);
-}
+  .release-card { border:1px solid var(--line); border-radius:12px; padding:12px;
+                  margin:0 0 12px; background:var(--card); }
+  .release-head { display:flex; gap:10px; align-items:flex-start; }
+  .release-cover { width:72px; height:72px; border-radius:9px; flex:0 0 auto;
+                   background:#0a0d11 center/cover no-repeat; border:1px solid var(--line2);
+                   display:flex; align-items:center; justify-content:center;
+                   color:var(--muted); font-size:.7rem; overflow:hidden; }
+  .release-cover img { width:100%; height:100%; object-fit:cover; }
+  .release-meta { flex:1; min-width:0; }
+  .release-meta .rtitle { font-weight:800; font-size:1rem; color:var(--text); }
+  .release-meta .rsub { color:var(--muted); font-size:.8rem; margin-top:2px; }
 
-/* LYRICS */
-.overlay {
-  display:none;
-  position:fixed;
-  z-index:30;
-  inset:0;
-  background:#050805;
-  padding:18px 16px;
-  overflow-y:auto;
-}
-.overlay.open { display:block; }
-.overlay-head {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-  position:sticky;
-  top:-18px;
-  background:#050805;
-  padding:12px 0;
-}
-.overlay-head h2 { font-size:17px; margin:0; }
-#lyricsContent {
-  max-width:600px;
-  margin:35px auto;
-  padding-bottom:60px;
-}
-.lyric-line {
-  color:#667166;
-  font-size:19px;
-  line-height:1.8;
-  margin:17px 0;
-  transition:color .2s;
-}
-.lyric-line.active { color:white; }
-.lyric-word.active {
-  color:var(--green);
-  font-weight:bold;
-}
+  .track-row { display:flex; gap:10px; align-items:center; padding:10px 6px;
+               border-top:1px solid var(--line); cursor:pointer; }
+  .track-row:first-child { border-top:0; }
+  .track-row .tnum { width:22px; text-align:right; color:var(--muted); font-weight:800; font-size:.85rem; }
+  .track-row .tinfo { flex:1; min-width:0; }
+  .track-row .ttitle { font-weight:700; font-size:.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .track-row .tsub { color:var(--muted); font-size:.75rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .track-row .tstatus { font-size:.7rem; font-weight:800; padding:2px 6px; border-radius:5px; background:#232a33; color:var(--muted); white-space:nowrap; }
+  .track-row .tstatus.cached { color:var(--ok); }
+  .track-row .tstatus.downloading { color:var(--info); }
+  .track-row .tstatus.failed { color:var(--fail); }
 
-/* VOICE-FIRST DJ */
-.dj-box {
-  background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:14px;
-  padding:22px 16px;
-  text-align:center;
-}
-.dj-orb {
-  width:112px;
-  height:112px;
-  border-radius:50%;
-  margin:24px auto;
-  background:#102d18;
-  border:2px solid var(--green);
-  display:grid;
-  place-items:center;
-  color:var(--green);
-  font-size:40px;
-  box-shadow:0 0 25px #39ff7522;
-  transition:.2s;
-}
-.dj-orb.listening {
-  animation:djPulse 1.2s infinite;
-}
-.dj-orb.thinking {
-  animation:djPulse 1.8s infinite;
-  opacity:.7;
-}
-.dj-orb.speaking {
-  animation:djPulse .5s infinite;
-  background:#174323;
-}
-@keyframes djPulse {
-  50% {
-    transform:scale(1.08);
-    box-shadow:0 0 35px #39ff7566;
+  .download-progress { height:5px; background:var(--bg2); border-radius:3px; overflow:hidden; margin-top:6px; }
+  .download-progress > div { height:100%; background:var(--neon); width:0%; transition:none; }
+
+  #mini {
+    position:fixed; left:0; right:0; bottom:0; z-index:80;
+    background:#0a0d11; border-top:2px solid var(--neon);
+    padding:8px 10px; display:none;
   }
-}
-.dj-mic {
-  width:76px;
-  height:76px;
-  border-radius:50%;
-  border:0;
-  background:var(--green);
-  color:#061008;
-  font-size:29px;
-  font-weight:bold;
-}
-.dj-mic.active {
-  background:#ff5555;
-  color:white;
-}
-.dj-mic:disabled {
-  opacity:.45;
-  cursor:not-allowed;
-}
-.dj-status {
-  color:#a2b2a2;
-  font-size:13px;
-  margin:17px 0;
-  min-height:20px;
-}
-.dj-typing {
-  display:flex;
-  gap:7px;
-  margin-top:22px;
-}
-.dj-typing input {
-  flex:1;
-  min-width:0;
-  padding:12px;
-  border-radius:8px;
-  border:1px solid var(--border);
-  background:#080d08;
-  color:white;
-  outline:none;
-}
-.dj-typing input:focus { border-color:var(--green); }
-.dj-typing button {
-  border:0;
-  border-radius:8px;
-  background:var(--green);
-  color:#061008;
-  padding:0 14px;
-  font-weight:bold;
-}
-.dj-note {
-  color:#667166;
-  font-size:11px;
-  line-height:1.5;
-  margin-top:15px;
-}
-footer {
-  text-align:center;
-  color:#566056;
-  font-size:10px;
-  padding:22px 0;
-}
+  #mini.show { display:block; }
+  #mini .m-row { display:flex; gap:10px; align-items:center; }
+  #mini .m-cover { width:44px; height:44px; border-radius:7px; background:#161a20 center/cover no-repeat;
+                   border:1px solid var(--line2); flex:0 0 auto; overflow:hidden; }
+  #mini .m-cover img { width:100%; height:100%; object-fit:cover; }
+  #mini .m-text { flex:1; min-width:0; }
+  #mini .m-title { font-weight:800; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #mini .m-artist { font-size:.75rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #mini .m-btn { width:46px; height:46px; border-radius:50%; border:1px solid var(--neon);
+                 background:var(--neon); color:#001600; font-size:1.1rem; font-weight:800;
+                 cursor:pointer; display:flex; align-items:center; justify-content:center; margin:0; }
+  #mini .m-progress { height:4px; background:var(--bg2); margin-top:6px; border-radius:2px; overflow:hidden; }
+  #mini .m-progress > div { height:100%; background:var(--neon); width:0%; }
+
+  #fullPlayer {
+    position:fixed; inset:0; z-index:200; background:#000;
+    display:none; flex-direction:column; padding:16px;
+  }
+  #fullPlayer.open { display:flex; }
+  #fpTop { display:flex; align-items:center; justify-content:space-between; }
+  #fpClose { width:44px; height:44px; border-radius:50%; background:var(--card);
+             border:1px solid var(--line2); color:var(--text); font-size:1.2rem; margin:0; }
+  #fpLyricsBtn { width:auto; min-height:44px; padding:8px 14px; margin:0; font-size:.85rem; }
+  #fpCover { width:100%; max-width:340px; aspect-ratio:1/1; margin:14px auto 8px;
+             background:#161a20 center/cover no-repeat; border-radius:14px;
+             border:1px solid var(--line2); overflow:hidden; }
+  #fpCover img { width:100%; height:100%; object-fit:cover; }
+  #fpTitle { font-weight:800; font-size:1.15rem; margin:8px 0 2px; text-align:center;
+             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #fpArtist { color:var(--muted); text-align:center; font-size:.9rem; }
+  #fpTimeline { width:100%; margin:16px 0 0; accent-color:var(--neon); }
+  #fpTimes { display:flex; justify-content:space-between; color:var(--muted); font-size:.8rem; margin-top:-4px; }
+  #fpControls { display:flex; gap:14px; justify-content:center; margin-top:14px; }
+  #fpControls button { width:66px; height:66px; border-radius:50%; margin:0; font-size:1.3rem;
+                       background:var(--card); border:1px solid var(--line2); color:var(--text); }
+  #fpControls button.main { background:var(--neon); color:#001600; border-color:var(--neon); width:78px; height:78px; font-size:1.6rem; }
+
+  #lyricsPanel {
+    position:fixed; inset:0; z-index:220; background:#0b0d10;
+    display:none; flex-direction:column; padding:14px;
+  }
+  #lyricsPanel.open { display:flex; }
+  #lpTop { display:flex; justify-content:space-between; align-items:center; }
+  #lpClose { width:44px; height:44px; border-radius:50%; background:var(--card);
+             border:1px solid var(--line2); color:var(--text); font-size:1.2rem; margin:0; }
+  #lpTitle { font-weight:800; margin:6px 0; text-align:center; }
+  #lpBody { flex:1; overflow:auto; padding:12px 6px; }
+  #lpBody .line { padding:6px 4px; cursor:pointer; color:var(--muted); font-size:1rem; }
+  #lpBody .line.current { color:var(--neon); font-weight:800; }
+  #lpBody .word { display:inline-block; padding:3px 6px; margin:2px 3px; border-radius:6px;
+                  cursor:pointer; color:var(--muted); }
+  #lpBody .word.current { color:#001600; background:var(--neon); font-weight:800; }
+  #lpBody .plain { white-space:pre-wrap; color:var(--text); }
+  #lpTimeline { width:100%; accent-color:var(--neon); margin-top:8px; }
+  #lpTimes { display:flex; justify-content:space-between; color:var(--muted); font-size:.8rem; }
+  #lpControls { display:flex; gap:12px; justify-content:center; margin-top:10px; }
+  #lpControls button { width:60px; height:60px; border-radius:50%; margin:0; font-size:1.2rem;
+                       background:var(--card); border:1px solid var(--line2); color:var(--text); }
+  #lpControls button.main { background:var(--neon); color:#001600; border-color:var(--neon); width:72px; height:72px; font-size:1.4rem; }
+
+  #logBody { max-height:70vh; overflow:auto; background:#0a0d11; border:1px solid var(--line);
+             border-radius:10px; padding:9px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+             white-space:pre-wrap; word-break:break-word; }
+  .log-line { padding:1px 0; }
+  .log-line.PASS { color:#7be0a4; }
+  .log-line.FAIL { color:#ff8a7a; }
+  .log-line.WARN { color:#ffd166; }
+  .log-line.INFO { color:#9aa6b2; }
+  .log-line.PENDING { color:#5dade2; }
+  .log-line.SKIPPED { color:#7a8390; }
+  .log-line.BLOCKED { color:#c98adf; }
+
+  #toast {
+    position:fixed; left:12px; right:12px; bottom:140px; z-index:400;
+    background:#0c2a0c; border:2px solid var(--neon); border-radius:12px;
+    padding:12px; color:var(--ok); font-weight:800; font-size:.9rem;
+    text-align:center; box-shadow:0 4px 20px #0008; display:none;
+  }
+  #toast.show { display:block; }
+  #toast.error { background:#2a0c0c; border-color:var(--fail); color:var(--fail); }
+
+  @media (min-width:900px) { .container { max-width:820px; margin:0 auto; } }
 </style>
 </head>
-
 <body>
 
-<header>
-  <div>
-    <div class="logo">VIC<span>SOUND</span></div>
-    <div class="small-label">LISTENER MINI TEST</div>
-  </div>
-  <button class="btn" id="refreshButton">↻ Refresh</button>
-</header>
+<div id="tabs">
+  <button data-tab="home" class="active">Home</button>
+  <button data-tab="latest">Latest</button>
+  <button data-tab="log">Log</button>
+</div>
 
-<nav class="tabs">
-  <button class="tab active" data-page="home">Home</button>
-  <button class="tab" data-page="latest">Latest</button>
-  <button class="tab" data-page="dj">DJ</button>
-</nav>
-
-<main>
-
-  <!-- HOME -->
-  <section class="page active" id="home">
-    <h1>Your music.</h1>
-    <div class="subtitle">
-      Listen to music published through VIC SOUND Creator.
-    </div>
-
-    <div id="homeStatus" class="status">
-      Connecting to VIC SOUND...
-    </div>
-
-    <div class="section-head">
-      <h2>All music</h2>
-      <span class="muted" id="songCount">0 songs</span>
-    </div>
-
-    <div class="song-list" id="homeSongs"></div>
-  </section>
-
-  <!-- LATEST -->
-  <section class="page" id="latest">
-    <h1>Latest releases</h1>
-    <div class="subtitle">
-      Music releases published by VIC SOUND Creator.
-    </div>
-
-    <div id="latestStatus" class="status">
-      Loading releases...
-    </div>
-
-    <div id="releaseList"></div>
-  </section>
-
-  <!-- DJ -->
-  <section class="page" id="dj">
-    <h1>Speak to DJ</h1>
-    <div class="subtitle">
-      Talk naturally with your VIC SOUND DJ.
-    </div>
-
-    <div class="dj-box" style="margin-top:18px">
-
-      <div class="dj-orb" id="djOrb">♫</div>
-
-      <button class="dj-mic" id="djMic" type="button"
-        aria-label="Tap to speak">
-        🎙
-      </button>
-
-      <div class="dj-status" id="djStatus">
-        Tap the microphone to speak.
-      </div>
-
-      <div class="dj-typing">
-        <input id="djTextInput"
-          placeholder="Or type to your DJ..."
-          autocomplete="off">
-        <button id="djTypeSend" type="button">Send</button>
-      </div>
-
-      <div class="dj-note">
-        Your messages and the DJ's written replies are not displayed.
-        The DJ responds using voice.
-      </div>
-
-    </div>
-  </section>
-
-  <footer>VIC SOUND · TEMPORARY LISTENER TEST</footer>
-
-</main>
-
-<!-- MINI PLAYER -->
-<div id="player">
-  <div class="player-top">
-    <img id="playerCover" class="player-cover" alt="" src="">
-
-    <div class="player-info">
-      <strong id="playerTitle">Nothing playing</strong>
-      <small id="playerArtist">Choose a song to begin</small>
-    </div>
-
-    <div class="player-controls">
-      <button id="lyricsButton" title="Lyrics">♫</button>
-      <button class="play" id="playButton">▶</button>
-    </div>
-  </div>
-
-  <div class="progress-row">
-    <span id="currentTime">0:00</span>
-    <input type="range" id="progress" min="0" max="100" value="0">
-    <span id="duration">0:00</span>
+<div class="tabpage active" id="tab-home">
+  <div class="container">
+    <h1>Home</h1>
+    <p class="hint" id="homeHint">Loading published Home releases…</p>
+    <div id="homeList"></div>
   </div>
 </div>
 
-<!-- FULL SCREEN LYRICS -->
-<div class="overlay" id="lyricsOverlay">
-  <div class="overlay-head">
-    <div>
-      <h2>Lyrics</h2>
-      <div class="muted" id="lyricsSongName"></div>
-    </div>
-    <button class="btn" id="closeLyrics">Close ✕</button>
+<div class="tabpage" id="tab-latest">
+  <div class="container">
+    <h1>Latest</h1>
+    <p class="hint" id="latestHint">Loading published Latest releases…</p>
+    <div id="latestList"></div>
   </div>
-
-  <div id="lyricsContent"></div>
 </div>
 
-<audio id="audio" preload="none"></audio>
+<div class="tabpage" id="tab-log">
+  <div class="container">
+    <h1>Log</h1>
+    <div class="card">
+      <div id="logBody"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="secondary" id="btnCopyLogs">Copy Logs</button>
+        <button class="secondary" id="btnDownloadLogs">Download Logs</button>
+        <button class="secondary" id="btnClearLogs">Clear Logs</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="mini">
+  <div class="m-row">
+    <div class="m-cover" id="mCover"></div>
+    <div class="m-text">
+      <div class="m-title" id="mTitle">—</div>
+      <div class="m-artist" id="mArtist">—</div>
+    </div>
+    <button class="m-btn" id="mPlay">▶</button>
+  </div>
+  <div class="m-progress"><div id="mProgress"></div></div>
+</div>
+
+<div id="fullPlayer">
+  <div id="fpTop">
+    <button id="fpClose">✕</button>
+    <button id="fpLyricsBtn" class="secondary">Show Lyrics</button>
+  </div>
+  <div id="fpCover"></div>
+  <div id="fpTitle">—</div>
+  <div id="fpArtist">—</div>
+  <input id="fpTimeline" type="range" min="0" max="0" step="0.01" value="0">
+  <div id="fpTimes"><span id="fpCur">0:00</span><span id="fpTot">0:00</span></div>
+  <div id="fpControls">
+    <button id="fpPrev">⏮</button>
+    <button id="fpPlay" class="main">▶</button>
+    <button id="fpNext">⏭</button>
+  </div>
+</div>
+
+<div id="lyricsPanel">
+  <div id="lpTop">
+    <button id="lpClose">✕</button>
+    <div class="hint">Lyrics</div>
+    <div style="width:44px"></div>
+  </div>
+  <div id="lpTitle">—</div>
+  <div id="lpBody"></div>
+  <input id="lpTimeline" type="range" min="0" max="0" step="0.01" value="0">
+  <div id="lpTimes"><span id="lpCur">0:00</span><span id="lpTot">0:00</span></div>
+  <div id="lpControls">
+    <button id="lpPlay" class="main">▶</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<audio id="audio" preload="auto"></audio>
 
 <script>
-/* =====================================
-   VIC SOUND LISTENER MINI TEST
-   Existing backend APIs only.
-   No credentials stored in this file.
-===================================== */
+(function () {
+  "use strict";
 
-const audio = document.getElementById("audio");
+  var $ = function (id) { return document.getElementById(id); };
 
-let songs = [];
-let releases = [];
-let currentSong = null;
-
-let lyricLines = [];
-let activeLyricLine = -1;
-
-const $ = id => document.getElementById(id);
-
-/* GENERAL HELPERS */
-
-function setStatus(id, message, type = "") {
-  const element = $(id);
-  element.textContent = message;
-  element.className = "status " + type;
-}
-
-function formatTime(seconds) {
-  if (!Number.isFinite(seconds)) return "0:00";
-
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-
-  return mins + ":" + String(secs).padStart(2, "0");
-}
-
-async function apiRequest(path, options = {}) {
-  const response = await fetch(path, options);
-  const type = response.headers.get("content-type") || "";
-
-  let data;
-
-  if (type.includes("application/json")) {
-    data = await response.json();
-  } else {
-    data = await response.text();
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      data && data.error
-        ? data.error
-        : "Request failed (" + response.status + ")"
-    );
-  }
-
-  return data;
-}
-
-function getSongTitle(song) {
-  return song.title || song.name || "Untitled song";
-}
-
-function getArtist(song) {
-  return song.artist || song.artist_name || "Unknown artist";
-}
-
-function getSongId(song) {
-  return song.id ?? song.song_id;
-}
-
-function getReleaseId(song) {
-  return song.release_id ?? song.releaseId;
-}
-
-function getReleaseTitle(release) {
-  return release.title || release.name || "Untitled release";
-}
-
-/* STORAGE SIGNED URL */
-
-async function getSignedUrl(asset, songId, releaseId) {
-  const body = {
-    action:"get-download-url",
-    asset:asset
+  var state = {
+    releases: [],
+    homeIds: [],
+    latestIds: [],
+    songsByRelease: {},
+    coversByRelease: {},
+    queue: [],
+    activeJob: null,
+    paused: false,
+    rangeSupported: null,
+    current: { song: null, release: null, audioUrl: null, isLocalBlob: false, queue: [], queueIndex: -1 },
+    log: [],
+    db: null
   };
 
-  if (songId !== undefined && songId !== null) {
-    body.songId = songId;
+  var audio = $("audio");
+  var audioObjectUrl = null;
+  var currentAbort = null;
+
+  /* ============== LOG ============== */
+  function now() { return new Date().toISOString(); }
+  function log(stage, who, status, message) {
+    state.log.push({ time: now(), stage: stage, who: who || "-", status: status, message: message });
+    renderLog();
   }
-
-  if (releaseId !== undefined && releaseId !== null) {
-    body.releaseId = releaseId;
-  }
-
-  const result = await apiRequest("/api/storage", {
-    method:"POST",
-    headers:{
-      "Content-Type":"application/json"
-    },
-    body:JSON.stringify(body)
-  });
-
-  if (!result.success || !(result.downloadUrl || result.url)) {
-    throw new Error(
-      result.error || "Storage did not return a download URL."
-    );
-  }
-
-  return result.downloadUrl || result.url;
-}
-
-async function getCover(song) {
-  try {
-    const id = getSongId(song);
-
-    if (id === undefined || id === null) return "";
-
-    return await getSignedUrl("song-cover", id);
-  } catch (error) {
-    return "";
-  }
-}
-
-/* SONG CARDS */
-
-function makeSongCard(song) {
-  const card = document.createElement("div");
-  card.className = "song";
-
-  const cover = document.createElement("div");
-  cover.className = "cover";
-  cover.textContent = "VS";
-
-  const info = document.createElement("div");
-  info.className = "song-info";
-
-  const title = document.createElement("strong");
-  title.textContent = getSongTitle(song);
-
-  const artist = document.createElement("small");
-  artist.textContent = getArtist(song);
-
-  info.append(title, artist);
-
-  const actions = document.createElement("div");
-  actions.className = "actions";
-
-  const play = document.createElement("button");
-  play.className = "btn primary";
-  play.textContent = "Play";
-  play.onclick = () => playSong(song);
-
-  const download = document.createElement("button");
-  download.className = "btn";
-  download.textContent = "↓";
-  download.title = "Download";
-  download.onclick = () => downloadSong(song, download);
-
-  actions.append(play, download);
-  card.append(cover, info, actions);
-
-  getCover(song).then(url => {
-    if (!url) return;
-
-    const image = document.createElement("img");
-    image.className = "cover";
-    image.alt = "";
-    image.src = url;
-
-    cover.replaceWith(image);
-  });
-
-  return card;
-}
-
-
-/* LOAD SONGS AND RELEASES */
-
-async function loadAll() {
-  setStatus("homeStatus", "Loading published music...");
-  setStatus("latestStatus", "Loading releases...");
-
-  try {
-    const [songData, releaseData] = await Promise.all([
-      apiRequest("/api/songs"),
-      apiRequest("/api/releases")
-    ]);
-
-    songs = Array.isArray(songData.songs)
-      ? songData.songs
-      : [];
-
-    releases = Array.isArray(releaseData.releases)
-      ? releaseData.releases
-      : [];
-
-    renderSongs();
-    renderReleases();
-
-    setStatus(
-      "homeStatus",
-      songs.length
-        ? "Music loaded successfully."
-        : "No published songs yet. Publish a song through Creator to see it here.",
-      songs.length ? "good" : ""
-    );
-
-    setStatus(
-      "latestStatus",
-      releases.length
-        ? "Releases loaded successfully."
-        : "No published releases yet.",
-      releases.length ? "good" : ""
-    );
-
-  } catch (error) {
-    setStatus(
-      "homeStatus",
-      "Could not load music: " + error.message,
-      "error"
-    );
-
-    setStatus(
-      "latestStatus",
-      "Could not load releases: " + error.message,
-      "error"
-    );
-  }
-}
-
-function renderSongs() {
-  const container = $("homeSongs");
-  container.replaceChildren();
-
-  $("songCount").textContent =
-    songs.length + (songs.length === 1 ? " song" : " songs");
-
-  if (!songs.length) {
-    container.innerHTML =
-      '<div class="empty">Your music collection is empty right now.<br>Published Creator songs will appear here.</div>';
-    return;
-  }
-
-  songs.forEach(song => {
-    container.appendChild(makeSongCard(song));
-  });
-}
-
-function renderReleases() {
-  const container = $("releaseList");
-  container.replaceChildren();
-
-  if (!releases.length) {
-    container.innerHTML =
-      '<div class="empty">No releases have been published yet.</div>';
-    return;
-  }
-
-  releases.forEach(release => {
-    const card = document.createElement("div");
-    card.className = "release";
-
-    const title = document.createElement("h3");
-    title.textContent = getReleaseTitle(release);
-
-    const description = document.createElement("div");
-    description.className = "muted";
-    description.textContent =
-      release.artist ||
-      release.description ||
-      "VIC SOUND release";
-
-    const trackBox = document.createElement("div");
-    trackBox.className = "release-tracks";
-
-    const linkedSongs = songs.filter(song =>
-      String(getReleaseId(song)) === String(release.id)
-    );
-
-    if (!linkedSongs.length) {
-      const empty = document.createElement("div");
-      empty.className = "muted";
-      empty.textContent =
-        "No published tracks found in this release.";
-
-      trackBox.appendChild(empty);
-
-    } else {
-      linkedSongs.forEach(song => {
-        trackBox.appendChild(makeSongCard(song));
-      });
+  function renderLog() {
+    var el = $("logBody");
+    if (!el) return;
+    el.innerHTML = "";
+    for (var i = 0; i < state.log.length; i++) {
+      var e = state.log[i];
+      var d = document.createElement("div");
+      d.className = "log-line " + e.status;
+      d.textContent = "[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message;
+      el.appendChild(d);
     }
-
-    card.append(title, description, trackBox);
-    container.appendChild(card);
-  });
-}
-
-/* MUSIC PLAYBACK */
-
-async function playSong(song) {
-  const id = getSongId(song);
-
-  if (id === undefined || id === null) {
-    alert("This song has no valid ID.");
-    return;
+    el.scrollTop = el.scrollHeight;
+  }
+  function toast(msg, isErr) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.className = isErr ? "show error" : "show";
+    clearTimeout(toast._h);
+    toast._h = setTimeout(function () { t.className = ""; }, 3500);
   }
 
-  try {
-    $("playerTitle").textContent = "Loading song...";
-    $("playerArtist").textContent = getArtist(song);
-
-    const url = await getSignedUrl("audio", id);
-
-    currentSong = song;
-    audio.src = url;
-    audio.load();
-
-    $("playerTitle").textContent = getSongTitle(song);
-    $("playerArtist").textContent = getArtist(song);
-
-    const cover = await getCover(song);
-    $("playerCover").src = cover;
-
-    prepareLyrics(song);
-
-    await audio.play();
-
-  } catch (error) {
-    $("playerTitle").textContent = "Playback failed";
-    $("playerArtist").textContent = error.message;
-
-    alert("Could not play this song: " + error.message);
-  }
-}
-
-async function downloadSong(song, button) {
-  const id = getSongId(song);
-
-  if (id === undefined || id === null) {
-    alert("This song has no valid ID.");
-    return;
-  }
-
-  const oldText = button.textContent;
-
-  button.disabled = true;
-  button.textContent = "...";
-
-  try {
-    const url = await getSignedUrl("audio", id);
-
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = getSongTitle(song) + ".mp3";
-    link.rel = "noopener";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-  } catch (error) {
-    alert("Download failed: " + error.message);
-
-  } finally {
-    button.disabled = false;
-    button.textContent = oldText;
-  }
-}
-
-function togglePlay() {
-  if (!audio.src) return;
-
-  if (audio.paused) {
-    audio.play().catch(() => {});
-  } else {
-    audio.pause();
-  }
-}
-
-$("playButton").addEventListener("click", togglePlay);
-
-audio.addEventListener("play", () => {
-  $("playButton").textContent = "Ⅱ";
-});
-
-audio.addEventListener("pause", () => {
-  $("playButton").textContent = "▶";
-});
-
-audio.addEventListener("timeupdate", () => {
-  const duration = audio.duration || 0;
-  const current = audio.currentTime || 0;
-
-  $("currentTime").textContent = formatTime(current);
-  $("duration").textContent = formatTime(duration);
-
-  $("progress").value = duration
-    ? (current / duration) * 100
-    : 0;
-
-  updateLyricHighlight(current);
-});
-
-audio.addEventListener("ended", () => {
-  $("playButton").textContent = "▶";
-});
-
-$("progress").addEventListener("input", event => {
-  if (audio.duration) {
-    audio.currentTime =
-      (Number(event.target.value) / 100) * audio.duration;
-  }
-});
-
-/* GLISS TIMESTAMPED LYRICS */
-
-function parseLyrics(song) {
-  let raw = song.synced_lyrics;
-
-  if (raw) {
-    if (typeof raw === "string") {
-      try {
-        raw = JSON.parse(raw);
-      } catch (error) {
-        raw = null;
-      }
-    }
-
-    const words = Array.isArray(raw)
-      ? raw
-      : (raw && Array.isArray(raw.words) ? raw.words : null);
-
-    if (words && words.length) {
-      return words.map(item => ({
-        start:Number(
-          item.start ??
-          item.startTime ??
-          item.start_time ??
-          0
-        ),
-        end:Number(
-          item.end ??
-          item.endTime ??
-          item.end_time ??
-          0
-        ),
-        text:String(item.text ?? item.word ?? "")
-      })).filter(item => item.text);
-    }
-  }
-
-  return null;
-}
-
-function prepareLyrics(song) {
-  const words = parseLyrics(song);
-
-  lyricLines = [];
-  activeLyricLine = -1;
-
-  if (words) {
-    let line = [];
-
-    words.forEach(word => {
-      const previous = line[line.length - 1];
-      const pause = previous
-        ? word.start - previous.end
-        : 0;
-
-      if (line.length && (pause > 0.8 || line.length >= 8)) {
-        lyricLines.push(line);
-        line = [];
-      }
-
-      line.push(word);
-    });
-
-    if (line.length) lyricLines.push(line);
-  }
-
-  renderLyrics(song);
-}
-
-function renderLyrics(song) {
-  $("lyricsSongName").textContent = getSongTitle(song);
-
-  const content = $("lyricsContent");
-  content.replaceChildren();
-
-  if (lyricLines.length) {
-    lyricLines.forEach((line, lineIndex) => {
-      const paragraph = document.createElement("p");
-      paragraph.className = "lyric-line";
-      paragraph.dataset.line = lineIndex;
-
-      line.forEach((word, wordIndex) => {
-        const span = document.createElement("span");
-
-        span.className = "lyric-word";
-        span.textContent = word.text;
-        span.dataset.start = word.start;
-        span.dataset.end = word.end;
-
-        paragraph.appendChild(span);
-
-        if (wordIndex < line.length - 1) {
-          paragraph.appendChild(
-            document.createTextNode(" ")
-          );
-        }
-      });
-
-      content.appendChild(paragraph);
-    });
-
-    return;
-  }
-
-  const paragraph = document.createElement("p");
-  paragraph.className = "lyric-line";
-  paragraph.style.color = "white";
-  paragraph.style.whiteSpace = "pre-wrap";
-
-  paragraph.textContent =
-    song.lyrics ||
-    "Lyrics haven't been added to this song yet.";
-
-  content.appendChild(paragraph);
-}
-
-function updateLyricHighlight(time) {
-  if (!lyricLines.length) return;
-
-  let foundLine = -1;
-
-  lyricLines.forEach((line, lineIndex) => {
-    line.forEach(word => {
-      if (time >= word.start && time <= word.end) {
-        foundLine = lineIndex;
-      }
-    });
-  });
-
-  if (foundLine < 0) return;
-
-  document.querySelectorAll(".lyric-line").forEach((element, index) => {
-    element.classList.toggle(
-      "active",
-      index === foundLine
-    );
-  });
-
-  document.querySelectorAll(".lyric-word").forEach(element => {
-    const start = Number(element.dataset.start);
-    const end = Number(element.dataset.end);
-
-    element.classList.toggle(
-      "active",
-      time >= start && time <= end
-    );
-  });
-
-  if (foundLine !== activeLyricLine) {
-    activeLyricLine = foundLine;
-
-    const active = document.querySelector(
-      '.lyric-line[data-line="' + foundLine + '"]'
-    );
-
-    if (active) {
-      active.scrollIntoView({
-        behavior:"smooth",
-        block:"center"
-      });
-    }
-  }
-}
-
-function openLyrics() {
-  if (!currentSong) {
-    alert("Play a song first.");
-    return;
-  }
-
-  prepareLyrics(currentSong);
-  $("lyricsOverlay").classList.add("open");
-}
-
-$("lyricsButton").addEventListener("click", openLyrics);
-
-$("closeLyrics").addEventListener("click", () => {
-  $("lyricsOverlay").classList.remove("open");
-});
-
-
-/* =====================================
-   VOICE-FIRST DJ
-   - Tap microphone to speak.
-   - Speech is converted to text internally.
-   - No transcript is displayed.
-   - Message is automatically sent to Groq.
-   - DJ reply is automatically spoken by Cartesia.
-   - No visible chat messages.
-===================================== */
-
-(() => {
-  const mic = $("djMic");
-  const status = $("djStatus");
-  const orb = $("djOrb");
-  const input = $("djTextInput");
-  const send = $("djTypeSend");
-
-  const SpeechRecognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
-
-  let recognition = null;
-  let listening = false;
-  let processing = false;
-  let speaking = false;
-
-  let finalTranscript = "";
-  let djAudio = null;
-
-  let conversation = [];
-  let musicWasPlaying = false;
-
-  function setDJStatus(message, state = "") {
-    status.textContent = message;
-    orb.className = "dj-orb " + state;
-  }
-
-  function stopDJVoice() {
-    if (djAudio) {
-      djAudio.pause();
-
-      if (djAudio.src) {
-        URL.revokeObjectURL(djAudio.src);
-      }
-
-      djAudio = null;
-    }
-  }
-
-  function resumeMusic() {
-    if (musicWasPlaying && audio.src) {
-      audio.play().catch(() => {});
-    }
-
-    musicWasPlaying = false;
-  }
-
-  async function processDJMessage(message) {
-    const clean = message.trim();
-
-    if (!clean || processing || speaking) return;
-
-    processing = true;
-    mic.disabled = true;
-    send.disabled = true;
-
-    setDJStatus("DJ is thinking...", "thinking");
-
-    try {
-      const response = await fetch("/api/chat", {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json"
-        },
-        body:JSON.stringify({
-          messages:[
-            ...conversation,
-            {
-              role:"user",
-              content:clean
-            }
-          ]
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "DJ chat request failed."
-        );
-      }
-
-      const reply =
-        data.reply ||
-        data.message ||
-        data.response ||
-        data.content ||
-        data.answer ||
-        data.choices?.[0]?.message?.content;
-
-      if (!reply) {
-        throw new Error("DJ returned no response.");
-      }
-
-      conversation.push(
-        { role:"user", content:clean },
-        { role:"assistant", content:reply }
-      );
-
-      if (conversation.length > 20) {
-        conversation = conversation.slice(-20);
-      }
-
-      await speakDJReply(reply);
-
-    } catch (error) {
-      setDJStatus(
-        "DJ connection failed. Please try again."
-      );
-
-      resumeMusic();
-
-    } finally {
-      processing = false;
-      mic.disabled = false;
-      send.disabled = false;
-    }
-  }
-
-  async function speakDJReply(reply) {
-    try {
-      setDJStatus("DJ is preparing its voice...", "thinking");
-
-      const response = await fetch("/api/dj-voice", {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json"
-        },
-        body:JSON.stringify({
-          text:reply
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          "DJ voice request failed (" + response.status + ")"
-        );
-      }
-
-      const blob = await response.blob();
-
-      if (!blob.size) {
-        throw new Error("DJ voice returned empty audio.");
-      }
-
-      const url = URL.createObjectURL(blob);
-
-      musicWasPlaying = !!(audio.src && !audio.paused);
-
-      if (musicWasPlaying) {
-        audio.pause();
-      }
-
-      stopDJVoice();
-
-      djAudio = new Audio(url);
-      speaking = true;
-
-      setDJStatus("DJ is speaking...", "speaking");
-
-      djAudio.onended = () => {
-        URL.revokeObjectURL(url);
-        djAudio = null;
-        speaking = false;
-
-        setDJStatus("Tap the microphone to speak.");
-        resumeMusic();
+  /* ============== INDEXEDDB ============== */
+  var DB_NAME = "vic-sound-listener";
+  var DB_VERSION = 1;
+  function openDB() {
+    return new Promise(function (resolve, reject) {
+      if (!("indexedDB" in window)) return reject(new Error("indexedDB unavailable"));
+      var req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains("releases")) db.createObjectStore("releases", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("songs")) db.createObjectStore("songs", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("markers")) db.createObjectStore("markers", { keyPath: "k" });
       };
-
-      djAudio.onerror = () => {
-        URL.revokeObjectURL(url);
-        djAudio = null;
-        speaking = false;
-
-        setDJStatus("DJ voice playback failed.");
-        resumeMusic();
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error("idb open failed")); };
+    });
+  }
+  function tx(store, mode) { return state.db.transaction(store, mode).objectStore(store); }
+  function dbGet(store, key) {
+    return new Promise(function (resolve, reject) {
+      var req = tx(store, "readonly").get(key);
+      req.onsuccess = function () { resolve(req.result || null); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function dbPut(store, value) {
+    return new Promise(function (resolve, reject) {
+      var req = tx(store, "readwrite").put(value);
+      req.onsuccess = function () { resolve(true); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function dbAllKeys(store) {
+    return new Promise(function (resolve, reject) {
+      var out = [];
+      var req = tx(store, "readonly").openCursor();
+      req.onsuccess = function () {
+        var c = req.result;
+        if (c) { out.push(c.key); c.continue(); }
+        else resolve(out);
       };
-
-      await djAudio.play();
-
-    } catch (error) {
-      speaking = false;
-
-      setDJStatus(
-        "DJ voice unavailable. Please try again."
-      );
-
-      resumeMusic();
-    }
+      req.onerror = function () { reject(req.error); };
+    });
   }
 
-  function submitRecognizedSpeech() {
-    const message = finalTranscript.trim();
-
-    finalTranscript = "";
-
-    if (message) {
-      processDJMessage(message);
-    } else {
-      setDJStatus(
-        "I didn't catch that. Tap the microphone and try again."
-      );
-    }
+  /* ============== API ============== */
+  function apiGet(path) {
+    return fetch(path, { cache: "no-store" }).then(function (res) {
+      return res.text().then(function (txt) {
+        var body = {};
+        try { body = txt ? JSON.parse(txt) : {}; } catch (_) {}
+        return { ok: res.ok, status: res.status, body: body };
+      });
+    });
+  }
+  function apiPost(path, payload) {
+    return fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var body = {};
+        try { body = txt ? JSON.parse(txt) : {}; } catch (_) {}
+        return { ok: res.ok, status: res.status, body: body };
+      });
+    });
   }
 
-  if (SpeechRecognition) {
-    recognition = new SpeechRecognition();
-
-    recognition.lang = "en-NG";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onstart = () => {
-      listening = true;
-      finalTranscript = "";
-
-      mic.classList.add("active");
-
-      setDJStatus("Listening... speak now.", "listening");
-    };
-
-    recognition.onresult = event => {
-      finalTranscript = Array.from(event.results)
-        .map(result => result[0].transcript)
-        .join(" ");
-    };
-
-    recognition.onerror = event => {
-      listening = false;
-      mic.classList.remove("active");
-
-      if (event.error === "not-allowed") {
-        setDJStatus(
-          "Microphone permission is required."
-        );
-      } else if (event.error === "no-speech") {
-        setDJStatus(
-          "No speech detected. Tap and try again."
-        );
-      } else {
-        setDJStatus(
-          "Speech recognition failed. Try again."
-        );
-      }
-    };
-
-    recognition.onend = () => {
-      listening = false;
-      mic.classList.remove("active");
-
-      if (finalTranscript.trim()) {
-        submitRecognizedSpeech();
-      } else if (!processing && !speaking) {
-        setDJStatus(
-          "Tap the microphone to speak."
-        );
-      }
-    };
-
-  } else {
-    mic.disabled = true;
-
-    setDJStatus(
-      "Speech recognition isn't supported in this browser. You can type instead."
-    );
-  }
-
-  mic.addEventListener("click", () => {
-    if (!recognition || processing || speaking) return;
-
-    if (listening) {
-      recognition.stop();
+  /* ============== STARTUP ============== */
+  async function startup() {
+    log("startup", "-", "INFO", "Listener starting");
+    log("startup", "-", "WARN", "Browser storage is not permanent — the OS or user can clear IndexedDB.");
+    try {
+      state.db = await openDB();
+      log("startup", "-", "PASS", "IndexedDB opened");
+    } catch (e) {
+      log("startup", "-", "FAIL", "IndexedDB unavailable: " + (e && e.message ? e.message : e));
+      $("homeHint").textContent = "Storage unavailable — music cannot be cached offline.";
       return;
     }
 
     try {
-      recognition.start();
-    } catch (error) {
-      setDJStatus(
-        "Microphone is busy. Please try again."
-      );
-    }
-  });
+      var relRes = await apiGet("/api/releases");
+      if (!relRes.ok) {
+        log("fetch-releases", "-", "FAIL", "GET /api/releases HTTP " + relRes.status);
+        await offlineView();
+        return;
+      }
+      var releases = Array.isArray(relRes.body.releases) ? relRes.body.releases : [];
+      log("fetch-releases", "-", "PASS", "GET /api/releases returned " + releases.length + " release(s)");
+      if (releases.length === 0) {
+        log("fetch-releases", "-", "WARN",
+          "0 releases returned — the API only returns published releases. Drafts do not appear here.");
+        $("homeHint").textContent = "No published Home releases yet.";
+        $("latestHint").textContent = "No published Latest releases yet.";
+        return;
+      }
+      state.releases = releases;
 
-  async function submitTypedMessage() {
-    const message = input.value.trim();
+      for (var i = 0; i < releases.length; i++) {
+        var rel = releases[i];
+        if (!rel.id) { log("fetch-releases", "-", "WARN", "release without id skipped"); continue; }
+        if (rel.status !== "published") {
+          log("fetch-releases", rel.title || rel.id, "WARN", "status=" + rel.status + " — hidden"); continue;
+        }
+        if (rel.publish_destination !== "home" && rel.publish_destination !== "latest") {
+          log("fetch-releases", rel.title || rel.id, "WARN",
+            "unexpected publish_destination=" + rel.publish_destination + " — hidden"); continue;
+        }
+        var songRes = await apiGet("/api/songs?release_id=" + encodeURIComponent(rel.id));
+        if (!songRes.ok) {
+          log("fetch-songs", rel.title || rel.id, "FAIL", "HTTP " + songRes.status);
+          state.songsByRelease[rel.id] = []; continue;
+        }
+        var songs = Array.isArray(songRes.body.songs) ? songRes.body.songs : [];
+        songs.sort(function (a, b) {
+          var da = Number(a.disc_number) || 1;
+          var dbn = Number(b.disc_number) || 1;
+          if (da !== dbn) return da - dbn;
+          return (Number(a.track_number) || 0) - (Number(b.track_number) || 0);
+        });
+        state.songsByRelease[rel.id] = songs.map(function (s) {
+          return Object.assign({}, s, { cached: false, cacheFailed: false, downloading: false });
+        });
+        log("fetch-songs", rel.title || rel.id,
+          songs.length ? "PASS" : "WARN",
+          songs.length + " song(s)");
+      }
 
-    if (!message || processing || speaking) return;
-
-    input.value = "";
-
-    await processDJMessage(message);
-  }
-
-  send.addEventListener("click", submitTypedMessage);
-
-  input.addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      submitTypedMessage();
-    }
-  });
-
-})();
-
-/* NAVIGATION */
-
-document.querySelectorAll(".tab").forEach(button => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach(tab => {
-      tab.classList.remove("active");
-    });
-
-    document.querySelectorAll(".page").forEach(page => {
-      page.classList.remove("active");
-    });
-
-    button.classList.add("active");
-
-    $(button.dataset.page).classList.add("active");
-  });
-});
-
-/* REFRESH */
-
-$("refreshButton").addEventListener("click", loadAll);
-
-/* START */
-
-loadAll();
-
-</script>
-</body>
-</html>
+      // Load already-cached songs from IndexedDB
+      var cachedIds = await dbAllKeys("songs");
+      for (var rid in state.songsByRelease) {
+        var list = state.songsByRelease[rid];
+        for (var j = 0; j < list.length; j++) {
+          if (cachedIds.indexOf(list[j].id) !== -1) {
+            var rec = await dbGet("songs", list[j].id);
+            if (rec && rec.audioBlob && rec.audioByteLength > 0) {
+              list[j].cached = true;
+              log("indexeddb", list[j].title || ("song " + list[j].id), "I
