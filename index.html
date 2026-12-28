@@ -3,104 +3,163 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>IDrive e2 Diagnostics</title>
+<title>VIC-SOUND Publishing Test</title>
 <style>
-  :root { --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2; --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; --line:#232a33; --line2:#2c3540; }
+  :root { --bg:#0b0d10; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2;
+          --ok:#2ecc71; --fail:#e74c3c; --warn:#f1c40f; --info:#5dade2;
+          --line:#232a33; --line2:#2c3540; }
   * { box-sizing:border-box; }
-  body { margin:0; padding:12px 12px 40px; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
+  body { font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding:12px 12px 40px; }
   h1 { font-size:1.2rem; margin:0 0 4px; }
-  h2 { font-size:.95rem; margin:0 0 10px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:0 0 12px; }
+  h2 { font-size:.95rem; margin:0 0 10px; color:var(--muted); font-weight:700;
+       text-transform:uppercase; letter-spacing:.04em; }
+  p { margin:6px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:12px; margin:0 0 12px; }
   label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.82rem; }
-  input[type=password] { width:100%; padding:11px; border-radius:9px; border:1px solid var(--line2); background:#0f1419; color:var(--text); font:inherit; }
-  button { width:100%; padding:11px; border-radius:9px; border:1px solid #1f6feb; background:#1f6feb; color:#fff; font:inherit; font-weight:700; cursor:pointer; margin:8px 0 0; }
+  input, select, textarea { width:100%; padding:9px; border-radius:8px;
+    border:1px solid var(--line2); background:#0f1419; color:var(--text); font:inherit; }
+  textarea { min-height:70px; resize:vertical; }
+  button { width:100%; padding:11px; border-radius:9px; border:1px solid #1f6feb;
+    background:#1f6feb; color:#fff; font:inherit; font-weight:700; cursor:pointer; margin:8px 0 0; }
   button.secondary { background:#2c3540; border-color:#3a4552; }
+  button.danger { background:#8b1e1e; border-color:#8b1e1e; }
   button:disabled { opacity:.45; cursor:not-allowed; }
-  .hint { color:var(--muted); font-size:.78rem; margin:6px 0 0; }
+  .hint { color:var(--muted); font-size:.78rem; }
   .row { display:flex; gap:8px; flex-wrap:wrap; }
   .row > * { flex:1 1 140px; }
-  .status { margin-top:10px; padding:8px 10px; border-radius:8px; background:#0f1419; border:1px solid var(--line); font-weight:700; font-size:.9rem; }
+  .status { margin-top:8px; padding:7px 9px; border-radius:8px; background:#0f1419;
+    border:1px solid var(--line); font-weight:700; font-size:.85rem; }
   .status.PASS { color:var(--ok); }
   .status.FAIL { color:var(--fail); }
   .status.WARN, .status.WARNING { color:var(--warn); }
-  .status.INFO, .status.SKIPPED, .status.NOT_TESTED { color:var(--muted); }
-  #log { max-height:380px; overflow:auto; background:#0a0d11; border:1px solid var(--line); border-radius:9px; padding:9px; font:11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; word-break:break-word; }
-  .log-line { padding:2px 0; }
+  .status.INFO, .status.PENDING, .status.SKIPPED, .status.BLOCKED, .status.NOT_TESTED { color:var(--muted); }
+  .track-row { border:1px solid var(--line); border-radius:9px; padding:9px; margin-top:8px; }
+  .track-row h4 { margin:0 0 6px; font-size:.92rem; }
+  .log { max-height:420px; overflow:auto; background:#0a0d11; border:1px solid var(--line);
+         border-radius:9px; padding:9px; font:11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+         white-space:pre-wrap; word-break:break-word; }
+  .log-line { padding:1px 0; }
   .log-line.PASS { color:#7be0a4; }
   .log-line.FAIL { color:#ff8a7a; }
   .log-line.WARN { color:#ffd166; }
   .log-line.INFO { color:#9aa6b2; }
+  .log-line.PENDING { color:#5dade2; }
   .log-line.SKIPPED { color:#7a8390; }
-  .kv { display:grid; grid-template-columns:max-content 1fr; gap:2px 10px; font:12px/1.6 ui-monospace, monospace; margin-top:6px; }
-  .kv dt { color:var(--muted); } .kv dd { margin:0; word-break:break-all; }
-  .tag { display:inline-block; padding:1px 6px; border-radius:4px; background:#232a33; font-size:.72rem; margin-left:4px; }
-  details { margin-top:8px; background:#0f1419; border:1px solid var(--line); border-radius:9px; padding:9px; }
+  .log-line.BLOCKED { color:#c98adf; }
+  details { margin-top:8px; background:#0f1419; border:1px solid var(--line);
+            border-radius:9px; padding:9px; }
   summary { cursor:pointer; font-weight:700; font-size:.84rem; }
-  code { background:#0a0d11; padding:1px 5px; border-radius:4px; font-size:.85em; }
+  .pill { display:inline-block; padding:1px 6px; border-radius:4px;
+          background:#232a33; font-size:.7rem; margin-left:4px; }
+  .lyrics-tabs { display:flex; gap:6px; margin-top:6px; }
+  .lyrics-tabs button { width:auto; padding:6px 10px; font-size:.78rem; margin:0; }
+  .lyrics-tabs button.active { background:#1f6feb; border-color:#1f6feb; }
+  .lyrics-panel { display:none; }
+  .lyrics-panel.active { display:block; }
+  .json-result { font-size:.78rem; margin-top:4px; }
+  @media (max-width:520px) { body { padding:10px 9px 34px; } .card { padding:11px; } }
 </style>
 </head>
 <body>
 
-<h1>IDrive e2 Diagnostics</h1>
-<p class="hint">Separate page from the production Listener and Creator. Tests IDrive e2 with temporary objects and cleans them up. No production data is touched.</p>
+<h1>VIC-SOUND Publishing Test</h1>
+<p class="hint">Private testing page. Does not modify production Creator or Listener. Every status reflects a real operation result, not a request sent.</p>
 
-<!-- ============================= AUTH ============================= -->
+<!-- ============ AUTH ============ -->
 <div class="card">
   <h2>01 — Creator authentication</h2>
-  <label for="pw">Creator password (never stored, never logged, never returned)</label>
+  <label for="pw">Creator password (never stored, never logged)</label>
   <input id="pw" type="password" autocomplete="off" placeholder="CREATOR_ACCESS_PASSWORD">
   <button id="btnAuth" class="secondary">Check authentication</button>
   <div id="authStatus" class="status NOT_TESTED">Not checked.</div>
 </div>
 
-<!-- ============================= CONFIG ============================= -->
+<!-- ============ STORAGE DIAGNOSTIC (kept) ============ -->
 <div class="card">
-  <h2>02 — IDrive e2 configuration</h2>
-  <p class="hint">Shows which environment variable names the server resolved. It never shows the values.</p>
-  <button id="btnConfig" class="secondary">Read server configuration</button>
-  <dl id="configKv" class="kv"></dl>
+  <h2>02 — IDrive storage diagnostic (unchanged)</h2>
+  <p class="hint">Confirms IDrive is healthy before the publishing test. Same tests that passed previously.</p>
+  <button id="btnStorageDiag" class="secondary">Run storage diagnostic (both buckets)</button>
+  <div id="storageDiagStatus" class="status NOT_TESTED">Not tested.</div>
 </div>
 
-<!-- ============================= TEST A ============================= -->
+<!-- ============ RELEASE FORM ============ -->
 <div class="card">
-  <h2>03 — Test A · Server-side IDrive round-trip</h2>
-  <p class="hint">Bypasses the browser. Tests HeadBucket → PutObject → HeadObject → GetObject+compare → DeleteObject → confirm absent for each bucket.</p>
+  <h2>03 — Release information</h2>
   <div class="row">
-    <button id="btnServerMusic">Music bucket</button>
-    <button id="btnServerCovers">Covers bucket</button>
+    <div><label>Release title *</label><input id="rTitle" placeholder="Required"></div>
+    <div><label>Artist *</label><input id="rArtist" placeholder="Required"></div>
   </div>
-  <button id="btnServerBoth" class="secondary">Run both buckets</button>
-  <div id="serverStatus" class="status NOT_TESTED">Not tested.</div>
-</div>
-
-<!-- ============================= TEST B ============================= -->
-<div class="card">
-  <h2>04 — Test B · Browser presigned-URL round-trip</h2>
-  <p class="hint">Uses presigned URLs from <code>/api/idrive-lab-storage</code>. If the browser PUT fails, the server is still asked whether the object exists, so we can distinguish browser/CORS problems from real upload failures.</p>
   <div class="row">
-    <button id="btnBrowserMusic">Music bucket</button>
-    <button id="btnBrowserCovers">Covers bucket</button>
+    <div>
+      <label>Release type *</label>
+      <select id="rType">
+        <option value="single">Single</option>
+        <option value="ep">EP</option>
+        <option value="album">Album</option>
+      </select>
+    </div>
+    <div><label>Release date</label><input id="rDate" type="date"></div>
+    <div>
+      <label>Publishing destination *</label>
+      <select id="rDest">
+        <option value="home">Home</option>
+        <option value="latest">Latest</option>
+      </select>
+    </div>
   </div>
-  <button id="btnBrowserBoth" class="secondary">Run both buckets</button>
-  <div id="browserStatus" class="status NOT_TESTED">Not tested.</div>
-  <details>
-    <summary>Interpreting a browser PUT failure</summary>
-    <p>A fetch rejection with no HTTP status usually means the browser blocked the request at the OPTIONS preflight stage. The server’s subsequent <code>verify-object</code> call tells us whether the object actually landed. The four outcomes are:</p>
-    <ul>
-      <li><strong>PUT ok, object exists, bytes match</strong> — browser path works.</li>
-      <li><strong>PUT failed, object does not exist</strong> — the upload genuinely did not happen; most likely a CORS rule or network problem.</li>
-      <li><strong>PUT failed, object exists</strong> — the browser blocked the response but the request itself succeeded. This is a CORS response-header or exposed-header issue, not a storage failure.</li>
-      <li><strong>PUT ok, object absent</strong> — the server-side verify endpoint or bucket config disagrees with the browser; treat as a real problem.</li>
-    </ul>
-  </details>
+  <div class="row">
+    <div><label>Genre</label><input id="rGenre" placeholder="e.g. Afrobeats"></div>
+    <div><label>Mood</label><input id="rMood" placeholder="e.g. Energetic"></div>
+  </div>
+  <label for="rDesc">Description (optional)</label>
+  <textarea id="rDesc" placeholder="Release description"></textarea>
+  <label for="rCover">Release cover artwork (JPEG, PNG or WebP, max 10 MB)</label>
+  <input id="rCover" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+  <p id="rCoverInfo" class="hint">No cover selected.</p>
 </div>
 
-<!-- ============================= LOG ============================= -->
+<!-- ============ TRACKS ============ -->
 <div class="card">
-  <h2>05 — Diagnostic log</h2>
-  <div id="log"></div>
+  <h2>04 — Tracks</h2>
+  <p class="hint">Single: 1 track. EP/Album: multiple tracks, same release, separate song records.</p>
+  <div id="tracksContainer"></div>
+  <button id="btnAddTrack" class="secondary">Add track</button>
+  <p class="hint" id="trackCountHint">0 tracks.</p>
+</div>
+
+<!-- ============ PUBLISH ============ -->
+<div class="card">
+  <h2>05 — Publish (draft test release)</h2>
+  <p class="hint">Creates draft records in Supabase and uploads to the IDrive test-publish namespace. Fingerprint status is set to "not_required" for draft. Nothing goes public.</p>
+  <button id="btnPublish">Upload, save and verify</button>
+  <div id="publishStatus" class="status NOT_TESTED">Not tested.</div>
+</div>
+
+<!-- ============ READ-BACK ============ -->
+<div class="card">
+  <h2>06 — Read-back</h2>
+  <p class="hint">Fetches the saved release and songs from the APIs and compares returned values to what was submitted.</p>
+  <button id="btnReadBack" class="secondary" disabled>Read back saved records</button>
+  <div id="readBackStatus" class="status NOT_TESTED">Not tested.</div>
+</div>
+
+<!-- ============ CLEANUP ============ -->
+<div class="card">
+  <h2>07 — Cleanup of IDrive test objects</h2>
+  <p class="hint">Deletes only the IDrive objects created under test-publish/. Database records are NOT deleted (no DELETE exists on api/releases.js or api/songs.js). Log the release ID and song IDs for manual cleanup in Supabase.</p>
+  <button id="btnCleanupIdrive" class="danger" disabled>Delete IDrive test objects</button>
+  <div id="cleanupStatus" class="status NOT_TESTED">Nothing to delete.</div>
+</div>
+
+<!-- ============ LOG ============ -->
+<div class="card">
+  <h2>08 — Diagnostic log</h2>
+  <div id="log" class="log"></div>
   <div class="row" style="margin-top:8px">
     <button id="btnCopy" class="secondary">Copy logs</button>
+    <button id="btnDownload" class="secondary">Download logs</button>
     <button id="btnClear" class="secondary">Clear logs</button>
   </div>
 </div>
@@ -112,11 +171,18 @@
   var $ = function (id) { return document.getElementById(id); };
   var logEntries = [];
 
+  var attempt = {
+    releaseId: null,
+    release: null,
+    songs: [],          // [{ songId, idriveKey, title }]
+    storage: { coverKey: null, audioKeys: {} },
+    submitted: null     // snapshot of what was submitted, for read-back compare
+  };
+
   function now() { return new Date().toISOString(); }
 
-  function log(category, asset, status, message) {
-    var entry = { time: now(), category: category, asset: asset || "-", status: status, message: message };
-    logEntries.push(entry);
+  function log(stage, trackName, status, message) {
+    logEntries.push({ time: now(), stage: stage, track: trackName || "-", status: status, message: message });
     renderLog();
   }
 
@@ -127,7 +193,7 @@
       var e = logEntries[i];
       var div = document.createElement("div");
       div.className = "log-line " + e.status;
-      div.textContent = "[" + e.time + "] [" + e.category + "] [" + e.asset + "] " + e.status + ": " + e.message;
+      div.textContent = "[" + e.time + "] [" + e.stage + "] [" + e.track + "] " + e.status + ": " + e.message;
       el.appendChild(div);
     }
     el.scrollTop = el.scrollHeight;
@@ -139,296 +205,249 @@
     el.className = "status " + status;
   }
 
-  /* ---------- API CALL ---------- */
-  async function apiCall(action, payload) {
+  function apiCall(action, payload) {
     var pw = $("pw").value;
-    try {
-      var res = await fetch("/api/idrive-lab-storage", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-creator-password": pw
-        },
-        body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+    return fetch("/api/idrive-lab-storage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-creator-password": pw },
+      body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        return { ok: res.ok, status: res.status, data: body };
       });
-      var data = {};
-      try { data = await res.json(); } catch (_) {}
-      if (!res.ok) {
-        return { ok: false, status: res.status, error: (data && data.error) || ("HTTP " + res.status), data: data };
-      }
-      return { ok: true, status: res.status, data: data };
-    } catch (err) {
-      return { ok: false, error: err.name + ": " + err.message };
+    }).catch(function (err) {
+      return { ok: false, status: 0, error: err.name + ": " + err.message };
+    });
+  }
+
+  function creatorCall(path, method, body) {
+    var pw = $("pw").value;
+    var headers = { "x-creator-password": pw };
+    var opts = { method: method, headers: headers };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
     }
+    return fetch(path, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    }).catch(function (err) {
+      return { ok: false, status: 0, error: err.name + ": " + err.message };
+    });
   }
 
-  /* ---------- BASE64 → BLOB ---------- */
-  function b64ToBlob(b64, contentType) {
-    var binary = atob(b64);
-    var bytes = new Uint8Array(binary.length);
-    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new Blob([bytes], { type: contentType });
-  }
-
-  /* ---------- AUTH ---------- */
-  async function checkAuth() {
+  /* ---------- 01 AUTH ---------- */
+  function checkAuth() {
     if (!$("pw").value) { setStatus("authStatus", "Enter the Creator password first.", "FAIL"); return; }
-    setStatus("authStatus", "Checking…", "INFO");
-    log("auth", "-", "INFO", "Checking Creator password via /api/idrive-lab-storage config-status");
-    var r = await apiCall("config-status", {});
-    if (r.ok) {
-      setStatus("authStatus", "PASS — Creator password accepted.", "PASS");
-      log("auth", "-", "PASS", "Creator password accepted by /api/idrive-lab-storage");
-    } else if (r.status === 401) {
-      setStatus("authStatus", "FAIL — Creator password rejected.", "FAIL");
-      log("auth", "-", "FAIL", "Creator password rejected: HTTP 401");
-    } else {
-      setStatus("authStatus", "WARN — " + (r.error || "Unknown"), "WARN");
-      log("auth", "-", "WARN", r.error || "Unknown auth check failure");
-    }
-  }
-
-  /* ---------- CONFIG ---------- */
-  async function loadConfig() {
-    var r = await apiCall("config-status", {});
-    var kv = $("configKv");
-    kv.innerHTML = "";
-    if (!r.ok) {
-      log("config", "-", "FAIL", r.error || "config-status failed");
-      return;
-    }
-    var d = r.data;
-    var rows = [
-      ["configured", d.configured],
-      ["endpoint host", d.endpointHost || "(missing)"],
-      ["endpoint env source", d.endpointSource || "(missing)"],
-      ["region", d.region || "(missing)"],
-      ["access key env source", d.accessKeySource || "(missing)"],
-      ["secret key env source", d.secretKeySource || "(missing)"],
-      ["music bucket env source", d.musicBucketSource || "(missing)"],
-      ["covers bucket env source", d.coversBucketSource || "(missing)"],
-      ["music bucket present", d.musicBucketPresent],
-      ["covers bucket present", d.coversBucketPresent]
-    ];
-    for (var i = 0; i < rows.length; i++) {
-      var dt = document.createElement("dt"); dt.textContent = rows[i][0];
-      var dd = document.createElement("dd"); dd.textContent = String(rows[i][1]);
-      kv.appendChild(dt); kv.appendChild(dd);
-    }
-    log("config", "-", "PASS", "Configuration read; endpoint=" + (d.endpointHost || "missing") + ", region=" + d.region);
-  }
-
-  /* ---------- TEST A · SERVER-SIDE ---------- */
-  async function runServerTest(asset) {
-    var label = asset === "music" ? "music" : "covers";
-    setStatus("serverStatus", "Testing " + label + " bucket…", "INFO");
-    log("server-test", label, "INFO", "Starting server-side round-trip");
-    var r = await apiCall("server-test", { asset: asset });
-    if (!r.ok) {
-      setStatus("serverStatus", "FAIL — " + (r.error || "endpoint call failed"), "FAIL");
-      log("server-test", label, "FAIL", "server-test call failed: " + (r.error || "unknown"));
-      return false;
-    }
-    var allPass = true;
-    var results = r.data.results || [];
-    for (var i = 0; i < results.length; i++) {
-      var stage = results[i];
-      var detail = stage.detail || "";
-      var err = stage.error ? " (" + (stage.error.name || "Error") + ": " + (stage.error.message || "") +
-        (stage.error.providerCode ? ", code=" + stage.error.providerCode : "") +
-        (stage.error.httpStatus ? ", http=" + stage.error.httpStatus : "") +
-        (stage.error.requestId ? ", reqId=" + stage.error.requestId : "") + ")" : "";
-      log("server-test", label, stage.status, stage.stage + (detail ? " — " + detail : "") + err);
-      if (stage.status === "FAIL") allPass = false;
-    }
-    setStatus("serverStatus", allPass ? "PASS — " + label + " round-trip completed." : "FAIL — " + label + " round-trip had failures.", allPass ? "PASS" : "FAIL");
-    return allPass;
-  }
-
-  /* ---------- TEST B · BROWSER ---------- */
-  async function browserPut(putUrl, contentType, blob) {
-    try {
-      var res = await fetch(putUrl, {
-        method: "PUT",
-        headers: { "Content-Type": contentType },
-        body: blob,
-        cache: "no-store"
-      });
-      if (res.ok) return { ok: true, status: res.status, detail: "HTTP " + res.status };
-      var text = "";
-      try { text = await res.text(); } catch (_) {}
-      return { ok: false, status: res.status, detail: "HTTP " + res.status + (text ? "; " + text.slice(0, 200).replace(/https?:\/\/\S+/g, "[url]") : "") };
-    } catch (err) {
-      return { ok: false, error: err, detail: "Fetch rejected before an HTTP response was exposed: " + err.name + ": " + err.message };
-    }
-  }
-
-  async function browserGetAndCompare(getUrl, expectedBlob) {
-    try {
-      var res = await fetch(getUrl, { cache: "no-store" });
-      if (!res.ok) return { ok: false, status: res.status, detail: "HTTP " + res.status };
-      var downloaded = await res.blob();
-      var expectedBuf = await expectedBlob.arrayBuffer();
-      var downloadedBuf = await downloaded.arrayBuffer();
-      var e = new Uint8Array(expectedBuf);
-      var d = new Uint8Array(downloadedBuf);
-      var equal = e.length === d.length;
-      if (equal) {
-        for (var i = 0; i < e.length; i++) { if (e[i] !== d[i]) { equal = false; break; } }
-      }
-      return {
-        ok: true,
-        status: res.status,
-        byteMatch: equal,
-        detail: "HTTP " + res.status + "; downloaded=" + d.length + "B; expected=" + e.length + "B; byteMatch=" + equal
-      };
-    } catch (err) {
-      return { ok: false, error: err, detail: "Fetch rejected: " + err.name + ": " + err.message };
-    }
-  }
-
-  async function runBrowserTest(asset) {
-    var label = asset === "music" ? "music" : "covers";
-    setStatus("browserStatus", "Testing " + label + " bucket (browser)…", "INFO");
-    log("browser-test", label, "INFO", "Starting presigned-URL round-trip");
-
-    // 1. prepare
-    var prep = await apiCall("prepare", { asset: asset });
-    if (!prep.ok) {
-      setStatus("browserStatus", "FAIL — prepare failed: " + (prep.error || "unknown"), "FAIL");
-      log("browser-test", label, "FAIL", "prepare call failed: " + (prep.error || "unknown"));
-      return false;
-    }
-    var key = prep.data.key;
-    var putUrl = prep.data.putUrl;
-    var getUrl = prep.data.getUrl;
-    var contentType = prep.data.contentType;
-    var sizeBytes = prep.data.sizeBytes;
-    var expectedBlob = b64ToBlob(prep.data.testFileBase64, contentType);
-    log("browser-test", label, "INFO", "prepare ok; key=" + key + "; size=" + sizeBytes + "B; contentType=" + contentType);
-
-    // 2. browser PUT
-    var putResult = await browserPut(putUrl, contentType, expectedBlob);
-    log("browser-test", label, putResult.ok ? "PASS" : "FAIL", "browser PUT: " + putResult.detail);
-
-    // 3. server verify-object (always, regardless of PUT outcome)
-    var verify = await apiCall("verify-object", { asset: asset, key: key });
-    var objectExists = false;
-    if (verify.ok && verify.data.exists) {
-      objectExists = true;
-      log("browser-test", label, "PASS", "server verify-object: exists; contentLength=" + verify.data.contentLength + "; contentType=" + verify.data.contentType);
-    } else if (verify.ok && verify.data.exists === false) {
-      log("browser-test", label, "FAIL", "server verify-object: object does NOT exist (browser PUT " + (putResult.ok ? "reported success" : "failed") + ")");
-    } else {
-      log("browser-test", label, "FAIL", "verify-object call failed: " + (verify.error || "unknown"));
-    }
-
-    // 4. server read-and-compare (only meaningful if object exists)
-    if (objectExists) {
-      var compare = await apiCall("read-and-compare", { asset: asset, key: key });
-      if (compare.ok && compare.data.byteMatch) {
-        log("browser-test", label, "PASS", "server byte comparison: match (" + compare.data.receivedBytes + "B)");
-      } else if (compare.ok && compare.data.exists === false) {
-        log("browser-test", label, "WARN", "server read: object disappeared between verify and read");
-      } else if (compare.ok) {
-        log("browser-test", label, "FAIL", "server byte comparison: mismatch (received=" + compare.data.receivedBytes + "B, expected=" + compare.data.expectedBytes + "B)");
+    setStatus("authStatus", "Checking…", "PENDING");
+    log("auth", "-", "INFO", "checking creator password via config-status");
+    apiCall("config-status", {}).then(function (r) {
+      if (r.ok) {
+        setStatus("authStatus", "PASS — Creator password accepted.", "PASS");
+        log("auth", "-", "PASS", "creator password accepted");
+      } else if (r.status === 401) {
+        setStatus("authStatus", "FAIL — Creator password rejected.", "FAIL");
+        log("auth", "-", "FAIL", "HTTP 401 creator password rejected");
       } else {
-        log("browser-test", label, "FAIL", "read-and-compare call failed: " + (compare.error || "unknown"));
+        setStatus("authStatus", "WARN — " + (r.error || "unknown"), "WARN");
+        log("auth", "-", "WARN", r.error || "unknown auth failure");
       }
+    });
+  }
 
-      // 5. browser GET and compare
-      var getResult = await browserGetAndCompare(getUrl, expectedBlob);
-      log("browser-test", label, getResult.ok ? "PASS" : "FAIL", "browser GET: " + getResult.detail);
-      if (getResult.ok && getResult.byteMatch === false) {
-        log("browser-test", label, "WARN", "browser byte comparison: downloaded bytes differ from expected");
+  /* ---------- 02 STORAGE DIAGNOSTIC ---------- */
+  function runStorageDiagnostic() {
+    setStatus("storageDiagStatus", "Running storage diagnostic…", "PENDING");
+    log("storage-diag", "-", "INFO", "starting IDrive round-trip on both buckets");
+    var results = [];
+    ["music", "cover"].forEach(function (asset) {
+      results.push(apiCall("server-test", { asset: asset }).then(function (r) {
+        var label = asset === "music" ? "music" : "covers";
+        if (!r.ok) {
+          log("storage-diag", label, "FAIL", "server-test: " + (r.error || "unknown"));
+          return false;
+        }
+        var stages = r.data.results || [];
+        var allPass = true;
+        stages.forEach(function (stage) {
+          if (stage.status === "FAIL") allPass = false;
+          var detail = stage.detail || "";
+          var errText = stage.error
+            ? " (" + (stage.error.name || "") + ": " + (stage.error.message || "") +
+              (stage.error.httpStatus ? " HTTP " + stage.error.httpStatus : "") + ")"
+            : "";
+          log("storage-diag", label, stage.status, stage.stage + (detail ? " — " + detail : "") + errText);
+        });
+        return allPass;
+      }));
+    });
+    Promise.all(results).then(function (arr) {
+      var ok = arr.every(Boolean);
+      setStatus("storageDiagStatus", ok ? "PASS — both buckets round-tripped." : "FAIL — see log.", ok ? "PASS" : "FAIL");
+    });
+  }
+
+  /* ---------- 04 TRACKS ---------- */
+  var trackSeq = 0;
+  function addTrackRow() {
+    trackSeq++;
+    var id = "t" + trackSeq;
+    var row = document.createElement("div");
+    row.className = "track-row";
+    row.setAttribute("data-track-id", id);
+    row.innerHTML =
+      '<h4>Track <span class="track-index"></span></h4>' +
+      '<label>Title *</label><input class="t-title" placeholder="Required">' +
+      '<div class="row">' +
+        '<div><label>Artist</label><input class="t-artist" placeholder="Defaults to release artist"></div>' +
+        '<div><label>Track #</label><input class="t-num" type="number" min="1"></div>' +
+        '<div><label>Disc #</label><input class="t-disc" type="number" min="1" value="1"></div>' +
+      '</div>' +
+      '<label>Audio file (max 100 MB)</label>' +
+      '<input class="t-audio" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm">' +
+      '<p class="hint t-audio-info">No file selected.</p>' +
+      '<div class="lyrics-tabs">' +
+        '<button type="button" class="tab-plain active">Plain text</button>' +
+        '<button type="button" class="tab-json">Timestamped JSON</button>' +
+      '</div>' +
+      '<div class="lyrics-panel panel-plain active">' +
+        '<label>Lyrics (plain text)</label>' +
+        '<textarea class="t-lyrics-plain" placeholder="Full lyrics text (unsynchronised)"></textarea>' +
+      '</div>' +
+      '<div class="lyrics-panel panel-json">' +
+        '<label>Timestamped JSON (Listener-compatible)</label>' +
+        '<textarea class="t-lyrics-json" placeholder=\'{"words":[{"start":0.52,"end":0.91,"text":"Hello"}]}\'></textarea>' +
+        '<button type="button" class="secondary t-validate-json">Validate JSON</button>' +
+        '<button type="button" class="secondary t-import-json">Import JSON file</button>' +
+        '<input type="file" class="t-json-file" accept=".json,application/json" hidden>' +
+        '<p class="hint json-result">No JSON imported or validated.</p>' +
+      '</div>' +
+      '<button type="button" class="secondary t-remove">Remove track</button>';
+
+    $("tracksContainer").appendChild(row);
+
+    var audioInput = row.querySelector(".t-audio");
+    var audioInfo = row.querySelector(".t-audio-info");
+    audioInput.addEventListener("change", function () {
+      var f = audioInput.files && audioInput.files[0];
+      if (!f) { audioInfo.textContent = "No file selected."; return; }
+      audioInfo.textContent = f.name + " · " + fmtBytes(f.size) + " · " + (f.type || "(no MIME)");
+    });
+
+    var tabPlain = row.querySelector(".tab-plain");
+    var tabJson = row.querySelector(".tab-json");
+    var panelPlain = row.querySelector(".panel-plain");
+    var panelJson = row.querySelector(".panel-json");
+    tabPlain.addEventListener("click", function () {
+      tabPlain.classList.add("active"); tabJson.classList.remove("active");
+      panelPlain.classList.add("active"); panelJson.classList.remove("active");
+    });
+    tabJson.addEventListener("click", function () {
+      tabJson.classList.add("active"); tabPlain.classList.remove("active");
+      panelJson.classList.add("active"); panelPlain.classList.remove("active");
+    });
+
+    var jsonResult = row.querySelector(".json-result");
+    var jsonText = row.querySelector(".t-lyrics-json");
+    row.querySelector(".t-validate-json").addEventListener("click", function () {
+      var v = validateLyricsJson(jsonText.value);
+      jsonResult.textContent = v.message;
+      jsonResult.style.color = v.ok ? "#7be0a4" : "#ff8a7a";
+    });
+
+    var jsonFile = row.querySelector(".t-json-file");
+    row.querySelector(".t-import-json").addEventListener("click", function () {
+      jsonFile.click();
+    });
+    jsonFile.addEventListener("change", function () {
+      var f = jsonFile.files && jsonFile.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        jsonText.value = String(reader.result || "");
+        var v = validateLyricsJson(jsonText.value);
+        jsonResult.textContent = v.message;
+        jsonResult.style.color = v.ok ? "#7be0a4" : "#ff8a7a";
+      };
+      reader.readAsText(f);
+    });
+
+    row.querySelector(".t-remove").addEventListener("click", function () {
+      row.parentNode.removeChild(row);
+      refreshTrackIndices();
+    });
+
+    refreshTrackIndices();
+  }
+
+  function refreshTrackIndices() {
+    var rows = $("tracksContainer").querySelectorAll(".track-row");
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].querySelector(".track-index").textContent = (i + 1);
+    }
+    $("trackCountHint").textContent = rows.length + " track(s).";
+  }
+
+  function fmtBytes(b) {
+    if (b >= 1048576) return (b/1048576).toFixed(2) + " MB";
+    if (b >= 1024) return (b/1024).toFixed(1) + " KB";
+    return b + " B";
+  }
+
+  /* ---------- LISTENER-COMPATIBLE LYRICS JSON VALIDATION ---------- */
+  // Matches the parseLyrics(song) structure in test-.h:
+  //   - root is an array of word objects, OR an object with a "words" array
+  //   - each word has start & end (seconds) and text (or word)
+  //   - alternatives: startTime, start_time, endTime, end_time, word
+  function validateLyricsJson(text) {
+    if (!text || !text.trim()) {
+      return { ok: false, message: "Empty. Nothing to validate." };
+    }
+    var parsed;
+    try { parsed = JSON.parse(text); }
+    catch (e) { return { ok: false, message: "Invalid JSON: " + e.message }; }
+
+    var words;
+    if (Array.isArray(parsed)) words = parsed;
+    else if (parsed && typeof parsed === "object" && Array.isArray(parsed.words)) words = parsed.words;
+    else return { ok: false, message: 'Must be an array of words, or an object with a "words" array.' };
+
+    if (words.length === 0) return { ok: false, message: "No words in the array." };
+
+    var errors = [];
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!w || typeof w !== "object") { errors.push("word " + i + " is not an object"); continue; }
+      var s = pick(w, ["start", "startTime", "start_time"]);
+      var e = pick(w, ["end", "endTime", "end_time"]);
+      var t = pick(w, ["text", "word"]);
+      if (typeof s !== "number" || typeof e !== "number") {
+        errors.push("word " + i + ": start/end must be numbers (seconds)");
+      } else if (e < s) {
+        errors.push("word " + i + ": end < start");
       }
-    } else {
-      log("browser-test", label, "SKIPPED", "browser GET skipped because object does not exist on server");
+      if (typeof t !== "string" || !t.length) {
+        errors.push("word " + i + ": text/word must be a non-empty string");
+      }
+      if (errors.length > 5) { errors.push("(more errors…)"); break; }
     }
+    if (errors.length) return { ok: false, message: errors.join("; ") };
 
-    // 6. delete
-    var del = await apiCall("delete-object", { asset: asset, key: key });
-    if (del.ok && del.data.deleted) {
-      log("browser-test", label, "PASS", "server deleted object");
-    } else {
-      log("browser-test", label, "FAIL", "delete-object failed: " + (del.error || "unknown"));
+    var sizeBytes = new Blob([text]).size;
+    if (sizeBytes > 100000) {
+      return { ok: false, message: "JSON is " + sizeBytes + " bytes; api/songs.js limit is 100 KB." };
     }
-
-    // 7. confirm absent
-    var confirm = await apiCall("confirm-absent", { asset: asset, key: key });
-    if (confirm.ok && confirm.data.absent) {
-      log("browser-test", label, "PASS", "confirmed absent");
-    } else if (confirm.ok && confirm.data.absent === false) {
-      log("browser-test", label, "FAIL", "object still exists after delete");
-    } else {
-      log("browser-test", label, "WARN", "confirm-absent call failed: " + (confirm.error || "unknown"));
-    }
-
-    var overallOk = putResult.ok && objectExists && !!(confirm.ok && confirm.data.absent);
-    setStatus("browserStatus", overallOk ? "PASS — " + label + " browser round-trip completed." : "FAIL — " + label + " browser round-trip had failures.", overallOk ? "PASS" : "FAIL");
-    return overallOk;
+    return { ok: true, message: "Valid — " + words.length + " words, " + sizeBytes + " bytes.", parsed: parsed };
   }
 
-  /* ---------- COPY ---------- */
-  function copyLogs() {
-    var lines = ["IDrive e2 diagnostic report", "Generated: " + now(), "Origin: " + location.origin, ""];
-    for (var i = 0; i < logEntries.length; i++) {
-      var e = logEntries[i];
-      lines.push("[" + e.time + "] [" + e.category + "] [" + e.asset + "] " + e.status + ": " + e.message);
+  function pick(obj, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      if (Object.prototype.hasOwnProperty.call(obj, keys[i])) return obj[keys[i]];
     }
-    var text = lines.join("\n");
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(
-        function () { alert("Logs copied."); },
-        function () { fallbackCopy(text); }
-      );
-    } else {
-      fallbackCopy(text);
-    }
+    return undefined;
   }
 
-  function fallbackCopy(text) {
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.top = "-1000px";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.focus(); ta.select();
-    var ok = false;
-    try { ok = document.execCommand("copy"); } catch (_) {}
-    document.body.removeChild(ta);
-    alert(ok ? "Logs copied." : "Copy failed. Select the log text manually.");
-  }
-
-  function clearLogs() {
-    logEntries = [];
-    renderLog();
-    log("ui", "-", "INFO", "Logs cleared");
-  }
-
-
-  /* ---------- WIRING ---------- */
-  $("btnAuth").addEventListener("click", checkAuth);
-  $("btnConfig").addEventListener("click", loadConfig);
-
-  $("btnServerMusic").addEventListener("click", function () { runServerTest("music"); });
-  $("btnServerCovers").addEventListener("click", function () { runServerTest("cover"); });
-  $("btnServerBoth").addEventListener("click", function () {
-    runServerTest("music").then(function () { return runServerTest("cover"); });
-  });
-
-  $("btnBrowserMusic").addEventListener("click", function () { runBrowserTest("music"); });
-  $("btnBrowserCovers").addEventListener("click", function () { runBrowserTest("cover"); });
-  $("btnBrowserBoth").addEventListener("click", function () {
-    runBrowserTest("music").then(function () { return runBrowserTest("cover"); });
-  });
-
-  $("btnCopy").addEventListener("click", copyLogs);
-  $("btnClear").addEventListener("click", clearLogs);
-
-})();
-</script>
-</body>
-</html>
+  function collectTracks() {
+    var rows = $("tracksContainer").querySelectorAll(".track-row");
+    var out 
