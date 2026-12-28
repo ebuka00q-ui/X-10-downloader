@@ -436,4 +436,205 @@
             var rec = await dbGet("songs", list[j].id);
             if (rec && rec.audioBlob && rec.audioByteLength > 0) {
               list[j].cached = true;
-              log("indexeddb", list[j].title || ("song " + list[j].id), "I
+              log("indexeddb", list[j].title || ("song " + list[j].id), "INFO",
+                "already cached (" + rec.audioByteLength + " B)");
+            }
+          }
+        }
+      }
+
+      state.homeIds = [];
+      state.latestIds = [];
+      for (var ri = 0; ri < state.releases.length; ri++) {
+        var r = state.releases[ri];
+        var tracks = state.songsByRelease[r.id] || [];
+        var allCached = tracks.length > 0 && tracks.every(function (s) { return s.cached; });
+        if (r.publish_destination === "home") {
+          state.homeIds.push(r.id);
+        } else {
+          var marker = null;
+          try { marker = await dbGet("markers", "latest-to-home:" + r.id); } catch (_) {}
+          if (marker && marker.v === true && allCached) {
+            state.homeIds.push(r.id);
+            log("startup", r.title || r.id, "INFO", "moved to Home (local, all cached)");
+          } else {
+            state.latestIds.push(r.id);
+          }
+        }
+      }
+
+      renderHome(); renderLatest();
+
+      for (var hi = 0; hi < state.homeIds.length; hi++) {
+        var hTracks = state.songsByRelease[state.homeIds[hi]] || [];
+        for (var k = 0; k < hTracks.length; k++) if (!hTracks[k].cached) enqueue(state.homeIds[hi], hTracks[k].id, "auto");
+      }
+      runQueue();
+      fetchMissingCovers();
+    } catch (e) {
+      log("startup", "-", "FAIL", "startup error: " + (e && e.message ? e.message : e));
+    }
+  }
+
+  async function offlineView() {
+    log("startup", "-", "WARN", "Running offline; showing locally cached releases");
+    var relKeys = await dbAllKeys("releases");
+    for (var i = 0; i < relKeys.length; i++) {
+      var r = await dbGet("releases", relKeys[i]);
+      if (!r) continue;
+      state.releases.push(r);
+      var songKeys = await dbAllKeys("songs");
+      var list = [];
+      for (var j = 0; j < songKeys.length; j++) {
+        var s = await dbGet("songs", songKeys[j]);
+        if (s && s.release_id === r.id) {
+          s.cached = !!(s.audioBlob && s.audioByteLength > 0);
+          list.push(s);
+        }
+      }
+      list.sort(function (a, b) {
+        var da = Number(a.disc_number) || 1;
+        var dbn = Number(b.disc_number) || 1;
+        if (da !== dbn) return da - dbn;
+        return (Number(a.track_number) || 0) - (Number(b.track_number) || 0);
+      });
+      state.songsByRelease[r.id] = list;
+      if (r.publish_destination === "home") state.homeIds.push(r.id);
+      else state.latestIds.push(r.id);
+    }
+    renderHome(); renderLatest();
+  }
+
+  /* ============== COVERS ============== */
+  async function fetchMissingCovers() {
+    var ids = state.homeIds.concat(state.latestIds);
+    for (var i = 0; i < ids.length; i++) await fetchCover(ids[i]);
+  }
+  async function fetchCover(releaseId) {
+    if (state.coversByRelease[releaseId]) return;
+    try {
+      var cached = await dbGet("releases", releaseId);
+      if (cached && cached.coverBlob) {
+        state.coversByRelease[releaseId] = URL.createObjectURL(cached.coverBlob);
+        return;
+      }
+    } catch (_) {}
+    var res = await apiPost("/api/public-media", { asset: "release-cover", releaseId: releaseId });
+    if (!res.ok) {
+      log("cover", releaseId, "WARN", "public-media HTTP " + res.status + " — " + (res.body.code || res.body.error || "unknown"));
+      return;
+    }
+    var blobRes = await fetch(res.body.url);
+    if (!blobRes.ok) { log("cover", releaseId, "FAIL", "fetch HTTP " + blobRes.status); return; }
+    var blob = await blobRes.blob();
+    if (!blob.size) { log("cover", releaseId, "FAIL", "empty cover"); return; }
+    state.coversByRelease[releaseId] = URL.createObjectURL(blob);
+    var existing = await dbGet("releases", releaseId) || { id: releaseId };
+    existing.coverBlob = blob;
+    try { await dbPut("releases", existing); } catch (_) {}
+    log("cover", releaseId, "PASS", "cover cached (" + blob.size + " B)");
+    renderHome(); renderLatest();
+  }
+
+  /* ============== RENDER ============== */
+  function releaseById(id) {
+    for (var i = 0; i < state.releases.length; i++) if (state.releases[i].id === id) return state.releases[i];
+    return null;
+  }
+  function renderHome() {
+    var el = $("homeList"); el.innerHTML = "";
+    if (state.homeIds.length === 0) { $("homeHint").textContent = "No published Home releases yet."; return; }
+    $("homeHint").textContent = state.homeIds.length + " Home release(s).";
+    state.homeIds.forEach(function (rid) { el.appendChild(renderReleaseCard(rid, "home")); });
+  }
+  function renderLatest() {
+    var el = $("latestList"); el.innerHTML = "";
+    if (state.latestIds.length === 0) { $("latestHint").textContent = "No Latest releases."; return; }
+    $("latestHint").textContent = state.latestIds.length + " Latest release(s).";
+    state.latestIds.forEach(function (rid) { el.appendChild(renderReleaseCard(rid, "latest")); });
+  }
+
+  function renderReleaseCard(rid, mode) {
+    var r = releaseById(rid); if (!r) return document.createElement("div");
+    var tracks = state.songsByRelease[rid] || [];
+    var allCached = tracks.length > 0 && tracks.every(function (s) { return s.cached; });
+    var anyCached = tracks.some(function (s) { return s.cached; });
+    var cachedCount = tracks.filter(function (s) { return s.cached; }).length;
+
+    var card = document.createElement("div");
+    card.className = "release-card";
+
+    var head = document.createElement("div");
+    head.className = "release-head";
+    var cov = document.createElement("div");
+    cov.className = "release-cover";
+    var coverUrl = state.coversByRelease[rid];
+    if (coverUrl) { var img = document.createElement("img"); img.src = coverUrl; cov.appendChild(img); }
+    else cov.textContent = "no cover";
+    head.appendChild(cov);
+
+    var meta = document.createElement("div");
+    meta.className = "release-meta";
+    meta.innerHTML =
+      '<div class="rtitle">' + escapeHtml(r.title || "(untitled)") + '</div>' +
+      '<div class="rsub">' + escapeHtml(r.artist || "—") + ' · ' + escapeHtml(r.release_type || "—") +
+      (r.release_date ? ' · ' + escapeHtml(r.release_date) : '') +
+      ' · ' + tracks.length + ' track(s)</div>' +
+      '<div class="rsub">' +
+      (allCached ? '<span class="badge PASS">all cached</span>' : '<span class="badge">' + cachedCount + '/' + tracks.length + ' cached</span>') +
+      '</div>';
+    head.appendChild(meta);
+    card.appendChild(head);
+
+    if (mode === "latest" && !allCached) {
+      var dlBtn = document.createElement("button");
+      dlBtn.textContent = anyCached ? "Resume Download" : "Download";
+      dlBtn.addEventListener("click", function () { startLatestDownload(rid); });
+      card.appendChild(dlBtn);
+      if (state.activeJob && state.activeJob.releaseId === rid) {
+        var row = document.createElement("div"); row.className = "row";
+        var pBtn = document.createElement("button");
+        pBtn.className = "secondary";
+        pBtn.textContent = state.paused ? "Resume" : "Pause";
+        pBtn.addEventListener("click", function () { togglePause(); });
+        row.appendChild(pBtn);
+        card.appendChild(row);
+      }
+    }
+
+    var progress = document.createElement("div");
+    progress.className = "download-progress";
+    var pFill = document.createElement("div");
+    var total = tracks.reduce(function (s, t) { return s + (Number(t._expectedSize) || 0); }, 0);
+    var done = tracks.reduce(function (s, t) { return s + (t.cached ? (Number(t._expectedSize) || 0) : (t._bytes || 0)); }, 0);
+    var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    pFill.style.width = pct + "%";
+    progress.appendChild(pFill);
+    card.appendChild(progress);
+
+    var tlist = document.createElement("div");
+    tlist.style.marginTop = "8px";
+    tracks.forEach(function (s) {
+      var row = document.createElement("div");
+      row.className = "track-row";
+      row.innerHTML =
+        '<div class="tnum">' + (Number(s.track_number) || "-") + '</div>' +
+        '<div class="tinfo"><div class="ttitle">' + escapeHtml(s.title || "(untitled)") + '</div>' +
+        '<div class="tsub">' + escapeHtml(s.artist || "—") + '</div></div>' +
+        '<div class="tstatus ' + (s.cached ? "cached" : (s.downloading ? "downloading" : (s.cacheFailed ? "failed" : ""))) + '">' +
+        (s.cached ? "cached" : (s.downloading ? (state.paused ? "paused" : "downloading") : (s.cacheFailed ? "failed" : "not cached"))) +
+        '</div>';
+      row.addEventListener("click", function () { playSong(s, r); });
+      tlist.appendChild(row);
+    });
+    card.appendChild(tlist);
+    return card;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c];
+    });
+  }
+
+  /* ============== DOWNLOAD QUEUE
