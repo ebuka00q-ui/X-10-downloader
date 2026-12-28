@@ -1,82 +1,567 @@
+
 const crypto = require("crypto");
-function auth(req) {
-  const expected=process.env.CREATOR_ACCESS_PASSWORD, supplied=req.headers["x-creator-password"];
-  if(typeof expected!=="string"||expected.length<12||typeof supplied!=="string") return false;
-  const a=Buffer.from(expected),b=Buffer.from(supplied);
-  return a.length===b.length&&crypto.timingSafeEqual(a,b);
-}
-function providerError(status,raw) {
-  let data=null;try{data=JSON.parse(raw);}catch(_){}
-  return {httpStatus:status,providerCode:data&&data.error&&(data.error.code||data.error.type)||null,providerMessage:String(data&&data.error&&data.error.message||raw||"No error body.").slice(0,900)};
-}
-module.exports=async function handler(req,res) {
-  res.setHeader("Cache-Control","no-store");
-  if(req.method!=="POST"){res.setHeader("Allow","POST");return res.status(405).json({success:false,error:"Method not allowed."});}
-  if(!auth(req)) return res.status(401).json({success:false,error:"Creator password rejected or missing."});
-  const action=req.body&&req.body.action;
-  if(action==="auth") return res.status(200).json({success:true,authenticated:true});
 
-  if(action==="environment") {
-    const names=[
-      "CREATOR_ACCESS_PASSWORD","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY",
-      "GROQ_API_KEY","CARTESIA_API_KEY","CARTESIA_VOICE_ID",
-      "IDRIVE_E2_ENDPOINT","IDRIVE_E2_REGION","IDRIVE_E2_ACCESS_KEY_ID",
-      "IDRIVE_E2_SECRET_ACCESS_KEY","IDRIVE_E2_BUCKET_MUSIC","IDRIVE_E2_BUCKET_COVERS"
-    ];
-    const environment={};names.forEach(n=>environment[n]=Boolean(process.env[n]));
-    const missing=names.filter(n=>!process.env[n]);
-    let supabase={status:"NOT TESTED"};
-    if(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      try {
-        const u=new URL(process.env.SUPABASE_URL);
-        if(u.protocol!=="https:"||!u.hostname.endsWith(".supabase.co")) throw new Error("SUPABASE_URL must be a valid HTTPS Supabase project URL.");
-        const r=await fetch(u.origin+"/auth/v1/health",{headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(10000)});
-        supabase={status:r.ok?"PASS":"FAIL",httpStatus:r.status,reason:r.ok?"Supabase health endpoint responded.":"Supabase health endpoint returned HTTP "+r.status+"."};
-      } catch(e){supabase={status:"FAIL",error:{name:e.name||"Error",message:String(e.message||e).slice(0,500)}};}
-    } else supabase={status:"FAIL",reason:"SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing."};
-    return res.status(200).json({success:missing.length===0&&supabase.status==="PASS",checkedAt:new Date().toISOString(),environment,missing,supabase,note:"Secret values are never returned; only presence is reported."});
-  }
+const {
+  S3Client,
+  HeadBucketCommand,
+  PutObjectCommand,
+  HeadObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand
+} = require("@aws-sdk/client-s3");
 
-  if(action==="chat") {
-    const key=process.env.GROQ_API_KEY;
-    const message=typeof req.body.message==="string"?req.body.message.trim().slice(0,1500):"";
-    const history=Array.isArray(req.body.messages)?req.body.messages.slice(-12).filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map(m=>({role:m.role,content:m.content.slice(0,1500)})):[];
-    if(!key)return res.status(500).json({success:false,error:"GROQ_API_KEY is missing."});
-    if(!message)return res.status(400).json({success:false,error:"Enter a message for Groq."});
-    history.push({role:"user",content:message});
-    try {
-      const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-        method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-        body:JSON.stringify({model:"qwen/qwen3.8-27b",messages:[{role:"system",content:"You are VIC-SOUND's friendly music DJ assistant. Reply naturally and concisely. This is a provider connection test."},...history],max_completion_tokens:400,temperature:0.7,stream:false}),
-        signal:AbortSignal.timeout(25000)
-      });
-      const raw=await r.text();
-      if(!r.ok)return res.status(502).json({success:false,error:"Groq rejected the chat request.",technical:providerError(r.status,raw)});
-      let data;try{data=JSON.parse(raw);}catch(e){return res.status(502).json({success:false,error:"Groq returned invalid JSON.",technical:{message:e.message,bodyPreview:raw.slice(0,500)}});}
-      const reply=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
-      if(typeof reply!=="string"||!reply.trim())return res.status(502).json({success:false,error:"Groq returned no assistant text.",technical:{finishReason:data&&data.choices&&data.choices[0]&&data.choices[0].finish_reason||null}});
-      return res.status(200).json({success:true,reply:reply.trim(),model:"qwen/qwen3.8-27b",usage:data.usage||null});
-    }catch(e){return res.status(502).json({success:false,error:"Groq request could not complete.",technical:{name:e.name||"Error",message:String(e.message||e).slice(0,600)}});}
-  }
+const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
-  if(action==="speak") {
-    const key=process.env.CARTESIA_API_KEY,voice=process.env.CARTESIA_VOICE_ID;
-    const text=typeof req.body.text==="string"?req.body.text.trim().slice(0,4000):"";
-    if(!key||!voice)return res.status(500).json({success:false,error:"CARTESIA_API_KEY or CARTESIA_VOICE_ID is missing."});
-    if(!text)return res.status(400).json({success:false,error:"No text was supplied for speech."});
-    try {
-      const r=await fetch("https://api.cartesia.ai/tts/bytes",{
-        method:"POST",headers:{Authorization:"Bearer "+key,"Cartesia-Version":"2026-08-14","Content-Type":"application/json"},
-        body:JSON.stringify({model_id:"sonic-3.6",transcript:text,voice:{id:voice},output_format:{container:"mp3",sample_rate:44100,bit_rate:128000},generation_config:{}}),
-        signal:AbortSignal.timeout(30000)
-      });
-      if(!r.ok){const raw=await r.text();return res.status(502).json({success:false,error:"Cartesia rejected the speech request.",technical:providerError(r.status,raw)});}
-      const audio=Buffer.from(await r.arrayBuffer());
-      if(!audio.length)return res.status(502).json({success:false,error:"Cartesia returned an empty audio body."});
-      res.setHeader("Content-Type","audio/mpeg");res.setHeader("Content-Length",String(audio.length));res.setHeader("Cache-Control","no-store");
-      return res.status(200).send(audio);
-    }catch(e){return res.status(502).json({success:false,error:"Cartesia request could not complete.",technical:{name:e.name||"Error",message:String(e.message||e).slice(0,600)}});}
-  }
-  return res.status(400).json({success:false,error:"Unknown AI diagnostic action."});
+const MAX_SIZE = {
+  audio: 100 * 1024 * 1024,
+  cover: 10 * 1024 * 1024
 };
 
+const MIME_TYPES = {
+  audio: [
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/aac",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/flac",
+    "audio/ogg",
+    "audio/webm"
+  ],
+  cover: [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ]
+};
+
+function creatorAuthorized(req) {
+  const expected = process.env.CREATOR_ACCESS_PASSWORD;
+  const supplied = req.headers["x-creator-password"];
+
+  if (
+    typeof expected !== "string" ||
+    expected.length < 12 ||
+    typeof supplied !== "string"
+  ) {
+    return false;
+  }
+
+  const a = Buffer.from(expected);
+  const b = Buffer.from(supplied);
+
+  return a.length === b.length &&
+    crypto.timingSafeEqual(a, b);
+}
+
+function safeError(error) {
+  return {
+    code: error?.Code ||
+      error?.code ||
+      error?.name ||
+      "UNKNOWN",
+    message: String(
+      error?.message || "Unknown storage error."
+    ).slice(0, 700),
+    httpStatus:
+      error?.$metadata?.httpStatusCode ||
+      error?.statusCode ||
+      error?.status ||
+      null,
+    requestId:
+      error?.$metadata?.requestId || null
+  };
+}
+
+function getConfig() {
+  const endpoint = process.env.IDRIVE_E2_ENDPOINT?.trim();
+  const region = process.env.IDRIVE_E2_REGION?.trim();
+  const accessKeyId =
+    process.env.IDRIVE_E2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey =
+    process.env.IDRIVE_E2_SECRET_ACCESS_KEY?.trim();
+  const musicBucket =
+    process.env.IDRIVE_E2_BUCKET_MUSIC?.trim();
+  const coversBucket =
+    process.env.IDRIVE_E2_BUCKET_COVERS?.trim();
+
+  const missing = [];
+
+  if (!endpoint) missing.push("IDRIVE_E2_ENDPOINT");
+  if (!region) missing.push("IDRIVE_E2_REGION");
+  if (!accessKeyId) missing.push("IDRIVE_E2_ACCESS_KEY_ID");
+  if (!secretAccessKey) missing.push("IDRIVE_E2_SECRET_ACCESS_KEY");
+  if (!musicBucket) missing.push("IDRIVE_E2_BUCKET_MUSIC");
+  if (!coversBucket) missing.push("IDRIVE_E2_BUCKET_COVERS");
+
+  let parsedEndpoint = null;
+  let endpointError = null;
+
+  if (endpoint) {
+    try {
+      parsedEndpoint = new URL(endpoint);
+
+      if (
+        parsedEndpoint.protocol !== "https:" ||
+        !parsedEndpoint.hostname
+      ) {
+        throw new Error("IDRIVE_E2_ENDPOINT must be a valid HTTPS endpoint.");
+      }
+    } catch (error) {
+      endpointError = error.message;
+    }
+  }
+
+  return {
+    endpoint,
+    region,
+    accessKeyId,
+    secretAccessKey,
+    musicBucket,
+    coversBucket,
+    missing,
+    endpointError,
+    ready: missing.length === 0 && !endpointError
+  };
+}
+
+function createS3(config) {
+  return new S3Client({
+    endpoint: config.endpoint,
+    region: config.region,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey
+    },
+    forcePathStyle: true
+  });
+}
+
+function getAssetDetails(asset, config) {
+  if (asset === "audio") {
+    return {
+      bucket: config.musicBucket,
+      prefix: "diagnostic/audio/"
+    };
+  }
+
+  if (asset === "cover") {
+    return {
+      bucket: config.coversBucket,
+      prefix: "diagnostic/covers/"
+    };
+  }
+
+  return null;
+}
+
+function validKey(asset, key) {
+  if (typeof key !== "string") return false;
+
+  const prefix = asset === "audio"
+    ? "diagnostic/audio/"
+    : asset === "cover"
+      ? "diagnostic/covers/"
+      : null;
+
+  if (!prefix || !key.startsWith(prefix)) return false;
+
+  return /^[a-z0-9-]+\/[0-9a-f-]+\.[a-z0-9]+$/i.test(key);
+}
+
+function isNotFound(error) {
+  return (
+    error?.name === "NotFound" ||
+    error?.name === "NoSuchKey" ||
+    error?.Code === "NoSuchKey" ||
+    error?.$metadata?.httpStatusCode === 404
+  );
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+
+    return res.status(405).json({
+      success: false,
+      error: "Method not allowed."
+    });
+  }
+
+  if (!creatorAuthorized(req)) {
+    return res.status(401).json({
+      success: false,
+      error: "Creator password rejected or missing."
+    });
+  }
+
+  const body = req.body || {};
+  const action = body.action;
+
+  if (action === "auth") {
+    return res.status(200).json({
+      success: true,
+      authenticated: true
+    });
+  }
+
+  const config = getConfig();
+
+  if (action === "diagnostics") {
+    const environment = {
+      IDRIVE_E2_ENDPOINT: Boolean(config.endpoint),
+      IDRIVE_E2_REGION: Boolean(config.region),
+      IDRIVE_E2_ACCESS_KEY_ID: Boolean(config.accessKeyId),
+      IDRIVE_E2_SECRET_ACCESS_KEY: Boolean(config.secretAccessKey),
+      IDRIVE_E2_BUCKET_MUSIC: Boolean(config.musicBucket),
+      IDRIVE_E2_BUCKET_COVERS: Boolean(config.coversBucket)
+    };
+
+    const report = {
+      environment,
+      endpoint: config.endpoint || null,
+      region: config.region || null,
+      buckets: {
+        music: {
+          name: config.musicBucket || null,
+          status: "NOT TESTED"
+        },
+        covers: {
+          name: config.coversBucket || null,
+          status: "NOT TESTED"
+        }
+      }
+    };
+
+    if (!config.ready) {
+      report.reason = config.endpointError ||
+        "Missing IDrive environment variables: " +
+        config.missing.join(", ");
+
+      return res.status(200).json({
+        success: false,
+        report
+      });
+    }
+
+    const s3 = createS3(config);
+
+    try {
+      const checks = await Promise.all([
+        (async () => {
+          try {
+            await s3.send(
+              new HeadBucketCommand({
+                Bucket: config.musicBucket
+              })
+            );
+
+            return {
+              status: "PASS",
+              name: config.musicBucket
+            };
+          } catch (error) {
+            return {
+              status: "FAIL",
+              name: config.musicBucket,
+              error: safeError(error)
+            };
+          }
+        })(),
+
+        (async () => {
+          try {
+            await s3.send(
+              new HeadBucketCommand({
+                Bucket: config.coversBucket
+              })
+            );
+
+            return {
+              status: "PASS",
+              name: config.coversBucket
+            };
+          } catch (error) {
+            return {
+              status: "FAIL",
+              name: config.coversBucket,
+              error: safeError(error)
+            };
+          }
+        })()
+      ]);
+
+      report.buckets.music = checks[0];
+      report.buckets.covers = checks[1];
+
+      const passed = checks.every(
+        item => item.status === "PASS"
+      );
+
+      return res.status(200).json({
+        success: passed,
+        checkedAt: new Date().toISOString(),
+        report,
+        reason: passed
+          ? "IDrive authenticated and both buckets responded."
+          : "One or both bucket checks failed. Inspect the provider error details."
+      });
+    } catch (error) {
+      return res.status(502).json({
+        success: false,
+        report,
+        reason: "IDrive diagnostic request failed.",
+        error: safeError(error)
+      });
+    } finally {
+      s3.destroy();
+    }
+  }
+
+  if (!config.ready) {
+    return res.status(500).json({
+      success: false,
+      error: "IDrive configuration is incomplete or invalid.",
+      missing: config.missing,
+      endpointError: config.endpointError || null
+    });
+  }
+
+  const s3 = createS3(config);
+
+  try {
+    if (action === "create-upload-url") {
+      const { asset, contentType, size } = body;
+      const details = getAssetDetails(asset, config);
+
+      if (!details) {
+        return res.status(400).json({
+          success: false,
+          error: "Asset must be audio or cover."
+        });
+      }
+
+      if (!MIME_TYPES[asset].includes(contentType)) {
+        return res.status(400).json({
+          success: false,
+          error: "Unsupported content type for " + asset + ".",
+          receivedContentType: contentType || null
+        });
+      }
+
+      if (
+        !Number.isSafeInteger(size) ||
+        size < 1 ||
+        size > MAX_SIZE[asset]
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "File size is invalid or exceeds the allowed limit.",
+          maximumBytes: MAX_SIZE[asset]
+        });
+      }
+
+      const extension = {
+        "audio/mpeg": "mp3",
+        "audio/mp4": "m4a",
+        "audio/aac": "aac",
+        "audio/wav": "wav",
+        "audio/x-wav": "wav",
+        "audio/flac": "flac",
+        "audio/ogg": "ogg",
+        "audio/webm": "webm",
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp"
+      }[contentType];
+
+      const key =
+        details.prefix +
+        crypto.randomUUID() +
+        "." + extension;
+
+      const command = new PutObjectCommand({
+        Bucket: details.bucket,
+        Key: key,
+        ContentType: contentType,
+        CacheControl: "private, no-store"
+      });
+
+      const uploadUrl = await getSignedUrl(
+        s3,
+        command,
+        { expiresIn: 300 }
+      );
+
+      return res.status(200).json({
+        success: true,
+        uploadUrl,
+        key,
+        bucket: details.bucket,
+        asset,
+        contentType,
+        expiresIn: 300,
+        maxFileSizeBytes: MAX_SIZE[asset]
+      });
+    }
+
+    if (action === "verify-upload") {
+      const { asset, key, contentType } = body;
+      const details = getAssetDetails(asset, config);
+
+      if (!details || !validKey(asset, key)) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid asset or diagnostic object key."
+        });
+      }
+
+      if (!MIME_TYPES[asset].includes(contentType)) {
+        return res.status(400).json({
+          success: false,
+          error: "Unsupported content type."
+        });
+      }
+
+      const uploaded = await s3.send(
+        new HeadObjectCommand({
+          Bucket: details.bucket,
+          Key: key
+        })
+      );
+
+      const contentLength = Number(uploaded.ContentLength);
+      const actualType = uploaded.ContentType || "";
+
+      if (
+        !Number.isSafeInteger(contentLength) ||
+        contentLength < 1 ||
+        contentLength > MAX_SIZE[asset]
+      ) {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: "Object size is invalid or exceeds the allowed limit.",
+          contentLength
+        });
+      }
+
+      if (actualType !== contentType) {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: "Stored Content-Type does not match the upload.",
+          expectedContentType: contentType,
+          actualContentType: actualType
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        verified: true,
+        asset,
+        key,
+        bucket: details.bucket,
+        contentLength,
+        contentType: actualType
+      });
+    }
+
+    if (action === "get-download-url") {
+      const { asset, key } = body;
+      const details = getAssetDetails(asset, config);
+
+      if (!details || !validKey(asset, key)) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid asset or diagnostic object key."
+        });
+      }
+
+      const downloadUrl = await getSignedUrl(
+        s3,
+        new GetObjectCommand({
+          Bucket: details.bucket,
+          Key: key
+        }),
+        { expiresIn: 300 }
+      );
+
+      return res.status(200).json({
+        success: true,
+        downloadUrl,
+        bucket: details.bucket,
+        key,
+        expiresIn: 300
+      });
+    }
+
+    if (action === "delete-object") {
+      const { asset, key } = body;
+      const details = getAssetDetails(asset, config);
+
+      if (!details || !validKey(asset, key)) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid asset or diagnostic object key."
+        });
+      }
+
+      await s3.send(
+        new DeleteObjectCommand({
+          Bucket: details.bucket,
+          Key: key
+        })
+      );
+
+      try {
+        await s3.send(
+          new HeadObjectCommand({
+            Bucket: details.bucket,
+            Key: key
+          })
+        );
+
+        return res.status(502).json({
+          success: false,
+          deleted: false,
+          error: "Delete request returned, but the object still exists."
+        });
+      } catch (error) {
+        if (isNotFound(error)) {
+          return res.status(200).json({
+            success: true,
+            deleted: true,
+            asset,
+            bucket: details.bucket,
+            key
+          });
+        }
+
+        throw error;
+      }
+    }
+
+    return res.status(400).json({
+      success: false,
+      error: "Unknown IDrive storage action.",
+      receivedAction: action || null
+    });
+
+  } catch (error) {
+    console.error(
+      "IDrive diagnostic storage error:",
+      safeError(error)
+    );
+
+    return res.status(502).json({
+      success: false,
+      error: "IDrive storage request failed.",
+      provider: safeError(error)
+    });
+  } finally {
+    s3.destroy();
+  }
+};
