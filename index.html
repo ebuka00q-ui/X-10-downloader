@@ -408,6 +408,7 @@
     log("ui", "-", "INFO", "Logs cleared");
   }
 
+
   /* ---------- WIRING ---------- */
   $("btnAuth").addEventListener("click", checkAuth);
   $("btnConfig").addEventListener("click", loadConfig);
@@ -415,4 +416,19 @@
   $("btnServerMusic").addEventListener("click", function () { runServerTest("music"); });
   $("btnServerCovers").addEventListener("click", function () { runServerTest("cover"); });
   $("btnServerBoth").addEventListener("click", function () {
-    runServerTest("music").then(function () { return runServerTest("co
+    runServerTest("music").then(function () { return runServerTest("cover"); });
+  });
+
+  $("btnBrowserMusic").addEventListener("click", function () { runBrowserTest("music"); });
+  $("btnBrowserCovers").addEventListener("click", function () { runBrowserTest("cover"); });
+  $("btnBrowserBoth").addEventListener("click", function () {
+    runBrowserTest("music").then(function () { return runBrowserTest("cover"); });
+  });
+
+  $("btnCopy").addEventListener("click", copyLogs);
+  $("btnClear").addEventListener("click", clearLogs);
+
+})();
+</script>
+</body>
+</html>
