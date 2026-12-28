@@ -1,10 +1,6 @@
 // api/idrive-lab-storage.js
-//
-// IDrive e2 diagnostic endpoint. Server-side test operations and
-// browser presigned-URL operations. Protected by CREATOR_ACCESS_PASSWORD.
-//
-// This endpoint never exposes IDrive credentials. It only returns
-// presigned URLs (short-lived) and diagnostic status information.
+// IDrive e2 diagnostic endpoint.
+// Protected by CREATOR_ACCESS_PASSWORD via x-creator-password header.
 
 const {
   S3Client,
@@ -17,54 +13,45 @@ const {
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const crypto = require("crypto");
 
-// --- Environment variable resolution with fallbacks -------------------------
-// The project has used more than one naming convention. We accept the
-// common IDrive e2 / E2 names and record which name was found so the
-// config-status action can report it accurately.
+// --- The six exact environment variables. No fallbacks. ---
 const ENV = {
-  endpoint:        process.env.IDRIVE_ENDPOINT        || process.env.IDRIVE_S3_ENDPOINT || process.env.E2_ENDPOINT        || null,
-  region:          process.env.IDRIVE_REGION          || process.env.E2_REGION          || "us-east-1",
-  accessKeyId:     process.env.IDRIVE_ACCESS_KEY_ID   || process.env.IDRIVE_ACCESS_KEY  || process.env.E2_ACCESS_KEY_ID   || process.env.E2_ACCESS_KEY || null,
-  secretAccessKey: process.env.IDRIVE_SECRET_ACCESS_KEY || process.env.IDRIVE_SECRET_KEY || process.env.E2_SECRET_ACCESS_KEY || process.env.E2_SECRET_KEY || null,
-  bucketMusic:     process.env.IDRIVE_BUCKET_MUSIC    || process.env.E2_BUCKET_MUSIC    || null,
-  bucketCovers:    process.env.IDRIVE_BUCKET_COVERS   || process.env.E2_BUCKET_COVERS   || null,
+  endpoint:        process.env.IDRIVE_E2_ENDPOINT        || null,
+  region:          process.env.IDRIVE_E2_REGION          || null,
+  accessKeyId:     process.env.IDRIVE_E2_ACCESS_KEY_ID   || null,
+  secretAccessKey: process.env.IDRIVE_E2_SECRET_ACCESS_KEY || null,
+  bucketMusic:     process.env.IDRIVE_E2_BUCKET_MUSIC    || null,
+  bucketCovers:    process.env.IDRIVE_E2_BUCKET_COVERS   || null,
 };
 
-const ENV_SOURCE = {
-  endpoint:        process.env.IDRIVE_ENDPOINT ? "IDRIVE_ENDPOINT"
-                  : process.env.IDRIVE_S3_ENDPOINT ? "IDRIVE_S3_ENDPOINT"
-                  : process.env.E2_ENDPOINT ? "E2_ENDPOINT" : null,
-  accessKeyId:     process.env.IDRIVE_ACCESS_KEY_ID ? "IDRIVE_ACCESS_KEY_ID"
-                  : process.env.IDRIVE_ACCESS_KEY ? "IDRIVE_ACCESS_KEY"
-                  : process.env.E2_ACCESS_KEY_ID ? "E2_ACCESS_KEY_ID"
-                  : process.env.E2_ACCESS_KEY ? "E2_ACCESS_KEY" : null,
-  secretAccessKey: process.env.IDRIVE_SECRET_ACCESS_KEY ? "IDRIVE_SECRET_ACCESS_KEY"
-                  : process.env.IDRIVE_SECRET_KEY ? "IDRIVE_SECRET_KEY"
-                  : process.env.E2_SECRET_ACCESS_KEY ? "E2_SECRET_ACCESS_KEY"
-                  : process.env.E2_SECRET_KEY ? "E2_SECRET_KEY" : null,
-  bucketMusic:     process.env.IDRIVE_BUCKET_MUSIC ? "IDRIVE_BUCKET_MUSIC"
-                  : process.env.E2_BUCKET_MUSIC ? "E2_BUCKET_MUSIC" : null,
-  bucketCovers:    process.env.IDRIVE_BUCKET_COVERS ? "IDRIVE_BUCKET_COVERS"
-                  : process.env.E2_BUCKET_COVERS ? "E2_BUCKET_COVERS" : null,
-};
+// A list of which of the six are missing, by name.
+function missingFields() {
+  var missing = [];
+  if (!ENV.endpoint)        missing.push("IDRIVE_E2_ENDPOINT");
+  if (!ENV.region)          missing.push("IDRIVE_E2_REGION");
+  if (!ENV.accessKeyId)     missing.push("IDRIVE_E2_ACCESS_KEY_ID");
+  if (!ENV.secretAccessKey) missing.push("IDRIVE_E2_SECRET_ACCESS_KEY");
+  if (!ENV.bucketMusic)     missing.push("IDRIVE_E2_BUCKET_MUSIC");
+  if (!ENV.bucketCovers)    missing.push("IDRIVE_E2_BUCKET_COVERS");
+  return missing;
+}
 
-const s3Ready = !!(ENV.endpoint && ENV.accessKeyId && ENV.secretAccessKey);
-
+// The SDK client is built only if the three credentials and endpoint are present.
+// Region is used by the SDK; IDrive e2 accepts any non-empty region value.
+const s3Configured = !!(ENV.endpoint && ENV.accessKeyId && ENV.secretAccessKey);
 let s3 = null;
-if (s3Ready) {
+if (s3Configured) {
   s3 = new S3Client({
     endpoint: ENV.endpoint,
-    region: ENV.region,
+    region: ENV.region || "us-east-1",
     credentials: {
       accessKeyId: ENV.accessKeyId,
       secretAccessKey: ENV.secretAccessKey,
     },
-    forcePathStyle: true, // required for IDrive e2 S3-compatible endpoints
+    forcePathStyle: true,
   });
 }
 
-// --- Authentication ---------------------------------------------------------
-
+// --- Creator authentication ---
 function creatorAuthorized(req) {
   const expected = process.env.CREATOR_ACCESS_PASSWORD;
   const supplied = req.headers["x-creator-password"];
@@ -76,15 +63,9 @@ function creatorAuthorized(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
-// --- Object key validation --------------------------------------------------
-// The previous version rejected the diagnostic key format. The keys this
-// endpoint generates are:
-//   diagnostic/audio/<uuid>.wav
-//   diagnostic/covers/<uuid>.png
-// We accept exactly that shape and reject everything else. This prevents
-// any caller (even an authenticated one) from deleting or reading
-// production objects through this endpoint.
-
+// --- Object key validation ---
+// Only accepts the exact shape this endpoint generates. Cannot reach
+// production objects even if a caller supplies a real production key.
 const KEY_PATTERN = /^diagnostic\/(audio|covers)\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(wav|png)$/i;
 
 function validKey(key) {
@@ -95,21 +76,17 @@ function validKey(key) {
   return KEY_PATTERN.test(key);
 }
 
-// --- Bucket selection -------------------------------------------------------
-
+// --- Bucket selection ---
 function bucketFor(asset) {
   if (asset === "music") return ENV.bucketMusic;
   if (asset === "cover" || asset === "covers") return ENV.bucketCovers;
   return null;
 }
 
-// --- Deterministic test file generation -------------------------------------
-// Both files are deterministic so the server can regenerate the exact
-// bytes for comparison without needing to keep state between requests.
-
+// --- Deterministic test file generation ---
 function makeTestWav() {
   const sampleRate = 8000;
-  const duration = 0.1; // seconds
+  const duration = 0.1;
   const numSamples = Math.floor(sampleRate * duration);
   const dataSize = numSamples * 2;
   const buffer = Buffer.alloc(44 + dataSize);
@@ -118,12 +95,12 @@ function makeTestWav() {
   buffer.write("WAVE", 8, "ascii");
   buffer.write("fmt ", 12, "ascii");
   buffer.writeUInt32LE(16, 16);
-  buffer.writeUInt16LE(1, 20);              // PCM
-  buffer.writeUInt16LE(1, 22);              // mono
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
   buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(sampleRate * 2, 28); // byte rate
-  buffer.writeUInt16LE(2, 32);              // block align
-  buffer.writeUInt16LE(16, 34);             // bits per sample
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
   buffer.write("data", 36, "ascii");
   buffer.writeUInt32LE(dataSize, 40);
   for (let i = 0; i < numSamples; i++) {
@@ -142,9 +119,7 @@ function makeTestPng() {
 }
 
 function expectedTestFile(asset) {
-  if (asset === "music") {
-    return { bytes: makeTestWav(), contentType: "audio/wav", ext: "wav" };
-  }
+  if (asset === "music") return { bytes: makeTestWav(), contentType: "audio/wav", ext: "wav" };
   return { bytes: makeTestPng(), contentType: "image/png", ext: "png" };
 }
 
@@ -152,21 +127,18 @@ function makeKey(asset) {
   const uuid = (crypto.randomUUID && crypto.randomUUID()) || fallbackUuid();
   const ext = asset === "music" ? "wav" : "png";
   const dir = asset === "music" ? "audio" : "covers";
-  return `diagnostic/${dir}/${uuid}.${ext}`;
+  return "diagnostic/" + dir + "/" + uuid + "." + ext;
 }
 
 function fallbackUuid() {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
     const r = (Math.random() * 16) | 0;
     const v = c === "x" ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
 }
 
-// --- Error extraction -------------------------------------------------------
-// We return enough information to distinguish between an SDK/HTTP error
-// and a provider-side error code, without exposing credentials.
-
+// --- Error extraction ---
 function parseError(err) {
   if (!err) return { name: "UnknownError" };
   const meta = err.$metadata || {};
@@ -179,11 +151,7 @@ function parseError(err) {
   };
 }
 
-// --- Server-side bucket test ------------------------------------------------
-// Full round-trip: HeadBucket → PutObject → HeadObject → GetObject + byte
-// compare → DeleteObject → HeadObject(expect 404). Every stage is recorded.
-// A failure does not stop unrelated stages that can still be safely run.
-
+// --- Server-side full round-trip for one bucket ---
 async function testBucketServerSide(bucket, asset) {
   const results = [];
   const expected = expectedTestFile(asset);
@@ -192,7 +160,7 @@ async function testBucketServerSide(bucket, asset) {
   results.push({
     stage: "setup",
     status: "INFO",
-    detail: `bucket=${bucket}; key=${key}; size=${expected.bytes.length}B; contentType=${expected.contentType}`,
+    detail: "bucket=" + bucket + "; key=" + key + "; size=" + expected.bytes.length + "B; contentType=" + expected.contentType,
   });
 
   if (!bucket) {
@@ -200,7 +168,6 @@ async function testBucketServerSide(bucket, asset) {
     return { results, key, uploaded: false, cleanupNeeded: false };
   }
 
-  // 1. HeadBucket
   try {
     await s3.send(new HeadBucketCommand({ Bucket: bucket }));
     results.push({ stage: "head-bucket", status: "PASS" });
@@ -209,7 +176,6 @@ async function testBucketServerSide(bucket, asset) {
     return { results, key, uploaded: false, cleanupNeeded: false };
   }
 
-  // 2. PutObject
   try {
     await s3.send(new PutObjectCommand({
       Bucket: bucket,
@@ -217,26 +183,24 @@ async function testBucketServerSide(bucket, asset) {
       Body: expected.bytes,
       ContentType: expected.contentType,
     }));
-    results.push({ stage: "put-object", status: "PASS", detail: `${expected.bytes.length} bytes` });
+    results.push({ stage: "put-object", status: "PASS", detail: expected.bytes.length + " bytes" });
   } catch (err) {
     results.push({ stage: "put-object", status: "FAIL", error: parseError(err) });
     return { results, key, uploaded: false, cleanupNeeded: false };
   }
 
-  // 3. HeadObject
   try {
     const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
     const sizeMatch = head.ContentLength === expected.bytes.length;
     results.push({
       stage: "head-object",
       status: sizeMatch ? "PASS" : "WARN",
-      detail: `contentLength=${head.ContentLength}; expected=${expected.bytes.length}; contentType=${head.ContentType}`,
+      detail: "contentLength=" + head.ContentLength + "; expected=" + expected.bytes.length + "; contentType=" + head.ContentType,
     });
   } catch (err) {
     results.push({ stage: "head-object", status: "FAIL", error: parseError(err) });
   }
 
-  // 4. GetObject + byte compare
   try {
     const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
     const chunks = [];
@@ -246,13 +210,12 @@ async function testBucketServerSide(bucket, asset) {
     results.push({
       stage: "get-and-compare",
       status: equal ? "PASS" : "FAIL",
-      detail: `received=${received.length}B; expected=${expected.bytes.length}B; byteMatch=${equal}`,
+      detail: "received=" + received.length + "B; expected=" + expected.bytes.length + "B; byteMatch=" + equal,
     });
   } catch (err) {
     results.push({ stage: "get-and-compare", status: "FAIL", error: parseError(err) });
   }
 
-  // 5. DeleteObject
   let deleted = false;
   try {
     await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
@@ -262,7 +225,6 @@ async function testBucketServerSide(bucket, asset) {
     results.push({ stage: "delete-object", status: "FAIL", error: parseError(err) });
   }
 
-  // 6. Confirm absent
   if (deleted) {
     try {
       await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
@@ -289,8 +251,31 @@ async function testBucketServerSide(bucket, asset) {
   return { results, key, uploaded: true, cleanupNeeded: !deleted };
 }
 
-// --- Handler ----------------------------------------------------------------
+// --- config-status: always returns 200 with a per-field breakdown ---
+function handleConfigStatus(res) {
+  let endpointHost = null;
+  try { endpointHost = ENV.endpoint ? new URL(ENV.endpoint).host : null; } catch (_) {}
 
+  const fields = [
+    { name: "IDRIVE_E2_ENDPOINT",         present: !!ENV.endpoint,        isSecret: false },
+    { name: "IDRIVE_E2_REGION",           present: !!ENV.region,          isSecret: false },
+    { name: "IDRIVE_E2_ACCESS_KEY_ID",    present: !!ENV.accessKeyId,     isSecret: true },
+    { name: "IDRIVE_E2_SECRET_ACCESS_KEY",present: !!ENV.secretAccessKey, isSecret: true },
+    { name: "IDRIVE_E2_BUCKET_MUSIC",     present: !!ENV.bucketMusic,     isSecret: false },
+    { name: "IDRIVE_E2_BUCKET_COVERS",    present: !!ENV.bucketCovers,    isSecret: false },
+  ];
+
+  return res.status(200).json({
+    configured: s3Configured,
+    fullyConfigured: missingFields().length === 0,
+    endpointHost: endpointHost,
+    region: ENV.region || null,
+    fields: fields,
+    missing: missingFields(),
+  });
+}
+
+// --- Handler ---
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -301,60 +286,39 @@ module.exports = async function handler(req, res) {
   if (!creatorAuthorized(req)) {
     return res.status(401).json({ error: "Creator authorization required." });
   }
-  if (!s3Ready || !s3) {
-    return res.status(500).json({
-      error: "IDrive e2 is not fully configured on the server.",
-      configured: false,
-    });
-  }
 
   const body = req.body || {};
   const action = body.action;
 
+  // config-status works even when IDrive is not fully configured,
+  // so the diagnostic can always show what the server sees.
+  if (action === "config-status") return handleConfigStatus(res);
+
+  if (!s3Configured || !s3) {
+    return res.status(500).json({
+      error: "IDrive e2 is not fully configured on the server.",
+      missing: missingFields(),
+    });
+  }
+
   try {
     switch (action) {
-      // -------- configuration status --------
-      case "config-status": {
-        let endpointHost = null;
-        try { endpointHost = ENV.endpoint ? new URL(ENV.endpoint).host : null; } catch (_) {}
-        return res.status(200).json({
-          configured: true,
-          endpointHost,
-          endpointSource: ENV_SOURCE.endpoint,
-          region: ENV.region,
-          accessKeySource: ENV_SOURCE.accessKeyId,
-          secretKeySource: ENV_SOURCE.secretAccessKey,
-          musicBucketSource: ENV_SOURCE.bucketMusic,
-          coversBucketSource: ENV_SOURCE.bucketCovers,
-          musicBucketPresent: !!ENV.bucketMusic,
-          coversBucketPresent: !!ENV.bucketCovers,
-        });
-      }
-
-      // -------- server-side round-trip --------
       case "server-test": {
         const asset = body.asset === "cover" ? "cover" : "music";
         const bucket = bucketFor(asset);
         const result = await testBucketServerSide(bucket, asset);
-        return res.status(200).json({ asset, ...result });
+        return res.status(200).json(Object.assign({ asset }, result));
       }
 
-      // -------- prepare presigned URLs + test file --------
       case "prepare": {
         const asset = body.asset === "cover" ? "cover" : "music";
         const bucket = bucketFor(asset);
-        if (!bucket) {
-          return res.status(400).json({ error: "Bucket env var is not set for asset " + asset });
-        }
+        if (!bucket) return res.status(400).json({ error: "Bucket env var is not set for asset " + asset });
         const expected = expectedTestFile(asset);
         const key = makeKey(asset);
         const putUrl = await getSignedUrl(
           s3,
-          new PutObjectCommand({
-            Bucket: bucket,
-            Key: key,
-            ContentType: expected.contentType,
-          }),
+          new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: expected.contentType }),
           { expiresIn: 600 }
         );
         const getUrl = await getSignedUrl(
@@ -363,17 +327,16 @@ module.exports = async function handler(req, res) {
           { expiresIn: 600 }
         );
         return res.status(200).json({
-          asset,
-          key,
+          asset: asset,
+          key: key,
           contentType: expected.contentType,
           sizeBytes: expected.bytes.length,
           testFileBase64: expected.bytes.toString("base64"),
-          putUrl,
-          getUrl,
+          putUrl: putUrl,
+          getUrl: getUrl,
         });
       }
 
-      // -------- verify object exists --------
       case "verify-object": {
         const asset = body.asset === "cover" ? "cover" : "music";
         const bucket = bucketFor(asset);
@@ -389,14 +352,11 @@ module.exports = async function handler(req, res) {
             etag: head.ETag,
           });
         } catch (err) {
-          if (err.$metadata && err.$metadata.httpStatusCode === 404) {
-            return res.status(200).json({ exists: false });
-          }
-          return res.status(500).json({ error: "HeadObject failed", ...parseError(err) });
+          if (err.$metadata && err.$metadata.httpStatusCode === 404) return res.status(200).json({ exists: false });
+          return res.status(500).json(Object.assign({ error: "HeadObject failed" }, parseError(err)));
         }
       }
 
-      // -------- server reads object and compares bytes --------
       case "read-and-compare": {
         const asset = body.asset === "cover" ? "cover" : "music";
         const bucket = bucketFor(asset);
@@ -417,14 +377,11 @@ module.exports = async function handler(req, res) {
             contentType: got.ContentType,
           });
         } catch (err) {
-          if (err.$metadata && err.$metadata.httpStatusCode === 404) {
-            return res.status(200).json({ exists: false });
-          }
-          return res.status(500).json({ error: "GetObject failed", ...parseError(err) });
+          if (err.$metadata && err.$metadata.httpStatusCode === 404) return res.status(200).json({ exists: false });
+          return res.status(500).json(Object.assign({ error: "GetObject failed" }, parseError(err)));
         }
       }
 
-      // -------- delete object --------
       case "delete-object": {
         const asset = body.asset === "cover" ? "cover" : "music";
         const bucket = bucketFor(asset);
@@ -435,11 +392,10 @@ module.exports = async function handler(req, res) {
           await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
           return res.status(200).json({ deleted: true });
         } catch (err) {
-          return res.status(500).json({ deleted: false, ...parseError(err) });
+          return res.status(500).json(Object.assign({ deleted: false }, parseError(err)));
         }
       }
 
-      // -------- confirm object no longer exists --------
       case "confirm-absent": {
         const asset = body.asset === "cover" ? "cover" : "music";
         const bucket = bucketFor(asset);
@@ -450,10 +406,8 @@ module.exports = async function handler(req, res) {
           await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
           return res.status(200).json({ absent: false });
         } catch (err) {
-          if (err.$metadata && err.$metadata.httpStatusCode === 404) {
-            return res.status(200).json({ absent: true });
-          }
-          return res.status(500).json({ error: "HeadObject failed", ...parseError(err) });
+          if (err.$metadata && err.$metadata.httpStatusCode === 404) return res.status(200).json({ absent: true });
+          return res.status(500).json(Object.assign({ error: "HeadObject failed" }, parseError(err)));
         }
       }
 
@@ -461,6 +415,6 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: "Unknown action: " + (action || "(none)") });
     }
   } catch (err) {
-    return res.status(500).json({ error: "Unhandled server error.", ...parseError(err) });
+    return res.status(500).json(Object.assign({ error: "Unhandled server error." }, parseError(err)));
   }
 };
