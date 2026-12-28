@@ -1,5 +1,10 @@
-
-const crypto = require("crypto");
+// api/idrive-lab-storage.js
+//
+// IDrive e2 diagnostic endpoint. Server-side test operations and
+// browser presigned-URL operations. Protected by CREATOR_ACCESS_PASSWORD.
+//
+// This endpoint never exposes IDrive credentials. It only returns
+// presigned URLs (short-lived) and diagnostic status information.
 
 const {
   S3Client,
@@ -7,561 +12,455 @@ const {
   PutObjectCommand,
   HeadObjectCommand,
   GetObjectCommand,
-  DeleteObjectCommand
+  DeleteObjectCommand,
 } = require("@aws-sdk/client-s3");
-
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
+const crypto = require("crypto");
 
-const MAX_SIZE = {
-  audio: 100 * 1024 * 1024,
-  cover: 10 * 1024 * 1024
+// --- Environment variable resolution with fallbacks -------------------------
+// The project has used more than one naming convention. We accept the
+// common IDrive e2 / E2 names and record which name was found so the
+// config-status action can report it accurately.
+const ENV = {
+  endpoint:        process.env.IDRIVE_ENDPOINT        || process.env.IDRIVE_S3_ENDPOINT || process.env.E2_ENDPOINT        || null,
+  region:          process.env.IDRIVE_REGION          || process.env.E2_REGION          || "us-east-1",
+  accessKeyId:     process.env.IDRIVE_ACCESS_KEY_ID   || process.env.IDRIVE_ACCESS_KEY  || process.env.E2_ACCESS_KEY_ID   || process.env.E2_ACCESS_KEY || null,
+  secretAccessKey: process.env.IDRIVE_SECRET_ACCESS_KEY || process.env.IDRIVE_SECRET_KEY || process.env.E2_SECRET_ACCESS_KEY || process.env.E2_SECRET_KEY || null,
+  bucketMusic:     process.env.IDRIVE_BUCKET_MUSIC    || process.env.E2_BUCKET_MUSIC    || null,
+  bucketCovers:    process.env.IDRIVE_BUCKET_COVERS   || process.env.E2_BUCKET_COVERS   || null,
 };
 
-const MIME_TYPES = {
-  audio: [
-    "audio/mpeg",
-    "audio/mp4",
-    "audio/aac",
-    "audio/wav",
-    "audio/x-wav",
-    "audio/flac",
-    "audio/ogg",
-    "audio/webm"
-  ],
-  cover: [
-    "image/jpeg",
-    "image/png",
-    "image/webp"
-  ]
+const ENV_SOURCE = {
+  endpoint:        process.env.IDRIVE_ENDPOINT ? "IDRIVE_ENDPOINT"
+                  : process.env.IDRIVE_S3_ENDPOINT ? "IDRIVE_S3_ENDPOINT"
+                  : process.env.E2_ENDPOINT ? "E2_ENDPOINT" : null,
+  accessKeyId:     process.env.IDRIVE_ACCESS_KEY_ID ? "IDRIVE_ACCESS_KEY_ID"
+                  : process.env.IDRIVE_ACCESS_KEY ? "IDRIVE_ACCESS_KEY"
+                  : process.env.E2_ACCESS_KEY_ID ? "E2_ACCESS_KEY_ID"
+                  : process.env.E2_ACCESS_KEY ? "E2_ACCESS_KEY" : null,
+  secretAccessKey: process.env.IDRIVE_SECRET_ACCESS_KEY ? "IDRIVE_SECRET_ACCESS_KEY"
+                  : process.env.IDRIVE_SECRET_KEY ? "IDRIVE_SECRET_KEY"
+                  : process.env.E2_SECRET_ACCESS_KEY ? "E2_SECRET_ACCESS_KEY"
+                  : process.env.E2_SECRET_KEY ? "E2_SECRET_KEY" : null,
+  bucketMusic:     process.env.IDRIVE_BUCKET_MUSIC ? "IDRIVE_BUCKET_MUSIC"
+                  : process.env.E2_BUCKET_MUSIC ? "E2_BUCKET_MUSIC" : null,
+  bucketCovers:    process.env.IDRIVE_BUCKET_COVERS ? "IDRIVE_BUCKET_COVERS"
+                  : process.env.E2_BUCKET_COVERS ? "E2_BUCKET_COVERS" : null,
 };
+
+const s3Ready = !!(ENV.endpoint && ENV.accessKeyId && ENV.secretAccessKey);
+
+let s3 = null;
+if (s3Ready) {
+  s3 = new S3Client({
+    endpoint: ENV.endpoint,
+    region: ENV.region,
+    credentials: {
+      accessKeyId: ENV.accessKeyId,
+      secretAccessKey: ENV.secretAccessKey,
+    },
+    forcePathStyle: true, // required for IDrive e2 S3-compatible endpoints
+  });
+}
+
+// --- Authentication ---------------------------------------------------------
 
 function creatorAuthorized(req) {
   const expected = process.env.CREATOR_ACCESS_PASSWORD;
   const supplied = req.headers["x-creator-password"];
-
-  if (
-    typeof expected !== "string" ||
-    expected.length < 12 ||
-    typeof supplied !== "string"
-  ) {
-    return false;
-  }
-
+  if (typeof expected !== "string" || expected.length < 12) return false;
+  if (typeof supplied !== "string") return false;
   const a = Buffer.from(expected);
   const b = Buffer.from(supplied);
-
-  return a.length === b.length &&
-    crypto.timingSafeEqual(a, b);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
-function safeError(error) {
-  return {
-    code: error?.Code ||
-      error?.code ||
-      error?.name ||
-      "UNKNOWN",
-    message: String(
-      error?.message || "Unknown storage error."
-    ).slice(0, 700),
-    httpStatus:
-      error?.$metadata?.httpStatusCode ||
-      error?.statusCode ||
-      error?.status ||
-      null,
-    requestId:
-      error?.$metadata?.requestId || null
-  };
+// --- Object key validation --------------------------------------------------
+// The previous version rejected the diagnostic key format. The keys this
+// endpoint generates are:
+//   diagnostic/audio/<uuid>.wav
+//   diagnostic/covers/<uuid>.png
+// We accept exactly that shape and reject everything else. This prevents
+// any caller (even an authenticated one) from deleting or reading
+// production objects through this endpoint.
+
+const KEY_PATTERN = /^diagnostic\/(audio|covers)\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(wav|png)$/i;
+
+function validKey(key) {
+  if (typeof key !== "string") return false;
+  if (key.length < 20 || key.length > 200) return false;
+  if (key.startsWith("/") || key.startsWith(".")) return false;
+  if (key.includes("..") || key.includes("\\")) return false;
+  return KEY_PATTERN.test(key);
 }
 
-function getConfig() {
-  const endpoint = process.env.IDRIVE_E2_ENDPOINT?.trim();
-  const region = process.env.IDRIVE_E2_REGION?.trim();
-  const accessKeyId =
-    process.env.IDRIVE_E2_ACCESS_KEY_ID?.trim();
-  const secretAccessKey =
-    process.env.IDRIVE_E2_SECRET_ACCESS_KEY?.trim();
-  const musicBucket =
-    process.env.IDRIVE_E2_BUCKET_MUSIC?.trim();
-  const coversBucket =
-    process.env.IDRIVE_E2_BUCKET_COVERS?.trim();
+// --- Bucket selection -------------------------------------------------------
 
-  const missing = [];
-
-  if (!endpoint) missing.push("IDRIVE_E2_ENDPOINT");
-  if (!region) missing.push("IDRIVE_E2_REGION");
-  if (!accessKeyId) missing.push("IDRIVE_E2_ACCESS_KEY_ID");
-  if (!secretAccessKey) missing.push("IDRIVE_E2_SECRET_ACCESS_KEY");
-  if (!musicBucket) missing.push("IDRIVE_E2_BUCKET_MUSIC");
-  if (!coversBucket) missing.push("IDRIVE_E2_BUCKET_COVERS");
-
-  let parsedEndpoint = null;
-  let endpointError = null;
-
-  if (endpoint) {
-    try {
-      parsedEndpoint = new URL(endpoint);
-
-      if (
-        parsedEndpoint.protocol !== "https:" ||
-        !parsedEndpoint.hostname
-      ) {
-        throw new Error("IDRIVE_E2_ENDPOINT must be a valid HTTPS endpoint.");
-      }
-    } catch (error) {
-      endpointError = error.message;
-    }
-  }
-
-  return {
-    endpoint,
-    region,
-    accessKeyId,
-    secretAccessKey,
-    musicBucket,
-    coversBucket,
-    missing,
-    endpointError,
-    ready: missing.length === 0 && !endpointError
-  };
-}
-
-function createS3(config) {
-  return new S3Client({
-    endpoint: config.endpoint,
-    region: config.region,
-    credentials: {
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey
-    },
-    forcePathStyle: true
-  });
-}
-
-function getAssetDetails(asset, config) {
-  if (asset === "audio") {
-    return {
-      bucket: config.musicBucket,
-      prefix: "diagnostic/audio/"
-    };
-  }
-
-  if (asset === "cover") {
-    return {
-      bucket: config.coversBucket,
-      prefix: "diagnostic/covers/"
-    };
-  }
-
+function bucketFor(asset) {
+  if (asset === "music") return ENV.bucketMusic;
+  if (asset === "cover" || asset === "covers") return ENV.bucketCovers;
   return null;
 }
 
-function validKey(asset, key) {
-  if (typeof key !== "string") return false;
+// --- Deterministic test file generation -------------------------------------
+// Both files are deterministic so the server can regenerate the exact
+// bytes for comparison without needing to keep state between requests.
 
-  const prefix = asset === "audio"
-    ? "diagnostic/audio/"
-    : asset === "cover"
-      ? "diagnostic/covers/"
-      : null;
-
-  if (!prefix || !key.startsWith(prefix)) return false;
-
-  return /^[a-z0-9-]+\/[0-9a-f-]+\.[a-z0-9]+$/i.test(key);
+function makeTestWav() {
+  const sampleRate = 8000;
+  const duration = 0.1; // seconds
+  const numSamples = Math.floor(sampleRate * duration);
+  const dataSize = numSamples * 2;
+  const buffer = Buffer.alloc(44 + dataSize);
+  buffer.write("RIFF", 0, "ascii");
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write("WAVE", 8, "ascii");
+  buffer.write("fmt ", 12, "ascii");
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);              // PCM
+  buffer.writeUInt16LE(1, 22);              // mono
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28); // byte rate
+  buffer.writeUInt16LE(2, 32);              // block align
+  buffer.writeUInt16LE(16, 34);             // bits per sample
+  buffer.write("data", 36, "ascii");
+  buffer.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < numSamples; i++) {
+    const s = Math.round(Math.sin(2 * Math.PI * 440 * i / sampleRate) * 0.2 * 32767);
+    buffer.writeInt16LE(s, 44 + i * 2);
+  }
+  return buffer;
 }
 
-function isNotFound(error) {
-  return (
-    error?.name === "NotFound" ||
-    error?.name === "NoSuchKey" ||
-    error?.Code === "NoSuchKey" ||
-    error?.$metadata?.httpStatusCode === 404
+function makeTestPng() {
+  // 1x1 transparent PNG.
+  return Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64"
   );
 }
+
+function expectedTestFile(asset) {
+  if (asset === "music") {
+    return { bytes: makeTestWav(), contentType: "audio/wav", ext: "wav" };
+  }
+  return { bytes: makeTestPng(), contentType: "image/png", ext: "png" };
+}
+
+function makeKey(asset) {
+  const uuid = (crypto.randomUUID && crypto.randomUUID()) || fallbackUuid();
+  const ext = asset === "music" ? "wav" : "png";
+  const dir = asset === "music" ? "audio" : "covers";
+  return `diagnostic/${dir}/${uuid}.${ext}`;
+}
+
+function fallbackUuid() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+// --- Error extraction -------------------------------------------------------
+// We return enough information to distinguish between an SDK/HTTP error
+// and a provider-side error code, without exposing credentials.
+
+function parseError(err) {
+  if (!err) return { name: "UnknownError" };
+  const meta = err.$metadata || {};
+  return {
+    name: err.name || "Error",
+    message: (err.message || String(err)).slice(0, 300),
+    providerCode: err.Code || err.code || null,
+    httpStatus: meta.httpStatusCode || null,
+    requestId: meta.requestId || null,
+  };
+}
+
+// --- Server-side bucket test ------------------------------------------------
+// Full round-trip: HeadBucket → PutObject → HeadObject → GetObject + byte
+// compare → DeleteObject → HeadObject(expect 404). Every stage is recorded.
+// A failure does not stop unrelated stages that can still be safely run.
+
+async function testBucketServerSide(bucket, asset) {
+  const results = [];
+  const expected = expectedTestFile(asset);
+  const key = makeKey(asset);
+
+  results.push({
+    stage: "setup",
+    status: "INFO",
+    detail: `bucket=${bucket}; key=${key}; size=${expected.bytes.length}B; contentType=${expected.contentType}`,
+  });
+
+  if (!bucket) {
+    results.push({ stage: "bucket-config", status: "FAIL", detail: "Bucket env var is not set for this asset." });
+    return { results, key, uploaded: false, cleanupNeeded: false };
+  }
+
+  // 1. HeadBucket
+  try {
+    await s3.send(new HeadBucketCommand({ Bucket: bucket }));
+    results.push({ stage: "head-bucket", status: "PASS" });
+  } catch (err) {
+    results.push({ stage: "head-bucket", status: "FAIL", error: parseError(err) });
+    return { results, key, uploaded: false, cleanupNeeded: false };
+  }
+
+  // 2. PutObject
+  try {
+    await s3.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: expected.bytes,
+      ContentType: expected.contentType,
+    }));
+    results.push({ stage: "put-object", status: "PASS", detail: `${expected.bytes.length} bytes` });
+  } catch (err) {
+    results.push({ stage: "put-object", status: "FAIL", error: parseError(err) });
+    return { results, key, uploaded: false, cleanupNeeded: false };
+  }
+
+  // 3. HeadObject
+  try {
+    const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    const sizeMatch = head.ContentLength === expected.bytes.length;
+    results.push({
+      stage: "head-object",
+      status: sizeMatch ? "PASS" : "WARN",
+      detail: `contentLength=${head.ContentLength}; expected=${expected.bytes.length}; contentType=${head.ContentType}`,
+    });
+  } catch (err) {
+    results.push({ stage: "head-object", status: "FAIL", error: parseError(err) });
+  }
+
+  // 4. GetObject + byte compare
+  try {
+    const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    const chunks = [];
+    for await (const chunk of got.Body) chunks.push(chunk);
+    const received = Buffer.concat(chunks);
+    const equal = received.equals(expected.bytes);
+    results.push({
+      stage: "get-and-compare",
+      status: equal ? "PASS" : "FAIL",
+      detail: `received=${received.length}B; expected=${expected.bytes.length}B; byteMatch=${equal}`,
+    });
+  } catch (err) {
+    results.push({ stage: "get-and-compare", status: "FAIL", error: parseError(err) });
+  }
+
+  // 5. DeleteObject
+  let deleted = false;
+  try {
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    deleted = true;
+    results.push({ stage: "delete-object", status: "PASS" });
+  } catch (err) {
+    results.push({ stage: "delete-object", status: "FAIL", error: parseError(err) });
+  }
+
+  // 6. Confirm absent
+  if (deleted) {
+    try {
+      await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+      results.push({
+        stage: "confirm-absent",
+        status: "FAIL",
+        detail: "HeadObject returned 200 after DeleteObject — object still exists.",
+      });
+    } catch (err) {
+      if (err.$metadata && err.$metadata.httpStatusCode === 404) {
+        results.push({ stage: "confirm-absent", status: "PASS" });
+      } else {
+        results.push({ stage: "confirm-absent", status: "WARN", error: parseError(err) });
+      }
+    }
+  } else {
+    results.push({
+      stage: "confirm-absent",
+      status: "SKIPPED",
+      detail: "Delete did not complete; object state unknown.",
+    });
+  }
+
+  return { results, key, uploaded: true, cleanupNeeded: !deleted };
+}
+
+// --- Handler ----------------------------------------------------------------
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-
-    return res.status(405).json({
-      success: false,
-      error: "Method not allowed."
-    });
+    return res.status(405).json({ error: "Method not allowed." });
   }
-
   if (!creatorAuthorized(req)) {
-    return res.status(401).json({
-      success: false,
-      error: "Creator password rejected or missing."
+    return res.status(401).json({ error: "Creator authorization required." });
+  }
+  if (!s3Ready || !s3) {
+    return res.status(500).json({
+      error: "IDrive e2 is not fully configured on the server.",
+      configured: false,
     });
   }
 
   const body = req.body || {};
   const action = body.action;
 
-  if (action === "auth") {
-    return res.status(200).json({
-      success: true,
-      authenticated: true
-    });
-  }
-
-  const config = getConfig();
-
-  if (action === "diagnostics") {
-    const environment = {
-      IDRIVE_E2_ENDPOINT: Boolean(config.endpoint),
-      IDRIVE_E2_REGION: Boolean(config.region),
-      IDRIVE_E2_ACCESS_KEY_ID: Boolean(config.accessKeyId),
-      IDRIVE_E2_SECRET_ACCESS_KEY: Boolean(config.secretAccessKey),
-      IDRIVE_E2_BUCKET_MUSIC: Boolean(config.musicBucket),
-      IDRIVE_E2_BUCKET_COVERS: Boolean(config.coversBucket)
-    };
-
-    const report = {
-      environment,
-      endpoint: config.endpoint || null,
-      region: config.region || null,
-      buckets: {
-        music: {
-          name: config.musicBucket || null,
-          status: "NOT TESTED"
-        },
-        covers: {
-          name: config.coversBucket || null,
-          status: "NOT TESTED"
-        }
-      }
-    };
-
-    if (!config.ready) {
-      report.reason = config.endpointError ||
-        "Missing IDrive environment variables: " +
-        config.missing.join(", ");
-
-      return res.status(200).json({
-        success: false,
-        report
-      });
-    }
-
-    const s3 = createS3(config);
-
-    try {
-      const checks = await Promise.all([
-        (async () => {
-          try {
-            await s3.send(
-              new HeadBucketCommand({
-                Bucket: config.musicBucket
-              })
-            );
-
-            return {
-              status: "PASS",
-              name: config.musicBucket
-            };
-          } catch (error) {
-            return {
-              status: "FAIL",
-              name: config.musicBucket,
-              error: safeError(error)
-            };
-          }
-        })(),
-
-        (async () => {
-          try {
-            await s3.send(
-              new HeadBucketCommand({
-                Bucket: config.coversBucket
-              })
-            );
-
-            return {
-              status: "PASS",
-              name: config.coversBucket
-            };
-          } catch (error) {
-            return {
-              status: "FAIL",
-              name: config.coversBucket,
-              error: safeError(error)
-            };
-          }
-        })()
-      ]);
-
-      report.buckets.music = checks[0];
-      report.buckets.covers = checks[1];
-
-      const passed = checks.every(
-        item => item.status === "PASS"
-      );
-
-      return res.status(200).json({
-        success: passed,
-        checkedAt: new Date().toISOString(),
-        report,
-        reason: passed
-          ? "IDrive authenticated and both buckets responded."
-          : "One or both bucket checks failed. Inspect the provider error details."
-      });
-    } catch (error) {
-      return res.status(502).json({
-        success: false,
-        report,
-        reason: "IDrive diagnostic request failed.",
-        error: safeError(error)
-      });
-    } finally {
-      s3.destroy();
-    }
-  }
-
-  if (!config.ready) {
-    return res.status(500).json({
-      success: false,
-      error: "IDrive configuration is incomplete or invalid.",
-      missing: config.missing,
-      endpointError: config.endpointError || null
-    });
-  }
-
-  const s3 = createS3(config);
-
   try {
-    if (action === "create-upload-url") {
-      const { asset, contentType, size } = body;
-      const details = getAssetDetails(asset, config);
-
-      if (!details) {
-        return res.status(400).json({
-          success: false,
-          error: "Asset must be audio or cover."
+    switch (action) {
+      // -------- configuration status --------
+      case "config-status": {
+        let endpointHost = null;
+        try { endpointHost = ENV.endpoint ? new URL(ENV.endpoint).host : null; } catch (_) {}
+        return res.status(200).json({
+          configured: true,
+          endpointHost,
+          endpointSource: ENV_SOURCE.endpoint,
+          region: ENV.region,
+          accessKeySource: ENV_SOURCE.accessKeyId,
+          secretKeySource: ENV_SOURCE.secretAccessKey,
+          musicBucketSource: ENV_SOURCE.bucketMusic,
+          coversBucketSource: ENV_SOURCE.bucketCovers,
+          musicBucketPresent: !!ENV.bucketMusic,
+          coversBucketPresent: !!ENV.bucketCovers,
         });
       }
 
-      if (!MIME_TYPES[asset].includes(contentType)) {
-        return res.status(400).json({
-          success: false,
-          error: "Unsupported content type for " + asset + ".",
-          receivedContentType: contentType || null
-        });
+      // -------- server-side round-trip --------
+      case "server-test": {
+        const asset = body.asset === "cover" ? "cover" : "music";
+        const bucket = bucketFor(asset);
+        const result = await testBucketServerSide(bucket, asset);
+        return res.status(200).json({ asset, ...result });
       }
 
-      if (
-        !Number.isSafeInteger(size) ||
-        size < 1 ||
-        size > MAX_SIZE[asset]
-      ) {
-        return res.status(400).json({
-          success: false,
-          error: "File size is invalid or exceeds the allowed limit.",
-          maximumBytes: MAX_SIZE[asset]
-        });
-      }
-
-      const extension = {
-        "audio/mpeg": "mp3",
-        "audio/mp4": "m4a",
-        "audio/aac": "aac",
-        "audio/wav": "wav",
-        "audio/x-wav": "wav",
-        "audio/flac": "flac",
-        "audio/ogg": "ogg",
-        "audio/webm": "webm",
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp"
-      }[contentType];
-
-      const key =
-        details.prefix +
-        crypto.randomUUID() +
-        "." + extension;
-
-      const command = new PutObjectCommand({
-        Bucket: details.bucket,
-        Key: key,
-        ContentType: contentType,
-        CacheControl: "private, no-store"
-      });
-
-      const uploadUrl = await getSignedUrl(
-        s3,
-        command,
-        { expiresIn: 300 }
-      );
-
-      return res.status(200).json({
-        success: true,
-        uploadUrl,
-        key,
-        bucket: details.bucket,
-        asset,
-        contentType,
-        expiresIn: 300,
-        maxFileSizeBytes: MAX_SIZE[asset]
-      });
-    }
-
-    if (action === "verify-upload") {
-      const { asset, key, contentType } = body;
-      const details = getAssetDetails(asset, config);
-
-      if (!details || !validKey(asset, key)) {
-        return res.status(400).json({
-          success: false,
-          error: "Invalid asset or diagnostic object key."
-        });
-      }
-
-      if (!MIME_TYPES[asset].includes(contentType)) {
-        return res.status(400).json({
-          success: false,
-          error: "Unsupported content type."
-        });
-      }
-
-      const uploaded = await s3.send(
-        new HeadObjectCommand({
-          Bucket: details.bucket,
-          Key: key
-        })
-      );
-
-      const contentLength = Number(uploaded.ContentLength);
-      const actualType = uploaded.ContentType || "";
-
-      if (
-        !Number.isSafeInteger(contentLength) ||
-        contentLength < 1 ||
-        contentLength > MAX_SIZE[asset]
-      ) {
-        return res.status(400).json({
-          success: false,
-          verified: false,
-          error: "Object size is invalid or exceeds the allowed limit.",
-          contentLength
-        });
-      }
-
-      if (actualType !== contentType) {
-        return res.status(400).json({
-          success: false,
-          verified: false,
-          error: "Stored Content-Type does not match the upload.",
-          expectedContentType: contentType,
-          actualContentType: actualType
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        verified: true,
-        asset,
-        key,
-        bucket: details.bucket,
-        contentLength,
-        contentType: actualType
-      });
-    }
-
-    if (action === "get-download-url") {
-      const { asset, key } = body;
-      const details = getAssetDetails(asset, config);
-
-      if (!details || !validKey(asset, key)) {
-        return res.status(400).json({
-          success: false,
-          error: "Invalid asset or diagnostic object key."
-        });
-      }
-
-      const downloadUrl = await getSignedUrl(
-        s3,
-        new GetObjectCommand({
-          Bucket: details.bucket,
-          Key: key
-        }),
-        { expiresIn: 300 }
-      );
-
-      return res.status(200).json({
-        success: true,
-        downloadUrl,
-        bucket: details.bucket,
-        key,
-        expiresIn: 300
-      });
-    }
-
-    if (action === "delete-object") {
-      const { asset, key } = body;
-      const details = getAssetDetails(asset, config);
-
-      if (!details || !validKey(asset, key)) {
-        return res.status(400).json({
-          success: false,
-          error: "Invalid asset or diagnostic object key."
-        });
-      }
-
-      await s3.send(
-        new DeleteObjectCommand({
-          Bucket: details.bucket,
-          Key: key
-        })
-      );
-
-      try {
-        await s3.send(
-          new HeadObjectCommand({
-            Bucket: details.bucket,
-            Key: key
-          })
-        );
-
-        return res.status(502).json({
-          success: false,
-          deleted: false,
-          error: "Delete request returned, but the object still exists."
-        });
-      } catch (error) {
-        if (isNotFound(error)) {
-          return res.status(200).json({
-            success: true,
-            deleted: true,
-            asset,
-            bucket: details.bucket,
-            key
-          });
+      // -------- prepare presigned URLs + test file --------
+      case "prepare": {
+        const asset = body.asset === "cover" ? "cover" : "music";
+        const bucket = bucketFor(asset);
+        if (!bucket) {
+          return res.status(400).json({ error: "Bucket env var is not set for asset " + asset });
         }
-
-        throw error;
+        const expected = expectedTestFile(asset);
+        const key = makeKey(asset);
+        const putUrl = await getSignedUrl(
+          s3,
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            ContentType: expected.contentType,
+          }),
+          { expiresIn: 600 }
+        );
+        const getUrl = await getSignedUrl(
+          s3,
+          new GetObjectCommand({ Bucket: bucket, Key: key }),
+          { expiresIn: 600 }
+        );
+        return res.status(200).json({
+          asset,
+          key,
+          contentType: expected.contentType,
+          sizeBytes: expected.bytes.length,
+          testFileBase64: expected.bytes.toString("base64"),
+          putUrl,
+          getUrl,
+        });
       }
+
+      // -------- verify object exists --------
+      case "verify-object": {
+        const asset = body.asset === "cover" ? "cover" : "music";
+        const bucket = bucketFor(asset);
+        const key = body.key;
+        if (!bucket) return res.status(400).json({ error: "Bucket not configured for asset " + asset });
+        if (!validKey(key)) return res.status(400).json({ error: "Invalid object key." });
+        try {
+          const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+          return res.status(200).json({
+            exists: true,
+            contentLength: head.ContentLength,
+            contentType: head.ContentType,
+            etag: head.ETag,
+          });
+        } catch (err) {
+          if (err.$metadata && err.$metadata.httpStatusCode === 404) {
+            return res.status(200).json({ exists: false });
+          }
+          return res.status(500).json({ error: "HeadObject failed", ...parseError(err) });
+        }
+      }
+
+      // -------- server reads object and compares bytes --------
+      case "read-and-compare": {
+        const asset = body.asset === "cover" ? "cover" : "music";
+        const bucket = bucketFor(asset);
+        const key = body.key;
+        if (!bucket) return res.status(400).json({ error: "Bucket not configured for asset " + asset });
+        if (!validKey(key)) return res.status(400).json({ error: "Invalid object key." });
+        try {
+          const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          const chunks = [];
+          for await (const chunk of got.Body) chunks.push(chunk);
+          const received = Buffer.concat(chunks);
+          const expected = expectedTestFile(asset);
+          const equal = received.equals(expected.bytes);
+          return res.status(200).json({
+            receivedBytes: received.length,
+            expectedBytes: expected.bytes.length,
+            byteMatch: equal,
+            contentType: got.ContentType,
+          });
+        } catch (err) {
+          if (err.$metadata && err.$metadata.httpStatusCode === 404) {
+            return res.status(200).json({ exists: false });
+          }
+          return res.status(500).json({ error: "GetObject failed", ...parseError(err) });
+        }
+      }
+
+      // -------- delete object --------
+      case "delete-object": {
+        const asset = body.asset === "cover" ? "cover" : "music";
+        const bucket = bucketFor(asset);
+        const key = body.key;
+        if (!bucket) return res.status(400).json({ error: "Bucket not configured for asset " + asset });
+        if (!validKey(key)) return res.status(400).json({ error: "Invalid object key." });
+        try {
+          await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+          return res.status(200).json({ deleted: true });
+        } catch (err) {
+          return res.status(500).json({ deleted: false, ...parseError(err) });
+        }
+      }
+
+      // -------- confirm object no longer exists --------
+      case "confirm-absent": {
+        const asset = body.asset === "cover" ? "cover" : "music";
+        const bucket = bucketFor(asset);
+        const key = body.key;
+        if (!bucket) return res.status(400).json({ error: "Bucket not configured for asset " + asset });
+        if (!validKey(key)) return res.status(400).json({ error: "Invalid object key." });
+        try {
+          await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+          return res.status(200).json({ absent: false });
+        } catch (err) {
+          if (err.$metadata && err.$metadata.httpStatusCode === 404) {
+            return res.status(200).json({ absent: true });
+          }
+          return res.status(500).json({ error: "HeadObject failed", ...parseError(err) });
+        }
+      }
+
+      default:
+        return res.status(400).json({ error: "Unknown action: " + (action || "(none)") });
     }
-
-    return res.status(400).json({
-      success: false,
-      error: "Unknown IDrive storage action.",
-      receivedAction: action || null
-    });
-
-  } catch (error) {
-    console.error(
-      "IDrive diagnostic storage error:",
-      safeError(error)
-    );
-
-    return res.status(502).json({
-      success: false,
-      error: "IDrive storage request failed.",
-      provider: safeError(error)
-    });
-  } finally {
-    s3.destroy();
+  } catch (err) {
+    return res.status(500).json({ error: "Unhandled server error.", ...parseError(err) });
   }
 };
