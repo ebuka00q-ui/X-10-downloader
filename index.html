@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VIC-SOUND Creator Security</title>
+<style>
+  :root { --bg:#0b0d10; --bg2:#0f1419; --card:#161a20; --text:#e8edf2; --muted:#9aa6b2;
+          --neon:#39ff14; --ok:#39ff14; --fail:#ff5c5c; --warn:#ffd166; --info:#5dade2;
+          --line:#232a33; --line2:#2c3540; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
+  body { font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding-bottom:40px; }
+  h1 { font-size:1.15rem; margin:14px 12px 6px; color:var(--neon); }
+  h2 { font-size:.9rem; margin:0 0 8px; color:var(--neon); font-weight:800; text-transform:uppercase; letter-spacing:.06em; }
+  .container { padding:0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:0 0 12px; }
+  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:.85rem; font-weight:600; }
+  input, select { width:100%; padding:11px; border-radius:9px; border:1px solid var(--line2);
+    background:var(--bg2); color:var(--text); font:inherit; font-size:16px; }
+  button { width:100%; min-height:48px; padding:12px; border-radius:10px; border:1px solid var(--neon);
+    background:var(--neon); color:#001600; font:inherit; font-weight:800; font-size:.95rem;
+    cursor:pointer; margin:8px 0 0; letter-spacing:.02em; }
+  button.secondary { background:transparent; border-color:var(--line2); color:var(--text); }
+  button.danger { background:#8b1e1e; border-color:#8b1e1e; color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:.78rem; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > * { flex:1 1 140px; }
+  .status { margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--bg2);
+    border:1px solid var(--line); font-weight:700; font-size:.85rem; }
+  .status.PASS { color:var(--ok); }
+  .status.FAIL { color:var(--fail); }
+  .status.WARN { color:var(--warn); }
+  .status.INFO, .status.PENDING, .status.SKIPPED, .status.NOT_TESTED { color:var(--muted); }
+  .kv { display:grid; grid-template-columns:max-content 1fr; gap:2px 10px;
+        font:12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; margin-top:6px; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; word-break:break-word; }
+  .check-line { display:flex; align-items:center; gap:8px; padding:6px 0; font-size:.85rem; }
+  .check-line .dot { width:12px; height:12px; border-radius:50%; background:#3a4552; flex:0 0 auto; }
+  .check-line.ok .dot { background:var(--ok); }
+  .check-line.bad .dot { background:var(--fail); }
+  .check-line.warn .dot { background:var(--warn); }
+  .check-line .label { flex:1; }
+  .check-line .value { color:var(--muted); font-size:.78rem; }
+  #logBody { max-height:60vh; overflow:auto; background:#0a0d11; border:1px solid var(--line);
+             border-radius:10px; padding:9px; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+             white-space:pre-wrap; word-break:break-word; }
+  .log-line { padding:1px 0; }
+  .log-line.PASS { color:#7be0a4; }
+  .log-line.FAIL { color:#ff8a7a; }
+  .log-line.WARN { color:#ffd166; }
+  .log-line.INFO { color:#9aa6b2; }
+  .log-line.PENDING { color:#5dade2; }
+  #toast { position:fixed; left:12px; right:12px; bottom:16px; z-index:400;
+    background:#0c2a0c; border:2px solid var(--neon); border-radius:12px; padding:12px;
+    color:var(--ok); font-weight:800; font-size:.9rem; text-align:center;
+    box-shadow:0 4px 20px #0008; display:none; }
+  #toast.show { display:block; }
+  #toast.error { background:#2a0c0c; border-color:var(--fail); color:var(--fail); }
+  @media (min-width:900px) { .container { max-width:820px; margin:0 auto; } }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<h1>VIC-SOUND Creator Security</h1>
+
+<!-- ================== SCREEN 1 — LOGIN ================== -->
+<div class="card" id="screen-login">
+  <h2>1 · Identity and login</h2>
+  <p class="hint">Sign in with the approved Supabase Creator account. Passwords for this step use the Supabase account password, not the Creator access password.</p>
+  <label for="loginEmail">Email</label>
+  <input id="loginEmail" type="email" autocomplete="username" placeholder="ebuka00q@gmail.com" value="ebuka00q@gmail.com">
+  <label for="loginPassword">Supabase account password</label>
+  <input id="loginPassword" type="password" autocomplete="current-password">
+  <button id="btnLogin">Sign in</button>
+  <button id="btnLogout" class="secondary" style="display:none">Sign out</button>
+  <div id="loginStatus" class="status NOT_TESTED">Not signed in.</div>
+  <dl id="identityKV" class="kv" style="display:none"></dl>
+</div>
+
+<!-- ================== SCREEN 2 — PASSKEY ================== -->
+<div class="card" id="screen-passkey" style="display:none">
+  <h2>2 · Passkey</h2>
+  <p class="hint">Passkeys use your device's screen lock — fingerprint, face or PIN. The website cannot force fingerprint-only.</p>
+  <label for="pkCreatorPassword">Creator access password (needed only to register a new passkey)</label>
+  <input id="pkCreatorPassword" type="password" autocomplete="off" placeholder="CREATOR_ACCESS_PASSWORD">
+  <button id="btnRegisterPasskey" class="secondary">Register a passkey on this device</button>
+  <button id="btnVerifyPasskey">Verify with passkey</button>
+  <div id="passkeyStatus" class="status NOT_TESTED">No passkey action yet.</div>
+</div>
+
+<!-- ================== SCREEN 3 — CONNECTIONS ================== -->
+<div class="card" id="screen-connections" style="display:none">
+  <h2>3 · Connection dashboard</h2>
+  <button id="btnCheckConnections" class="secondary">Check connections</button>
+  <div id="connMusic" class="check-line"><span class="dot"></span><span class="label">IDrive · vic-sound-music</span><span class="value">—</span></div>
+  <div id="connCovers" class="check-line"><span class="dot"></span><span class="label">IDrive · vic-sound-covers</span><span class="value">—</span></div>
+  <div id="connSupabase" class="check-line"><span class="dot"></span><span class="label">Supabase</span><span class="value">—</span></div>
+  <div id="connStatus" class="status NOT_TESTED">Not checked.</div>
+</div>
+
+<!-- ================== SCREEN 4 — STATS ================== -->
+<div class="card" id="screen-stats" style="display:none">
+  <h2>4 · Statistics</h2>
+  <button id="btnStats" class="secondary">Refresh statistics</button>
+  <div id="statsStatus" class="status NOT_TESTED">Not loaded.</div>
+  <dl id="statsKV" class="kv"></dl>
+  <p class="hint" id="quotaHint"></p>
+</div>
+
+<!-- ================== SCREEN 5 — RESET PREVIEW ================== -->
+<div class="card" id="screen-preview" style="display:none">
+  <h2>5 · Reset preview</h2>
+  <p class="hint">Read-only. Shows what the reset would delete. Nothing is deleted by pressing this.</p>
+  <button id="btnPreview" class="secondary">Show reset preview</button>
+  <div id="previewStatus" class="status NOT_TESTED">Not previewed.</div>
+  <dl id="previewScopeKV" class="kv"></dl>
+  <div id="previewExcluded" class="hint" style="margin-top:8px; white-space:pre-wrap;"></div>
+</div>
+
+<!-- ================== SCREEN 6 — DELETE CONFIRMATION ================== -->
+<div class="card" id="screen-delete" style="display:none">
+  <h2>6 · Delete confirmation</h2>
+  <p class="hint">This deletes every object in <strong>vic-sound-music</strong> and <strong>vic-sound-covers</strong>, and every row in <strong>releases</strong>, <strong>songs</strong>, <strong>vic_test_songs</strong>. Nothing else is touched.</p>
+
+  <div class="check-line">
+    <input id="chkConfirm" type="checkbox" style="width:auto">
+    <span class="label">I understand this is destructive and cannot be undone.</span>
+  </div>
+  <label for="delCreatorPassword">Creator access password</label>
+  <input id="delCreatorPassword" type="password" autocomplete="off" placeholder="CREATOR_ACCESS_PASSWORD">
+  <button id="btnFreshPasskey" class="secondary">Verify with passkey (purpose: test_reset)</button>
+  <div id="freshPasskeyStatus" class="status NOT_TESTED">No fresh passkey verification yet.</div>
+  <button id="btnDelete" class="danger" disabled>Delete All</button>
+  <div id="deleteStatus" class="status NOT_TESTED">Not executed.</div>
+  <dl id="deleteReportKV" class="kv"></dl>
+</div>
+
+<!-- ================== SCREEN 7 — LOG ================== -->
+<div class="card" id="screen-log" style="display:none">
+  <h2>7 · Technical logs</h2>
+  <div id="logBody"></div>
+  <div class="row" style="margin-top:8px">
+    <button class="secondary" id="btnCopyLogs">Copy Logs</button>
+    <button class="secondary" id="btnDownloadLogs">Download Logs</button>
+    <button class="secondary" id="btnClearLogs">Clear Logs</button>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<div id="toast"></div>
+
+<!-- ============ Replace the two PASTE_ values below ============ -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ============================================================
+  //  EDIT THESE TWO LINES BEFORE DEPLOY
+  // ============================================================
+  var SUPABASE_URL = "PASTE_YOUR_SUPABASE_URL_HERE";
+  var SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_KEY_HERE";
+  // ============================================================
+
+  var $ = function (id) { return document.getElementById(id); };
+  var supa = null;
+  var session = null;
+  var logEntries = [];
+  var freshPasskeyOk = false;
+  var freshPasskeyAt = 0;
+  var lastPreviewJobId = null;
+
+  function now() { return new Date().toISOString(); }
+  function log(stage, who, status, msg) {
+    logEntries.push({ time: now(), stage: stage, who: who || "-", status: status, message: msg });
+    renderLog();
+  }
+  function renderLog() {
+    var el = $("logBody");
+    if (!el) return;
+    el.innerHTML = "";
+    for (var i = 0; i < logEntries.length; i++) {
+      var e = logEntries[i];
+      var d = document.createElement("div");
+      d.className = "log-line " + e.status;
+      d.textContent = "[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message;
+      el.appendChild(d);
+    }
+    el.scrollTop = el.scrollHeight;
+  }
+  function setStatus(id, text, cls) {
+    var el = $(id);
+    el.textContent = text;
+    el.className = "status " + cls;
+  }
+  function toast(msg, err) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.className = err ? "show error" : "show";
+    clearTimeout(toast._h);
+    toast._h = setTimeout(function () { t.className = ""; }, 3500);
+  }
+  function show(id, on) {
+    var el = $(id);
+    if (el) el.style.display = on ? "block" : "none";
+  }
+
+  function api(path, body) {
+    return fetch(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + (session ? session.access_token : "")
+      },
+      body: JSON.stringify(body || {})
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var obj = {};
+        try { obj = txt ? JSON.parse(txt) : {}; } catch (_) {}
+        return { ok: res.ok, status: res.status, body: obj };
+      });
+    });
+  }
+
+  /* ---------- PASSKEY via WebAuthn browser API ---------- */
+  function b64urlToUint8(s) {
+    var pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
+    var b64 = (s + pad).replace(/-/g, "+").replace(/_/g, "/");
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function uint8ToB64url(u8) {
+    var s = "";
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  async function registerPasskey() {
+    var pw = $("pkCreatorPassword").value;
+    if (!pw) { setStatus("passkeyStatus", "Enter the Creator access password to register.", "FAIL"); return; }
+    setStatus("passkeyStatus", "Getting registration options…", "PENDING");
+    var r = await api("/api/creator-passkey", { action: "registration-options", creatorPassword: pw });
+    if (!r.ok || !r.body.options) {
+      setStatus("passkeyStatus", "FAIL — " + (r.body.error || ("HTTP " + r.status)), "FAIL");
+      log("passkey", "register-options", "FAIL", r.body.error || ("HTTP " + r.status));
+      return;
+    }
+    var o = r.body.options;
+    // Convert base64url fields to Uint8Array for the browser API.
+    var pk = {
+      challenge: b64urlToUint8(o.challenge),
+      rp: o.rp,
+      user: {
+        id: b64urlToUint8(o.user.id),
+        name: o.user.name,
+        displayName: o.user.displayName,
+      },
+      pubKeyCredParams: o.pubKeyCredParams,
+      timeout: o.timeout,
+      attestation: o.attestation || "none",
+      authenticatorSelection: o.authenticatorSelection,
+      excludeCredentials: (o.excludeCredentials || []).map(function (c) {
+        return { id: b64urlToUint8(c.id), type: c.type || "public-key", transports: c.transports };
+      }),
+    };
+    try {
+      var cred = await navigator.credentials.create({ publicKey: pk });
+      if (!cred) { setStatus("passkeyStatus", "FAIL — browser did not return a credential.", "FAIL"); return; }
+      var att = cred.response;
+      var responsePayload = {
+        id: cred.id,
+        rawId: uint8ToB64url(new Uint8Array(cred.rawId)),
+        type: cred.type,
+        response: {
+          clientDataJSON: uint8ToB64url(new Uint8Array(att.clientDataJSON)),
+          attestationObject: uint8ToB64url(new Uint8Array(att.attestationObject)),
+          transports: (cred.response.getTransports ? cred.response.getTransports() : []),
+        },
+      };
+      var rv = await api("/api/creator-passkey", {
+        action: "registration-verify",
+        creatorPassword: pw,
+        response: responsePayload
+      });
+      if (!rv.ok || !rv.body.verified) {
+        setStatus("passkeyStatus", "FAIL — " + (rv.body.error || ("HTTP " + rv.status)), "FAIL");
+        log("passkey", "register-verify", "FAIL", rv.body.error || ("HTTP " + rv.status));
+        return;
+      }
+      setStatus("passkeyStatus", "PASS — passkey registered.", "PASS");
+      log("passkey", "register", "PASS", "credentialId=" + rv.body.credentialId);
+    } catch (e) {
+      setStatus("passkeyStatus", "FAIL — " + (e.name || "Error") + ": " + (e.message || ""), "FAIL");
+      log("passkey", "register", "FAIL", (e.name || "") + ": " + (e.message || ""));
+    }
+  }
+
+  async function verifyPasskey(purpose) {
+    setStatus("passkeyStatus", "Getting authentication options…", "PENDING");
+    var r = await api("/api/creator-passkey", { action: "authentication-options", purpose: purpose });
+    if (!r.ok || !r.body.options) {
+      setStatus("passkeyStatus", "FAIL — " + (r.body.error || ("HTTP " + r.status)), "FAIL");
+      log("passkey", "auth-options", "FAIL", r.body.error || ("HTTP " + r.status));
+      return false;
+    }
+    var o = r.body.options;
+    var pk = {
+      challenge: b64urlToUint8(o.challenge),
+      rpId: o.rpId,
+      timeout: o.timeout,
+      userVerification: o.userVerification || "preferred",
+      allowCredentials: (o.allowCredentials || []).map(function (c) {
+        return { id: b64urlToUint8(c.id), type: c.type || "public-key", transports: c.transports };
+      }),
+    };
+    try {
+      var cred = await navigator.credentials.get({ publicKey: pk });
+      if (!cred) { setStatus("passkeyStatus", "FAIL — browser did not return a credential.", "FAIL"); return false; }
+      var a = cred.response;
+      var responsePayload = {
+        id: cred.id,
+        rawId: uint8ToB64url(new Uint8Array(cred.rawId)),
+        type: cred.type,
+        response: {
+          clientDataJSON: uint8ToB64url(new Uint8Array(a.clientDataJSON)),
+          authenticatorData: uint8ToB64url(new Uint8Array(a.authenticatorData)),
+          signature: uint8ToB64url(new Uint8Array(a.signature)),
+          userHandle: a.userHandle ? uint8ToB64url(new Uint8Array(a.userHandle)) : undefined,
+        },
+      };
+      var rv = await api("/api/creator-passkey", {
+        action: "authentication-verify",
+        purpose: purpose,
+        response: responsePayload
+      });
+      if (!rv.ok || !rv.body.verified) {
+        setStatus("passkeyStatus", "FAIL — " + (rv.body.error || ("HTTP " + rv.status)), "FAIL");
+        log("passkey", "auth-verify", "FAIL", rv.body.error || ("HTTP " + rv.status));
+        return false;
+      }
+      return true;
+    } catch (e) {
+      setStatus("passkeyStatus", "FAIL — " + (e.name || "Error") + ": " + (e.message || ""), "FAIL");
+      log("passkey", "auth", "FAIL", (e.name || "") + ": " + (e.message || ""));
+      return false;
+    }
+  }
+
+  /* ---------- LOGIN ---------- */
+  async function signIn() {
+    var email = $("loginEmail").value.trim();
+    var pass = $("loginPassword").value;
+    if (!email || !pass) { setStatus("loginStatus", "Enter email and password.", "FAIL"); return; }
+    if (!supa) {
+      setStatus("loginStatus", "FAIL — Supabase not configured.", "FAIL"); return;
+    }
+    setStatus("loginStatus", "Signing in…", "PENDING");
+    try {
+      var res = await supa.auth.signInWithPassword({ email: email, password: pass });
+      if (res.error) {
+        setStatus("loginStatus", "FAIL — " + res.error.message, "FAIL");
+        log("login", email, "FAIL", res.error.message);
+        return;
+      }
+      session = res.data.session;
+      log("login", email, "PASS", "signed in");
+      setStatus("loginStatus", "PASS — signed in.", "PASS");
+      $("loginPassword").value = "";
+      await unlockScreens();
+    } catch (e) {
+      setStatus("loginStatus", "FAIL — " + e.message, "FAIL");
+      log("login", email, "FAIL", e.message);
+    }
+  }
+
+  async function signOut() {
+    if (supa) await supa.auth.signOut();
+    session = null;
+    log("login", "-", "INFO", "signed out");
+    setStatus("loginStatus", "Signed out.", "INFO");
+    ["screen-passkey","screen-connections","screen-stats","screen-preview","screen-delete","screen-log"].forEach(function (id) { show(id, false); });
+    $("btnLogout").style.display = "none";
+    $("identityKV").style.display = "none";
+  }
+
+  async function unlockScreens() {
+    $("btnLogout").style.display = "block";
+    var kv = $("identityKV");
+    kv.style.display = "grid";
+    kv.innerHTML = "";
+    addKV(kv, "email", session.user.email);
+    addKV(kv, "uid", session.user.id);
+    show("screen-passkey", true);
+    show("screen-connections", true);
+    show("screen-stats", true);
+    show("screen-preview", true);
+    show("screen-delete", true);
+    show("screen-log", true);
+    // Auto-check connections
+    checkConnections();
+    refreshStats();
+    // Restore any previously stored session
+    var stored = await supa.auth.getSession();
+    if (stored && stored.data && stored.data.session) {
+      log("login", "-", "INFO", "existing Supabase session restored");
+    }
+  }
+
+  function addKV(el, k, v) {
+    var dt = document.createElement("dt"); dt.textContent = k;
+    var dd = document.createElement("dd"); dd.textContent = v == null ? "—" : String(v);
+    el.appendChild(dt); el.appendChild(dd);
+  }
+
+  /* ---------- CONNECTIONS ---------- */
+  async function checkConnections() {
+    setStatus("connStatus", "Checking…", "PENDING");
+    var r = await api("/api/creator-security", { action: "status" });
+    if (!r.ok) {
+      setStatus("connStatus", "FAIL — " + (r.body.error || ("HTTP " + r.status)), "FAIL");
+      log("connections", "-", "FAIL", r.body.error || ("HTTP " + r.status));
+      return;
+    }
+    var b = r.body;
+    markConn("connMusic", b.idrive.music.ok, b.idrive.music.error, b.idrive.music.envMatchesApproved);
+    markConn("connCovers", b.idrive.covers.ok, b.idrive.covers.error, b.idrive.covers.envMatchesApproved);
+    markConn("connSupabase", b.supabase.ok, b.supabase.error, null);
+    var allOk = b.idrive.musi
