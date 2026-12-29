@@ -81,6 +81,7 @@ const PUBLIC_FIELDS = `
   record_label,
   language,
   publish_destination,
+  status,
   published_at,
   created_at,
   updated_at
