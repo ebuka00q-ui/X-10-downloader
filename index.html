@@ -419,6 +419,7 @@
     el.appendChild(dt); el.appendChild(dd);
   }
 
+  
   /* ---------- CONNECTIONS ---------- */
   async function checkConnections() {
     setStatus("connStatus", "Checking…", "PENDING");
@@ -432,4 +433,222 @@
     markConn("connMusic", b.idrive.music.ok, b.idrive.music.error, b.idrive.music.envMatchesApproved);
     markConn("connCovers", b.idrive.covers.ok, b.idrive.covers.error, b.idrive.covers.envMatchesApproved);
     markConn("connSupabase", b.supabase.ok, b.supabase.error, null);
-    var allOk = b.idrive.musi
+    var allOk = b.idrive.music.ok && b.idrive.covers.ok && b.supabase.ok;
+    setStatus("connStatus", allOk ? "PASS — all connections healthy." : "WARN — see individual rows.", allOk ? "PASS" : "WARN");
+    log("connections", "-", allOk ? "PASS" : "WARN", "music=" + b.idrive.music.ok + " covers=" + b.idrive.covers.ok + " supabase=" + b.supabase.ok);
+  }
+  function markConn(id, ok, err, envMatch) {
+    var el = $(id);
+    el.classList.remove("ok","bad","warn");
+    el.classList.add(ok ? "ok" : "bad");
+    var value = ok ? "OK" : (err || "failed");
+    if (envMatch === false) { el.classList.add("warn"); value += " (bucket env name mismatch)"; }
+    el.querySelector(".value").textContent = value;
+  }
+
+  /* ---------- STATS ---------- */
+  async function refreshStats() {
+    setStatus("statsStatus", "Loading…", "PENDING");
+    var r = await api("/api/creator-security", { action: "stats" });
+    if (!r.ok) {
+      setStatus("statsStatus", "FAIL — " + (r.body.error || ("HTTP " + r.status)), "FAIL");
+      log("stats", "-", "FAIL", r.body.error || ("HTTP " + r.status));
+      return;
+    }
+    var b = r.body;
+    var kv = $("statsKV");
+    kv.innerHTML = "";
+    addKV(kv, "music objects", b.musicBucket.ok ? b.musicBucket.objectCount : "(error)");
+    addKV(kv, "music bytes", b.musicBucket.ok ? fmtBytes(b.musicBucket.totalBytes) : "(error)");
+    addKV(kv, "covers objects", b.coversBucket.ok ? b.coversBucket.objectCount : "(error)");
+    addKV(kv, "covers bytes", b.coversBucket.ok ? fmtBytes(b.coversBucket.totalBytes) : "(error)");
+    addKV(kv, "releases rows", b.database.releases.ok ? b.database.releases.count : "(error)");
+    addKV(kv, "songs rows", b.database.songs.ok ? b.database.songs.count : "(error)");
+    addKV(kv, "vic_test_songs rows", b.database.vic_test_songs.ok ? b.database.vic_test_songs.count : "(error)");
+    $("quotaHint").textContent = b.quota && b.quota.available ? "" : "Storage quota percentage is not available from this function. Only measured bytes are shown.";
+    setStatus("statsStatus", "PASS — statistics refreshed.", "PASS");
+    log("stats", "-", "PASS", "music=" + b.musicBucket.objectCount + " covers=" + b.coversBucket.objectCount);
+  }
+  function fmtBytes(b) {
+    if (b == null) return "—";
+    if (b >= 1073741824) return (b/1073741824).toFixed(2) + " GB";
+    if (b >= 1048576) return (b/1048576).toFixed(2) + " MB";
+    if (b >= 1024) return (b/1024).toFixed(1) + " KB";
+    return b + " B";
+  }
+
+  /* ---------- PREVIEW ---------- */
+  async function doPreview() {
+    setStatus("previewStatus", "Loading preview…", "PENDING");
+    var r = await api("/api/creator-reset", { action: "preview" });
+    if (!r.ok) {
+      setStatus("previewStatus", "FAIL — " + (r.body.error || ("HTTP " + r.status)), "FAIL");
+      log("preview", "-", "FAIL", r.body.error || ("HTTP " + r.status));
+      return;
+    }
+    var b = r.body;
+    lastPreviewJobId = b.jobId;
+    var kv = $("previewScopeKV");
+    kv.innerHTML = "";
+    addKV(kv, "jobId", b.jobId);
+    b.scope.idriveBuckets.forEach(function (bucket) {
+      addKV(kv, "IDrive " + bucket.name, bucket.objectCount + " object(s)");
+    });
+    b.scope.supabaseTables.forEach(function (t) {
+      addKV(kv, "table " + t.name, t.rowCount + " row(s)");
+    });
+    $("previewExcluded").textContent = "Excluded (never touched):\n" + (b.excluded || []).join("\n");
+    setStatus("previewStatus", "PASS — preview loaded. Nothing deleted.", "PASS");
+    log("preview", "-", "PASS", "jobId=" + b.jobId);
+    // Reset fresh-passkey confirmation when a new preview is loaded.
+    freshPasskeyOk = false;
+    updateDeleteButton();
+  }
+
+  /* ---------- DELETE ---------- */
+  function updateDeleteButton() {
+    var ready = $("chkConfirm").checked &&
+                $("delCreatorPassword").value.length > 0 &&
+                freshPasskeyOk &&
+                !!lastPreviewJobId;
+    $("btnDelete").disabled = !ready;
+  }
+
+  async function freshPasskeyVerify() {
+    setStatus("freshPasskeyStatus", "Requesting passkey verification…", "PENDING");
+    var ok = await verifyPasskey("test_reset");
+    if (ok) {
+      freshPasskeyOk = true;
+      freshPasskeyAt = Date.now();
+      setStatus("freshPasskeyStatus", "PASS — passkey verified for reset.", "PASS");
+      log("delete", "-", "PASS", "fresh passkey verification succeeded");
+    } else {
+      freshPasskeyOk = false;
+      setStatus("freshPasskeyStatus", "FAIL — passkey verification failed.", "FAIL");
+      log("delete", "-", "FAIL", "fresh passkey verification failed");
+    }
+    updateDeleteButton();
+  }
+
+  async function executeDelete() {
+    if (!lastPreviewJobId) { setStatus("deleteStatus", "Preview first.", "FAIL"); return; }
+    if (!freshPasskeyOk) { setStatus("deleteStatus", "Fresh passkey verification required.", "FAIL"); return; }
+    if (!$("chkConfirm").checked) { setStatus("deleteStatus", "Tick the confirmation checkbox.", "FAIL"); return; }
+    var pw = $("delCreatorPassword").value;
+    if (!pw) { setStatus("deleteStatus", "Enter the Creator access password.", "FAIL"); return; }
+    if (!confirm("Final confirmation.\n\nThis will permanently delete ALL objects in vic-sound-music and vic-sound-covers, and ALL rows in releases, songs, vic_test_songs.\n\nContinue?")) return;
+
+    setStatus("deleteStatus", "Executing reset…", "PENDING");
+    $("btnDelete").disabled = true;
+
+    var r = await api("/api/creator-reset", {
+      action: "execute",
+      jobId: lastPreviewJobId,
+      confirmed: true,
+      creatorPassword: pw
+    });
+
+    if (!r.ok) {
+      setStatus("deleteStatus", "FAIL — " + (r.body.error || ("HTTP " + r.status)), "FAIL");
+      log("delete", "-", "FAIL", r.body.error || ("HTTP " + r.status));
+      updateDeleteButton();
+      return;
+    }
+    var kv = $("deleteReportKV");
+    kv.innerHTML = "";
+    addKV(kv, "jobId", r.body.jobId);
+    Object.keys(r.body.storage || {}).forEach(function (bname) {
+      addKV(kv, "IDrive " + bname + " deleted", r.body.storage[bname].deleted);
+    });
+    Object.keys(r.body.database || {}).forEach(function (t) {
+      addKV(kv, "table " + t + " deleted", r.body.database[t].deleted);
+    });
+    setStatus("deleteStatus", "PASS — reset completed and verified.", "PASS");
+    log("delete", "-", "PASS", "reset executed");
+    freshPasskeyOk = false;
+    updateDeleteButton();
+    refreshStats();
+  }
+
+  /* ---------- LOG CONTROLS ---------- */
+  $("btnCopyLogs").addEventListener("click", function () {
+    var text = logEntries.map(function (e) {
+      return "[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message;
+    }).join("\n");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function(){toast("Logs copied.");}, function(){toast("Copy failed.", true);});
+    } else {
+      var ta = document.createElement("textarea"); ta.value = text;
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); toast("Logs copied."); } catch (_) { toast("Copy failed.", true); }
+      document.body.removeChild(ta);
+    }
+  });
+  $("btnDownloadLogs").addEventListener("click", function () {
+    var text = logEntries.map(function (e) {
+      return "[" + e.time + "] [" + e.stage + "] [" + e.who + "] " + e.status + ": " + e.message;
+    }).join("\n");
+    var blob = new Blob([text], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "vic-sound-security-log-" + Date.now() + ".txt";
+    a.click();
+  });
+  $("btnClearLogs").addEventListener("click", function () {
+    if (!confirm("Clear the diagnostic log? This does not delete any records or files.")) return;
+    logEntries = [];
+    renderLog();
+  });
+
+  /* ---------- WIRING ---------- */
+  $("btnLogin").addEventListener("click", signIn);
+  $("btnLogout").addEventListener("click", signOut);
+  $("btnRegisterPasskey").addEventListener("click", registerPasskey);
+  $("btnVerifyPasskey").addEventListener("click", async function () {
+    setStatus("passkeyStatus", "Verifying…", "PENDING");
+    var ok = await verifyPasskey("authenticate");
+    if (ok) { setStatus("passkeyStatus", "PASS — passkey verified.", "PASS"); log("passkey", "auth", "PASS", "verified"); }
+    else { setStatus("passkeyStatus", "FAIL — verification failed.", "FAIL"); }
+  });
+  $("btnCheckConnections").addEventListener("click", checkConnections);
+  $("btnStats").addEventListener("click", refreshStats);
+  $("btnPreview").addEventListener("click", doPreview);
+  $("btnFreshPasskey").addEventListener("click", freshPasskeyVerify);
+  $("chkConfirm").addEventListener("change", updateDeleteButton);
+  $("delCreatorPassword").addEventListener("input", updateDeleteButton);
+  $("btnDelete").addEventListener("click", executeDelete);
+
+  /* ---------- INIT ---------- */
+  if (!SUPABASE_URL || SUPABASE_URL === "PASTE_YOUR_SUPABASE_URL_HERE" ||
+      !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY === "PASTE_YOUR_SUPABASE_ANON_KEY_HERE") {
+    setStatus("loginStatus", "FAIL — This page has not been configured. Replace PASTE_YOUR_SUPABASE_URL_HERE and PASTE_YOUR_SUPABASE_ANON_KEY_HERE in the HTML.", "FAIL");
+    log("init", "-", "FAIL", "Supabase URL or anon key is not configured.");
+    return;
+  }
+  if (!window.supabase) {
+    setStatus("loginStatus", "FAIL — Supabase library failed to load from CDN. Check your internet connection.", "FAIL");
+    log("init", "-", "FAIL", "Supabase library missing.");
+    return;
+  }
+  supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+
+  // If the user already has a session from a previous visit, reuse it.
+  supa.auth.getSession().then(function (r) {
+    if (r && r.data && r.data.session) {
+      session = r.data.session;
+      setStatus("loginStatus", "PASS — existing session found.", "PASS");
+      log("init", "-", "INFO", "existing Supabase session detected");
+      unlockScreens();
+    } else {
+      setStatus("loginStatus", "Enter the Supabase account email and password to sign in.", "INFO");
+    }
+  }).catch(function (e) {
+    setStatus("loginStatus", "FAIL — " + e.message, "FAIL");
+  });
+
+})();
+</script>
+</body>
+</html>
