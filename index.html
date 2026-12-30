@@ -209,4 +209,9 @@ $('deletePasswordBtn').onclick=()=>passwordVerify(true);
 $('confirm').onchange=updateDelete;$('deleteBtn').onclick=executeDelete;
 $('copyLogBtn').onclick=async()=>{const content=logLines.join('\n')||'No technical events recorded.';try{await navigator.clipboard.writeText(content);$('copyStatus').textContent=`Copied ${logLines.length} log entries.`;log('SUCCESS','AUDIT_LOG','COPY','SUCCESS','Complete log copied.');}catch(e){$('copyStatus').textContent='Clipboard access was blocked. Select and copy the log text manually.';log('WARNING','AUDIT_LOG','COPY','FAILED',e.name||'Clipboard unavailable');}};
 $('clearLogBtn').onclick=()=>{logLines=[];$('log').textContent='';$('copyStatus').textContent='Visible log cleared. This does not erase server-side security audit records.';};
-$('logoutBtn').onclick=()=>{token=null;previewJob=null;passkeyFresh=false;passwordFresh=false;verificationMethod=null;['verify','dashboard','delete','logs'].forEach(x=>show(x,false));show('login',true);statu
+$('logoutBtn').onclick=()=>{token=null;previewJob=null;passkeyFresh=false;passwordFresh=false;verificationMethod=null;['verify','dashboard','delete','logs'].forEach(x=>show(x,false));show('login',true);status('emailStatus','Locked. Confirm email to begin again.');log('INFO','SESSION','LOCK','COMPLETE','Local session token cleared.');};
+log('INFO','SYSTEM','PAGE_LOAD','READY','VIC-SOUND Creator Security interface loaded.');
+})();
+</script>
+</body>
+</html>
