@@ -1,6 +1,6 @@
 // Destructive test reset. Fixed allowlist only: two IDrive buckets and three catalogue tables.
 const { S3Client, ListObjectsV2Command, DeleteObjectsCommand } = require('@aws-sdk/client-s3');
-const { getAdminClient, sendError, requireCreator, requireCreatorPassword, hasFreshPasskeyVerification, logSecurityEvent, readJsonBody } = require('../lib/creator-security');
+const { getAdminClient, sendError, requireCreator, hasFreshPasskeyVerification, hasFreshPasswordVerification, logSecurityEvent, readJsonBody } = require('../lib/creator-security');
 const E = { endpoint: process.env.IDRIVE_E2_ENDPOINT, region: process.env.IDRIVE_E2_REGION, accessKeyId: process.env.IDRIVE_E2_ACCESS_KEY_ID, secretAccessKey: process.env.IDRIVE_E2_SECRET_ACCESS_KEY, music: process.env.IDRIVE_E2_BUCKET_MUSIC, covers: process.env.IDRIVE_E2_BUCKET_COVERS };
 const MUSIC = 'vic-sound-music', COVERS = 'vic-sound-covers', TABLES = ['releases', 'songs', 'vic_test_songs'];
 const JOBS = 'creator_deletion_jobs', ITEMS = 'creator_deletion_items';
@@ -28,19 +28,24 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ success: true, action: 'preview', jobId: job.id, deletionStarted: false, scope: { idriveBuckets: [{ name: MUSIC, objectCount: music.keys.length }, { name: COVERS, objectCount: covers.keys.length }], supabaseTables: TABLES.map(t => ({ name: t, rowCount: counts[t].count, ok: true })) } });
     }
     if (body.action !== 'execute') return sendError(res, 400, 'VALIDATION', 'Unknown action.');
-    const pw = requireCreatorPassword(req, body); if (!pw.ok) return sendError(res, pw.status, pw.code, pw.message);
     if (body.confirmed !== true || !body.jobId) return sendError(res, 400, 'CONFIRMATION', 'A preview job and explicit confirmation are required.');
     const { data: job, error: jobError } = await admin.from(JOBS).select('id,user_id,operation,status,previewed_at').eq('id', body.jobId).maybeSingle();
     if (jobError || !job) return sendError(res, 404, 'JOB', 'Reset preview job not found.');
     if (job.user_id !== userId || job.operation !== 'test_reset') return sendError(res, 403, 'JOB', 'Reset job is not authorized.');
     if (job.status !== 'previewed' || !job.previewed_at) return sendError(res, 409, 'JOB', 'This preview is no longer executable. Create a new preview.');
-    if (!(await hasFreshPasskeyVerification(userId, 'test_reset'))) return sendError(res, 403, 'PASSKEY', 'Fresh device passkey verification for test reset is required.');
-    await updateJob(job.id, { status: 'executing', confirmed_at: new Date().toISOString(), password_verified_at: new Date().toISOString(), passkey_verified_at: new Date().toISOString() });
-    await logSecurityEvent(userId, 'reset_execute_started', 'started', { jobId: job.id });
+    const passkeyOK = await hasFreshPasskeyVerification(userId, 'test_reset');
+    const passwordOK = await hasFreshPasswordVerification(userId, 'test_reset');
+    if (!passkeyOK && !passwordOK) return sendError(res, 403, 'VERIFY', 'A fresh passkey OR Creator Access Password verification for this reset is required.');
+    const verificationMethod = passkeyOK ? 'passkey' : 'password';
+    const stamp = new Date().toISOString();
+    const auditPatch = { status: 'executing', confirmed_at: stamp };
+    if (verificationMethod === 'passkey') auditPatch.passkey_verified_at = stamp;
+    else auditPatch.password_verified_at = stamp;
+    await updateJob(job.id, auditPatch);
+    await logSecurityEvent(userId, 'reset_execute_started', 'started', { jobId: job.id, verificationMethod });
     const storage = {};
     for (const bucket of [MUSIC, COVERS]) {
       const listed = await listKeys(bucket); if (!listed.ok) throw new Error('Could not list ' + bucket);
-      // Write audit records before deletion. Correct schema values are storage_object/idrive_e2.
       for (let i = 0; i < listed.keys.length; i += 500) {
         const rows = listed.keys.slice(i, i + 500).map(key => ({ job_id: job.id, resource_type: 'storage_object', resource_id: key, storage_provider: 'idrive_e2', storage_bucket: bucket, object_key: key, status: 'pending', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }));
         if (rows.length) { const { error } = await admin.from(ITEMS).insert(rows); if (error) throw new Error('Could not record storage deletion audit.'); }
@@ -53,7 +58,6 @@ module.exports = async function handler(req, res) {
     const database = {};
     for (const table of TABLES) {
       const before = await countRows(table); if (!before.ok) throw new Error('Could not count ' + table + ' before deletion');
-      // Primary-key IDs are non-null. This works for UUID and bigint columns.
       const { error } = await admin.from(table).delete().not('id', 'is', null);
       if (error) throw new Error('Delete failed for ' + table);
       const after = await countRows(table); if (!after.ok || after.count !== 0) throw new Error('Could not verify ' + table + ' is empty');
@@ -61,8 +65,8 @@ module.exports = async function handler(req, res) {
     }
     const finished = new Date().toISOString();
     await updateJob(job.id, { status: 'completed', deleted_at: finished });
-    await logSecurityEvent(userId, 'reset_executed', 'success', { jobId: job.id, storage, database });
-    return res.status(200).json({ success: true, action: 'execute', jobId: job.id, storage, database, completedAt: finished });
+    await logSecurityEvent(userId, 'reset_executed', 'success', { jobId: job.id, verificationMethod, storage, database });
+    return res.status(200).json({ success: true, action: 'execute', jobId: job.id, verificationMethod, storage, database, completedAt: finished });
   } catch (e) {
     console.error('creator-reset:', e.name || 'Error');
     if (body.jobId) { try { await updateJob(body.jobId, { status: 'failed', error_detail: { message: 'Reset stopped. Check storage, database, and audit records before retrying.' } }); } catch (_) {} }
