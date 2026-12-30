@@ -25,9 +25,11 @@ module.exports = async function handler(req, res) {
       const { requireEmailSession } = require('../lib/creator-security');
       const pre = await requireEmailSession(req);
       if (!pre.ok) return sendError(res, pre.status, pre.code, pre.message);
+      if (body.purpose !== undefined && body.purpose !== 'test_reset') return sendError(res, 400, 'VALIDATION', 'Invalid password verification purpose.');
       const pw = requireCreatorPassword(req, body);
-      if (!pw.ok) { await logSecurityEvent(pre.user.id, 'password_verify', 'failure', {}); return sendError(res, pw.status, pw.code, pw.message); }
-      await logSecurityEvent(pre.user.id, 'password_verify', 'success', {});
+      const detail = body.purpose === 'test_reset' ? { purpose: 'test_reset' } : {};
+      if (!pw.ok) { await logSecurityEvent(pre.user.id, 'password_verify', 'failure', detail); return sendError(res, pw.status, pw.code, pw.message); }
+      await logSecurityEvent(pre.user.id, 'password_verify', 'success', detail);
       return res.status(200).json({ success: true, token: issueSession('verified') });
     }
     const auth = await requireCreator(req);
