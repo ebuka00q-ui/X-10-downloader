@@ -112,7 +112,7 @@ async function passwordVerify(forDeletion=false){
  const field=forDeletion?'deletePassword':'creatorPassword',pw=$(field).value;
  if(!pw){status(forDeletion?'freshStatus':'verifyStatus','Enter the Creator Access Password.','bad');log('WARNING','PASSWORD','PASSWORD_VERIFY','BLOCKED','Password field was empty.');return false}
  status(forDeletion?'freshStatus':'verifyStatus','Verifying Creator Access Password…');
- const r=await call('/api/creator-security',{action:'password-verify',creatorPassword:pw});
+ const r=await call('/api/creator-security',{action:'password-verify',creatorPassword:pw,...(forDeletion?{purpose:'test_reset'}:{})});
  $(field).value='';
  if(!r.ok){status(forDeletion?'freshStatus':'verifyStatus',safeError(r.data,'Password verification failed.'),'bad');log('ERROR','PASSWORD','PASSWORD_VERIFY','FAILED',`http=${r.status}`);return false}
  token=r.data.token;
@@ -180,10 +180,7 @@ async function executeDelete(){
  if(!confirm('Final confirmation: delete every object in both approved IDrive buckets and every row in the three listed catalogue tables?'))return;
  status('deleteStatus','Deletion started. Keep this page open.');$('deleteBtn').disabled=true;
  const body={action:'execute',jobId:previewJob,confirmed:true};
- // Existing server endpoint currently requires BOTH a fresh passkey event AND Creator Access Password.
- // Do not send a password unless the user selected the password method; backend must be updated
- // to accept either method before password-only deletion can work.
- if(passwordFresh)body.creatorPassword=$('deletePassword').value;
+// Server checks for one recent successful verification event: passkey OR password.
  $('deletePassword').value='';
  log('INFO','RESET','EXECUTION','STARTED',`job_id=${previewJob}; verification_method=${verificationMethod}`);
  const r=await call('/api/creator-reset',body);
