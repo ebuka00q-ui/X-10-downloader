@@ -1,26 +1,212 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>VIC-SOUND Creator Security</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VIC-SOUND Creator Security</title>
 <style>
-:root{--bg:#0b0d10;--panel:#161a20;--line:#2c3540;--muted:#9aa6b2;--green:#39ff14;--red:#ff6262;--yellow:#ffd166;color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8edf2;font:16px/1.45 system-ui,sans-serif;padding:12px 12px 40px}main{max-width:820px;margin:auto}h1{color:var(--green);font-size:1.2rem}h2{font-size:.95rem;color:var(--green);margin:0 0 8px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;margin:12px 0}label{display:block;color:var(--muted);font-size:.85rem;margin:10px 0 4px}input{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:#0f1419;color:white;font:inherit}button{width:100%;min-height:46px;margin-top:9px;padding:11px;border:1px solid var(--green);border-radius:9px;background:var(--green);color:#001500;font-weight:800;font:inherit;cursor:pointer}button.alt{background:transparent;color:white;border-color:var(--line)}button.danger{background:#8b1e1e;color:white;border-color:#8b1e1e}button:disabled{opacity:.4}.hint{color:var(--muted);font-size:.82rem}.status{padding:9px;margin-top:9px;border:1px solid var(--line);border-radius:8px;background:#0f1419;font-weight:700;font-size:.86rem}.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--yellow)}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;font:12px/1.6 ui-monospace,monospace}.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}#log{white-space:pre-wrap;max-height:300px;overflow:auto;font:12px/1.5 monospace;color:var(--muted)}.hidden{display:none!important}
-</style></head><body><main><h1>VIC-SOUND Creator Security</h1>
-<section class="card" id="login"><h2>1 · Confirm Creator email</h2><p class="hint">Enter the approved Creator email. This confirms your identity but does not unlock the dashboard.</p><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="Creator email"><button id="emailBtn">Confirm email</button><div id="emailStatus" class="status">Waiting for email confirmation.</div></section>
-<section class="card hidden" id="verify"><h2>2 · Verify this device</h2><p class="hint">Use your device passkey. Android may ask for fingerprint, face, or your screen-lock PIN. If passkey verification is unavailable, use the Creator Access Password.</p><button id="passkeyBtn">Verify with device passkey</button><label for="creatorPassword">Creator Access Password</label><input id="creatorPassword" type="password" autocomplete="current-password"><button class="alt" id="passwordBtn">Verify with Creator password</button><button class="alt" id="registerBtn">Register a passkey on this device</button><div id="verifyStatus" class="status">Dashboard remains locked until verification succeeds.</div></section>
-<section class="card hidden" id="dashboard"><h2>3 · Creator dashboard</h2><button class="alt" id="statusBtn">Check connections</button><div id="status" class="status">Not checked.</div><button class="alt" id="statsBtn">Refresh statistics</button><dl id="stats" class="kv"></dl><div id="statsStatus" class="status">Not loaded.</div></section>
-<section class="card hidden" id="preview"><h2>4 · Reset preview</h2><p class="hint">Preview only. Nothing is deleted by this step.</p><button class="alt" id="previewBtn">Show reset preview</button><dl id="scope" class="kv"></dl><div id="previewStatus" class="status">Not previewed.</div></section>
-<section class="card hidden" id="delete"><h2>5 · Confirm test reset</h2><p class="hint">This removes every object in IDrive E2 buckets vic-sound-music and vic-sound-covers, and every row in releases, songs and vic_test_songs. It does not delete your Creator identity or Supabase Storage buckets.</p><label><input id="confirm" type="checkbox" style="width:auto"> I understand this is destructive.</label><label for="deletePassword">Creator Access Password</label><input id="deletePassword" type="password" autocomplete="off"><button class="alt" id="freshBtn">Fresh passkey verification for test reset</button><div id="freshStatus" class="status">Not verified.</div><button class="danger" id="deleteBtn" disabled>Delete All</button><div id="deleteStatus" class="status">Not executed.</div></section>
-<section class="card hidden" id="logs"><h2>Technical log</h2><div id="log"></div><button class="alt" id="logoutBtn">Lock dashboard</button></section></main>
+:root{--bg:#0b0d10;--panel:#161a20;--line:#2c3540;--muted:#9aa6b2;--green:#39ff14;--red:#ff6262;--yellow:#ffd166;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8edf2;font:15px/1.5 system-ui,sans-serif;padding:12px 12px 40px}
+main{max-width:820px;margin:auto}h1{color:var(--green);font-size:1.2rem}h2{font-size:.96rem;color:var(--green);margin:0 0 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;margin:12px 0}
+label{display:block;color:var(--muted);font-size:.85rem;margin:10px 0 4px}
+input{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:#0f1419;color:white;font:inherit}
+button{width:100%;min-height:46px;margin-top:9px;padding:11px;border:1px solid var(--green);border-radius:9px;background:var(--green);color:#001500;font-weight:800;font:inherit;cursor:pointer}
+button.alt{background:transparent;color:white;border-color:var(--line)}button.danger{background:#8b1e1e;color:white;border-color:#8b1e1e}
+button:disabled{opacity:.4;cursor:not-allowed}.hint{color:var(--muted);font-size:.82rem}.status{padding:9px;margin-top:9px;border:1px solid var(--line);border-radius:8px;background:#0f1419;font-weight:650;font-size:.86rem}
+.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--yellow)}.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;font:12px/1.6 ui-monospace,monospace}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}#log{white-space:pre-wrap;max-height:360px;overflow:auto;font:11px/1.55 ui-monospace,monospace;color:#c0cad4}
+.hidden{display:none!important}.step{border-left:3px solid var(--line);padding-left:10px;margin:10px 0}.small{font-size:.76rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>VIC-SOUND Creator Security</h1>
+<section class="card" id="login">
+<h2>1 · Confirm Creator email</h2>
+<p class="hint">Enter the approved Creator email. Email confirmation alone does not unlock the dashboard.</p>
+<label for="email">Approved Creator email</label><input id="email" type="email" autocomplete="username" placeholder="Creator email">
+<button id="emailBtn">Confirm email</button><div id="emailStatus" class="status">Waiting for email confirmation.</div>
+</section>
+
+<section class="card hidden" id="verify">
+<h2>2 · Verify your identity</h2>
+<p class="hint">Passkey is always tried first. Your phone/browser controls whether it uses fingerprint, face unlock, or device PIN. VIC-SOUND never reads biometric data.</p>
+<button id="passkeyBtn">1. Verify with fingerprint / device passkey</button>
+<div id="passkeyStatus" class="status">Passkey has not been attempted.</div>
+<div class="step">
+<p class="hint">Use the password only if the device passkey does not work or is unavailable.</p>
+<label for="creatorPassword">Creator Access Password</label><input id="creatorPassword" type="password" autocomplete="current-password">
+<button class="alt" id="passwordBtn">2. Use Creator Access Password instead</button>
+</div>
+<button class="alt" id="registerBtn">Register a passkey on this device</button>
+<div id="verifyStatus" class="status">Dashboard remains locked until one verification method succeeds.</div>
+</section>
+
+<section class="card hidden" id="dashboard">
+<h2>3 · Creator dashboard</h2>
+<button class="alt" id="statusBtn">Check connections</button><div id="status" class="status">Not checked.</div>
+<button class="alt" id="statsBtn">Refresh statistics</button><dl id="stats" class="kv"></dl><div id="statsStatus" class="status">Not loaded.</div>
+</section>
+
+<section class="card hidden" id="delete">
+<h2>4 · Guided secure deletion</h2>
+<p class="hint">Follow the steps in order. Preview does not delete anything. The approved scope is limited to the two named IDrive buckets and three named catalogue tables.</p>
+<div class="step"><b>Step A — Preview</b><p class="hint">Count the objects and rows before deletion.</p>
+<button class="alt" id="previewBtn">Preview what will be deleted</button><dl id="scope" class="kv"></dl><div id="previewStatus" class="status">Not previewed.</div></div>
+<div class="step"><b>Step B — Confirm you understand</b>
+<label><input id="confirm" type="checkbox" style="width:auto"> I reviewed the preview and understand this is destructive.</label></div>
+<div class="step"><b>Step C — Verify again (passkey first)</b>
+<p class="hint">A fresh device passkey check is requested first. If it cannot be completed, you may use the Creator Access Password instead. Only one method is intended to be needed.</p>
+<button class="alt" id="freshBtn">1. Verify with device passkey</button><div id="freshStatus" class="status">Fresh verification not completed.</div>
+<label for="deletePassword">Creator Access Password (fallback only)</label><input id="deletePassword" type="password" autocomplete="off">
+<button class="alt" id="deletePasswordBtn">2. Use password instead</button>
+</div>
+<div class="step"><b>Step D — Delete and verify</b>
+<button class="danger" id="deleteBtn" disabled>Delete All in approved scope</button><div id="deleteStatus" class="status">Not executed.</div></div>
+</section>
+
+<section class="card hidden" id="logs">
+<h2>Technical audit log</h2>
+<p class="hint">Includes email confirmation, authentication attempts, API requests, preview, deletion progress and final verification. Secrets, passwords, session tokens and biometric data are never written here.</p>
+<div id="log" aria-live="polite"></div>
+<button class="alt" id="copyLogBtn">Copy complete technical log</button>
+<button class="alt" id="clearLogBtn">Clear visible log</button>
+<button class="alt" id="logoutBtn">Lock dashboard</button>
+<div id="copyStatus" class="small" role="status"></div>
+</section>
+</main>
 <script>
-(()=>{'use strict';let token=null,previewJob=null,fresh=false;const $=id=>document.getElementById(id);const log=(s)=>{$('log').textContent+='['+new Date().toISOString()+'] '+s+'\n'};function status(id,msg,cls=''){const e=$(id);e.textContent=msg;e.className='status '+cls}function show(id,on){$(id).classList.toggle('hidden',!on)}async function call(path,body,auth=true){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(auth&&token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});let data={};try{data=await r.json()}catch{}return {ok:r.ok,data,status:r.status}}
-function b64in(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}function b64out(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
-function showDashboard(){show('verify',false);['dashboard','preview','delete','logs'].forEach(x=>show(x,true));status('verifyStatus','Creator verification successful.','ok');log('Verified Creator session established.');loadStats()}
-async function emailCheck(){const email=$('email').value.trim();if(!email){status('emailStatus','Enter the approved email.','bad');return}status('emailStatus','Checking approved Creator account…');const r=await call('/api/creator-security',{action:'email-check',email},false);if(!r.ok){status('emailStatus',r.data.error||'Email confirmation failed.','bad');return}token=r.data.token;status('emailStatus','Configuration confirmed. Now verify this device.','ok');show('verify',true);log('Email confirmed; dashboard still locked.')}
-async function passwordVerify(){const pw=$('creatorPassword').value;if(!pw){status('verifyStatus','Enter the Creator Access Password.','bad');return}status('verifyStatus','Checking Creator password…');const r=await call('/api/creator-security',{action:'password-verify',creatorPassword:pw});$('creatorPassword').value='';if(!r.ok){status('verifyStatus',r.data.error||'Password verification failed.','bad');return}token=r.data.token;showDashboard()}
-async function passkey(purpose){status('verifyStatus','Preparing device verification…');const o=await call('/api/creator-passkey',{action:'authentication-options',purpose});if(!o.ok){status('verifyStatus',o.data.error||'Passkey unavailable.','bad');return false}try{const x=o.data.options;const cred=await navigator.credentials.get({publicKey:{challenge:b64in(x.challenge),rpId:x.rpId,timeout:x.timeout,userVerification:'required',allowCredentials:(x.allowCredentials||[]).map(c=>({type:'public-key',id:b64in(c.id),transports:c.transports}))}});const a=cred.response;const response={id:cred.id,rawId:b64out(cred.rawId),type:cred.type,response:{clientDataJSON:b64out(a.clientDataJSON),authenticatorData:b64out(a.authenticatorData),signature:b64out(a.signature),userHandle:a.userHandle?b64out(a.userHandle):null}};const v=await call('/api/creator-passkey',{action:'authentication-verify',purpose,response});if(!v.ok){status('verifyStatus',v.data.error||'Passkey verification failed.','bad');return false}token=v.data.token;return true}catch(e){status('verifyStatus',(e.name||'Error')+': '+(e.message||'Passkey cancelled or unavailable.'),'bad');return false}}
-async function register(){const pw=$('creatorPassword').value;if(!pw){status('verifyStatus','Enter Creator Access Password to register a passkey.','bad');return}status('verifyStatus','Preparing passkey registration…');const o=await call('/api/creator-passkey',{action:'registration-options',creatorPassword:pw});if(!o.ok){status('verifyStatus',o.data.error||'Could not prepare registration.','bad');return}try{const x=o.data.options;const cred=await navigator.credentials.create({publicKey:{challenge:b64in(x.challenge),rp:x.rp,user:{id:b64in(x.user.id),name:x.user.name,displayName:x.user.displayName},pubKeyCredParams:x.pubKeyCredParams,timeout:x.timeout,attestation:x.attestation,authenticatorSelection:x.authenticatorSelection,excludeCredentials:(x.excludeCredentials||[]).map(c=>({type:'public-key',id:b64in(c.id),transports:c.transports}))}});const a=cred.response;const response={id:cred.id,rawId:b64out(cred.rawId),type:cred.type,response:{clientDataJSON:b64out(a.clientDataJSON),attestationObject:b64out(a.attestationObject),transports:a.getTransports?a.getTransports():[]}};const v=await call('/api/creator-passkey',{action:'registration-verify',creatorPassword:pw,response});$('creatorPassword').value='';if(!v.ok){status('verifyStatus',v.data.error||'Passkey registration failed.','bad');return}status('verifyStatus','Passkey registered. Now tap Verify with device passkey.','ok')}catch(e){status('verifyStatus',(e.name||'Error')+': '+(e.message||'Registration cancelled.'),'bad')}}
-async function loadStats(){const r=await call('/api/creator-security',{action:'stats'});if(!r.ok){status('statsStatus',r.data.error||'Statistics failed.','bad');return}const d=r.data,el=$('stats');el.innerHTML='';const add=(k,v)=>{const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;el.append(a,b)};add('Music objects',d.musicBucket.objectCount);add('Music bytes',d.musicBucket.totalBytes);add('Cover objects',d.coversBucket.objectCount);add('Cover bytes',d.coversBucket.totalBytes);for(const t of ['releases','songs','vic_test_songs'])add(t+' rows',d.database[t].count);status('statsStatus','Statistics loaded.','ok')}
-$('emailBtn').onclick=emailCheck;$('passwordBtn').onclick=passwordVerify;$('registerBtn').onclick=register;$('passkeyBtn').onclick=async()=>{if(await passkey('authenticate'))showDashboard()};$('statusBtn').onclick=async()=>{const r=await call('/api/creator-security',{action:'status'});status('status',r.ok?'Connection check complete. Supabase: '+r.data.supabase.ok+', music: '+r.data.idrive.music.ok+', covers: '+r.data.idrive.covers.ok:(r.data.error||'Check failed.'),r.ok?'ok':'bad')};$('statsBtn').onclick=loadStats;
-$('previewBtn').onclick=async()=>{status('previewStatus','Loading preview…');const r=await call('/api/creator-reset',{action:'preview'});if(!r.ok){status('previewStatus',r.data.error||'Preview failed.','bad');return}previewJob=r.data.jobId;fresh=false;$('confirm').checked=false;$('deletePassword').value='';$('freshStatus').textContent='Not verified.';const el=$('scope');el.innerHTML='';const add=(k,v)=>{const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;el.append(a,b)};r.data.scope.idriveBuckets.forEach(x=>add(x.name,x.objectCount+' objects'));r.data.scope.supabaseTables.forEach(x=>add(x.name,x.rowCount+' rows'));status('previewStatus','Preview complete. Nothing deleted.','ok');$('deleteBtn').disabled=true};function updateDelete(){ $('deleteBtn').disabled=!(previewJob&&fresh&&$('confirm').checked&&$('deletePassword').value.length>0)}$('freshBtn').onclick=async()=>{status('freshStatus','Requesting passkey…');const ok=await passkey('test_reset');fresh=ok;status('freshStatus',ok?'Fresh passkey verified for test reset.':'Passkey verification failed.',ok?'ok':'bad');updateDelete()};$('confirm').onchange=updateDelete;$('deletePassword').oninput=updateDelete;$('deleteBtn').onclick=async()=>{if(!confirm('Final confirmation: delete all objects in both approved IDrive buckets and all rows in the three listed catalogue tables?'))return;status('deleteStatus','Executing reset…');$('deleteBtn').disabled=true;const r=await call('/api/creator-reset',{action:'execute',jobId:previewJob,confirmed:true,creatorPassword:$('deletePassword').value});$('deletePassword').value='';if(!r.ok){status('deleteStatus',r.data.error||'Reset failed.','bad');log('Reset failed: '+(r.data.error||r.status));fresh=false;updateDelete();return}status('deleteStatus','Reset completed and verified.','ok');log('Reset completed: '+r.data.jobId);previewJob=null;fresh=false;loadStats()};$('logoutBtn').onclick=()=>{token=null;previewJob=null;fresh=false;['verify','dashboard','preview','delete','logs'].forEach(x=>show(x,false));show('login',true);status('emailStatus','Locked. Confirm email to begin again.');log('Dashboard locked.')};
-})();
-</script>
-</body>
-</html>
+(()=>{'use strict';
+let token=null,previewJob=null,verificationMethod=null,passkeyFresh=false,passwordFresh=false,logLines=[];
+const $=id=>document.getElementById(id);
+const iso=()=>new Date().toISOString();
+function log(level,component,event,result,details){
+ const line=`${iso()} | ${level} | ${component} | ${event} | ${result} | ${String(details||'').replace(/[\\r\\n]+/g,' ')}`;
+ logLines.push(line);$('log').textContent=logLines.join('\n');$('log').scrollTop=$('log').scrollHeight;
+}
+function status(id,msg,cls=''){const e=$(id);e.textContent=msg;e.className='status '+cls}
+function show(id,on){$(id).classList.toggle('hidden',!on)}
+function safeError(data,fallback){return data&&typeof data.error==='string'?data.error:fallback}
+async function call(path,body,auth=true){
+ const started=Date.now();log('INFO','HTTP','REQUEST','STARTED',`${path} action=${body.action||'unknown'}`);
+ try{
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(auth&&token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),cache:'no-store'});
+  let data={};try{data=await r.json()}catch(_){}
+  log(r.ok?'SUCCESS':'ERROR','HTTP','RESPONSE',r.ok?'SUCCESS':'FAILED',`${path} status=${r.status} duration_ms=${Date.now()-started} code=${data.code||'none'}`);
+  return {ok:r.ok,data,status:r.status};
+ }catch(e){log('ERROR','HTTP','NETWORK','FAILED',`${path} ${e.name||'Error'}: ${e.message||'Network request failed'}`);return {ok:false,data:{error:'Network request failed. Check connection and server logs.'},status:0};}
+}
+function b64in(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+function b64out(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function showDashboard(method){verificationMethod=method;show('verify',false);['dashboard','delete','logs'].forEach(x=>show(x,true));status('verifyStatus',`Verified with ${method}.`,'ok');log('SUCCESS','SESSION','CREATOR_SESSION','ESTABLISHED',`verification_method=${method}`);loadStats()}
+async function emailCheck(){
+ const email=$('email').value.trim();if(!email){status('emailStatus','Enter the approved email.','bad');log('WARNING','EMAIL','EMAIL_CHECK','BLOCKED','No email entered.');return}
+ status('emailStatus','Checking approved Creator account…');
+ const r=await call('/api/creator-security',{action:'email-check',email},false);
+ if(!r.ok){status('emailStatus',safeError(r.data,'Email confirmation failed.'),'bad');log('ERROR','EMAIL','EMAIL_CHECK','FAILED',`http=${r.status}`);return}
+ token=r.data.token;status('emailStatus','Email confirmed. Now verify your device.','ok');show('verify',true);
+ log('SUCCESS','EMAIL','EMAIL_CHECK','CONFIRMED','Approved Creator email confirmed; dashboard remains locked.');
+}
+async function passwordVerify(forDeletion=false){
+ const field=forDeletion?'deletePassword':'creatorPassword',pw=$(field).value;
+ if(!pw){status(forDeletion?'freshStatus':'verifyStatus','Enter the Creator Access Password.','bad');log('WARNING','PASSWORD','PASSWORD_VERIFY','BLOCKED','Password field was empty.');return false}
+ status(forDeletion?'freshStatus':'verifyStatus','Verifying Creator Access Password…');
+ const r=await call('/api/creator-security',{action:'password-verify',creatorPassword:pw});
+ $(field).value='';
+ if(!r.ok){status(forDeletion?'freshStatus':'verifyStatus',safeError(r.data,'Password verification failed.'),'bad');log('ERROR','PASSWORD','PASSWORD_VERIFY','FAILED',`http=${r.status}`);return false}
+ token=r.data.token;
+ log('SUCCESS','PASSWORD','PASSWORD_VERIFY','SUCCESS',forDeletion?'Fresh deletion password verification succeeded.':'Dashboard password verification succeeded.');
+ if(forDeletion){passwordFresh=true;passkeyFresh=false;verificationMethod='password';status('freshStatus','Password accepted as the alternative verification method.','ok');updateDelete();return true}
+ showDashboard('password');return true;
+}
+async function passkey(purpose,forDeletion=false){
+ const target=forDeletion?'freshStatus':'passkeyStatus';status(target,'Contacting server for passkey challenge…');
+ if(!window.PublicKeyCredential||!navigator.credentials){status(target,'This browser does not support device passkeys. You may use the password alternative.','bad');log('WARNING','PASSKEY','CAPABILITY_CHECK','UNAVAILABLE','WebAuthn API unavailable.');return false}
+ const o=await call('/api/creator-passkey',{action:'authentication-options',purpose});
+ if(!o.ok){status(target,safeError(o.data,'Passkey challenge could not be prepared.'),'bad');log('ERROR','PASSKEY','OPTIONS','FAILED',`http=${o.status} code=${o.data.code||'none'}`);return false}
+ try{
+  const x=o.data.options;
+  const cred=await navigator.credentials.get({publicKey:{challenge:b64in(x.challenge),rpId:x.rpId,timeout:x.timeout,userVerification:'required',allowCredentials:(x.allowCredentials||[]).map(c=>({type:'public-key',id:b64in(c.id),transports:c.transports}))}});
+  if(!cred)throw new Error('No credential returned by browser.');
+  const a=cred.response,response={id:cred.id,rawId:b64out(cred.rawId),type:cred.type,response:{clientDataJSON:b64out(a.clientDataJSON),authenticatorData:b64out(a.authenticatorData),signature:b64out(a.signature),userHandle:a.userHandle?b64out(a.userHandle):null}};
+  const v=await call('/api/creator-passkey',{action:'authentication-verify',purpose,response});
+  if(!v.ok){status(target,safeError(v.data,'Passkey verification failed.'),'bad');log('ERROR','PASSKEY','AUTHENTICATION','FAILED',`http=${v.status} code=${v.data.code||'none'}`);return false}
+  token=v.data.token;log('SUCCESS','PASSKEY','AUTHENTICATION','VERIFIED',`purpose=${purpose}; biometric data was not accessed by VIC-SOUND.`);
+  status(target,'Device passkey verified successfully.','ok');
+  if(forDeletion){passkeyFresh=true;passwordFresh=false;verificationMethod='passkey';updateDelete();return true}
+  showDashboard('passkey');return true;
+ }catch(e){
+  const cancelled=e&&e.name==='NotAllowedError';
+  status(target,cancelled?'Passkey prompt was cancelled or not completed. You may now use the password alternative.':`${e.name||'Error'}: ${e.message||'Passkey unavailable.'}`,'bad');
+  log(cancelled?'WARNING':'ERROR','PASSKEY','BROWSER_PROMPT',cancelled?'CANCELLED':'FAILED',`${e.name||'Error'}: ${e.message||'Passkey unavailable.'}`);
+  return false;
+ }
+}
+async function register(){
+ const pw=$('creatorPassword').value;if(!pw){status('verifyStatus','Enter Creator Access Password to register a passkey.','bad');return}
+ status('verifyStatus','Preparing passkey registration…');
+ const o=await call('/api/creator-passkey',{action:'registration-options',creatorPassword:pw});
+ if(!o.ok){status('verifyStatus',safeError(o.data,'Could not prepare registration.'),'bad');log('ERROR','PASSKEY','REGISTRATION_OPTIONS','FAILED',`http=${o.status}`);return}
+ try{
+  const x=o.data.options,cred=await navigator.credentials.create({publicKey:{challenge:b64in(x.challenge),rpId:x.rp.id,user:{id:b64in(x.user.id),name:x.user.name,displayName:x.user.displayName},pubKeyCredParams:x.pubKeyCredParams,timeout:x.timeout,attestation:x.attestation,authenticatorSelection:x.authenticatorSelection,excludeCredentials:(x.excludeCredentials||[]).map(c=>({type:'public-key',id:b64in(c.id),transports:c.transports}))}});
+  const a=cred.response,response={id:cred.id,rawId:b64out(cred.rawId),type:cred.type,response:{clientDataJSON:b64out(a.clientDataJSON),attestationObject:b64out(a.attestationObject),transports:a.getTransports?a.getTransports():[]}};
+  const v=await call('/api/creator-passkey',{action:'registration-verify',creatorPassword:pw,response});$('creatorPassword').value='';
+  if(!v.ok){status('verifyStatus',safeError(v.data,'Passkey registration failed.'),'bad');log('ERROR','PASSKEY','REGISTRATION_VERIFY','FAILED',`http=${v.status}`);return}
+  status('verifyStatus','Passkey registered. Try device passkey first next time.','ok');log('SUCCESS','PASSKEY','REGISTRATION','SUCCESS','A device passkey was registered; biometric templates remain with the device.');
+ }catch(e){status('verifyStatus',`${e.name||'Error'}: ${e.message||'Registration cancelled.'}`,'bad');log('WARNING','PASSKEY','REGISTRATION','CANCELLED',e.name||'Browser cancellation');}
+}
+async function loadStats(){
+ const r=await call('/api/creator-security',{action:'stats'});
+ if(!r.ok){status('statsStatus',safeError(r.data,'Statistics failed.'),'bad');log('ERROR','DATABASE','STATISTICS','FAILED',`http=${r.status}`);return}
+ const d=r.data,el=$('stats');el.innerHTML='';
+ const add=(k,v)=>{const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=String(v);el.append(a,b)};
+ add('Music objects',d.musicBucket.objectCount);add('Music bytes',d.musicBucket.totalBytes);add('Cover objects',d.coversBucket.objectCount);add('Cover bytes',d.coversBucket.totalBytes);
+ for(const t of ['releases','songs','vic_test_songs'])add(t+' rows',d.database[t].count);
+ status('statsStatus','Statistics loaded.','ok');log('SUCCESS','DATABASE','STATISTICS','LOADED','Storage and catalogue counts retrieved.');
+}
+function updateDelete(){ $('deleteBtn').disabled=!(previewJob&&$('confirm').checked&&(passkeyFresh||passwordFresh));}
+async function preview(){
+ status('previewStatus','Reading approved buckets and tables…');log('INFO','RESET','PREVIEW','STARTED','No deletion will occur during preview.');
+ const r=await call('/api/creator-reset',{action:'preview'});
+ if(!r.ok){status('previewStatus',safeError(r.data,'Preview failed.'),'bad');log('ERROR','RESET','PREVIEW','FAILED',`http=${r.status} code=${r.data.code||'none'}`);return}
+ previewJob=r.data.jobId;passkeyFresh=false;passwordFresh=false;$('confirm').checked=false;$('deletePassword').value='';status('freshStatus','Fresh verification not completed.','');updateDelete();
+ const el=$('scope');el.innerHTML='';const add=(k,v)=>{const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=String(v);el.append(a,b)};
+ r.data.scope.idriveBuckets.forEach(x=>add(x.name,`${x.objectCount} objects`));r.data.scope.supabaseTables.forEach(x=>add(x.name,`${x.rowCount} rows`));
+ status('previewStatus','Preview complete. Nothing has been deleted.','ok');log('SUCCESS','RESET','PREVIEW','COMPLETE',`job_id=${previewJob}; storage and database counts displayed.`);updateDelete();
+}
+async function executeDelete(){
+ if(!previewJob||!$('confirm').checked||(!passkeyFresh&&!passwordFresh)){status('deleteStatus','Complete the preview, confirmation and one verification method first.','bad');return}
+ if(!confirm('Final confirmation: delete every object in both approved IDrive buckets and every row in the three listed catalogue tables?'))return;
+ status('deleteStatus','Deletion started. Keep this page open.');$('deleteBtn').disabled=true;
+ const body={action:'execute',jobId:previewJob,confirmed:true};
+ // Existing server endpoint currently requires BOTH a fresh passkey event AND Creator Access Password.
+ // Do not send a password unless the user selected the password method; backend must be updated
+ // to accept either method before password-only deletion can work.
+ if(passwordFresh)body.creatorPassword=$('deletePassword').value;
+ $('deletePassword').value='';
+ log('INFO','RESET','EXECUTION','STARTED',`job_id=${previewJob}; verification_method=${verificationMethod}`);
+ const r=await call('/api/creator-reset',body);
+ if(!r.ok){
+  status('deleteStatus',safeError(r.data,'Deletion failed. No success is assumed.'),'bad');
+  log('ERROR','RESET','EXECUTION','FAILED',`http=${r.status} code=${r.data.code||'none'}; server may have stopped before or during deletion.`);
+  passkeyFresh=false;passwordFresh=false;updateDelete();return;
+ }
+ status('deleteStatus','Deletion completed. Server reported verified empty storage and tables.','ok');
+ for(const [bucket,v] of Object.entries(r.data.storage||{}))log('SUCCESS','IDRIVE','BUCKET_DELETE','VERIFIED',`${bucket}: deleted=${v.deleted}; verified_empty=${v.verifiedEmpty}`);
+ for(const [table,v] of Object.entries(r.data.database||{}))log('SUCCESS','SUPABASE','TABLE_DELETE','VERIFIED',`${table}: deleted=${v.deleted}; verified_empty=${v.verifiedEmpty}`);
+ log('SUCCESS','RESET','EXECUTION','COMPLETED',`job_id=${r.data.jobId}; completed_at=${r.data.completedAt}`);
+ previewJob=null;passkeyFresh=false;passwordFresh=false;loadStats();
+}
+$('emailBtn').onclick=emailCheck;
+$('passkeyBtn').onclick=()=>passkey('authenticate',false);
+$('passwordBtn').onclick=()=>passwordVerify(false);
+$('registerBtn').onclick=register;
+$('statusBtn').onclick=async()=>{const r=await call('/api/creator-security',{action:'status'});status('status',r.ok?`Connections checked. Supabase: ${r.data.supabase.ok}; music: ${r.data.idrive.music.ok}; covers: ${r.data.idrive.covers.ok}`:safeError(r.data,'Connection check failed.'),r.ok?'ok':'bad');log(r.ok?'SUCCESS':'ERROR','SYSTEM','CONNECTION_CHECK',r.ok?'COMPLETE':'FAILED',`http=${r.status}`)};
+$('statsBtn').onclick=loadStats;$('previewBtn').onclick=preview;
+$('freshBtn').onclick=()=>passkey('test_reset',true);
+$('deletePasswordBtn').onclick=()=>passwordVerify(true);
+$('confirm').onchange=updateDelete;$('deleteBtn').onclick=executeDelete;
+$('copyLogBtn').onclick=async()=>{const content=logLines.join('\n')||'No technical events recorded.';try{await navigator.clipboard.writeText(content);$('copyStatus').textContent=`Copied ${logLines.length} log entries.`;log('SUCCESS','AUDIT_LOG','COPY','SUCCESS','Complete log copied.');}catch(e){$('copyStatus').textContent='Clipboard access was blocked. Select and copy the log text manually.';log('WARNING','AUDIT_LOG','COPY','FAILED',e.name||'Clipboard unavailable');}};
+$('clearLogBtn').onclick=()=>{logLines=[];$('log').textContent='';$('copyStatus').textContent='Visible log cleared. This does not erase server-side security audit records.';};
+$('logoutBtn').onclick=()=>{token=null;previewJob=null;passkeyFresh=false;passwordFresh=false;verificationMethod=null;['verify','dashboard','delete','logs'].forEach(x=>show(x,false));show('login',true);statu
