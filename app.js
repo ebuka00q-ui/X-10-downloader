@@ -2555,4 +2555,127 @@ renderLatest = async function(){
     if(p.complete)action='<span class="release-action">✓ Completed</span>';
     else if(p.active)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">Ⅱ Pause</button><small class="download-progress-label">${p.percent}% · ${p.done}/${p.totalSongs} tracks</small>`;
     else if(p.paused)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">▶ Resume</button><small class="download-progress-label">Paused · ${p.percent}%</small>`;
-    else if(p.failed)action=`<button class="release-action" data-release-d
+    else if(p.failed)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">↻ Retry</button><small class="download-progress-label">Download stopped. Tap to retry.</small>`;
+    else action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">⇩ Download</button>`;
+    cards.push(`<article class="release-card"><img class="release-cover" src="${escapeHTML(release.cover_url||VIC_DEFAULT_COVER)}" alt=""><div class="release-info"><h3>${escapeHTML(release.title||'Untitled release')}</h3><p>${escapeHTML(release.release_type||'Release')}</p><p>♬ ${p.totalSongs||0} songs</p><p>▣ ${escapeHTML(release.release_date||'')}</p>${action}</div><span style="color:var(--muted)">›</span></article>`);
+  }
+  box.innerHTML=cards.join('');
+};
+queueReleaseDownload = async function(id){
+  const release=state.releases.find(r=>songKey(r.id)===songKey(id));if(!release)return;
+  try{await vicEngineInit();const p=await vicReleaseProgress(release);if(p.active){await vicDownloadEngine.pause();notify('Downloads paused.');}
+    else if(p.paused||p.failed){await vicDownloadEngine.resume();for(const s of p.songs){const st=await vicDownloadEngine.getStatus(s.id);if(st.state==='failed'||st.state==='paused')await vicDownloadEngine.retry(s.id);}notify('Download resumed.');}
+    else {if(!p.songs.length){notify('This release has no published tracks yet.');return;}await vicDownloadEngine.enqueueRelease(release,p.songs,'latest');notify('Latest release download started.');}
+  }catch(error){notify('The download could not be started. Please try again.');}
+  renderLatest();updateOfflineCount();
+};
+
+/* DJ requests are sent to /api/chat, whose active dj_configuration row in Supabase
+   supplies all instructions and behaviour. The Listener makes no DJ decisions. */
+applyDJProfile = function(profile={}){state.djProfile={name:safe(profile.name||'VIC-SOUND DJ'),subtitle:safe(profile.subtitle||'Your personal music companion'),cover:safe(profile.cover_url||profile.cover||VIC_DJ_DEFAULT_COVER)};[byId('favoriteDjCover'),byId('djCoverLarge')].forEach(el=>{if(el){el.style.backgroundImage=`linear-gradient(0deg,rgba(0,0,0,.12),rgba(0,0,0,.12)),url("${state.djProfile.cover.replace(/["\\]/g,'')}")`;el.style.backgroundSize='cover';el.style.backgroundPosition='center';el.classList.add('has-dj-cover');}});const a=$('.favorite-dj-card h2'),b=$('.favorite-dj-card p'),c=$('#djOverlay .overlay-head b'),d=$('#djOverlay .overlay-head small');if(a)a.textContent=state.djProfile.name;if(b)b.textContent=state.djProfile.subtitle;if(c)c.textContent=state.djProfile.name;if(d)d.textContent=state.djProfile.subtitle;};
+loadDJProfile = async function(){applyDJProfile({name:'VIC-SOUND DJ',subtitle:'Your personal music companion'});return state.djProfile;};
+playDJNow = function(){openDJ();};
+autoDJRecommendation = function(){};
+ensureDJPlaybackControls = function(){};
+updateDJPlaybackControls = function(){};
+openDJ = function(){byId('djOverlay')?.classList.add('open');byId('djOverlay')?.setAttribute('aria-hidden','false');state.djOpen=true;};
+closeDJ = function(){stopVoice();byId('djOverlay')?.classList.remove('open');byId('djOverlay')?.setAttribute('aria-hidden','true');state.djOpen=false;};
+command = async function(text){
+  const value=safe(text).trim();if(!value||state.djBusy)return;
+  if(!navigator.onLine){if(byId('djReply'))byId('djReply').textContent='No network connection. Turn on your data or connect to Wi-Fi.';return;}
+  state.djBusy=true;const send=byId('djSend');if(send)send.disabled=true;if(byId('djReply'))byId('djReply').textContent='';
+  vicDJMessages.push({role:'user',content:value});if(vicDJMessages.length>20)vicDJMessages=vicDJMessages.slice(-20);
+  try{
+    const context={currentSong:getCurrentSong()?{id:getCurrentSong().id,title:getCurrentSong().title,artist:getCurrentSong().artist}:null,screen:state.screen,playing:!audio.paused,queue:state.queue.map(e=>{const s=getSong(e.id);return s?{id:s.id,title:s.title,artist:s.artist}:null;}).filter(Boolean)};
+    const result=await vicFetchJSON(VIC_PRODUCTION_API.djChat,{method:'POST',body:JSON.stringify({messages:vicDJMessages,listeningContext:context})});
+    if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('');
+    vicDJMessages.push({role:'assistant',content:result.reply});if(byId('djReply'))byId('djReply').textContent='';
+    await speakDJText(result.reply);
+  }catch(error){vicDJMessages.pop();if(byId('djReply'))byId('djReply').textContent=navigator.onLine?'I can’t respond right now. Please try again.':'No network connection. Turn on your data or connect to Wi-Fi.';}
+  finally{state.djBusy=false;if(send)send.disabled=false;}
+};
+function vicVisualBars(){return byId('djVoiceVisualizer')?.querySelectorAll('i')||[];}
+function vicAnimateAnalyser(analyser,kind){const bars=vicVisualBars();const data=new Uint8Array(analyser.frequencyBinCount);const loop=()=>{if(!analyser||!bars.length)return;analyser.getByteFrequencyData(data);bars.forEach((bar,i)=>{const v=data[Math.floor(i/Math.max(1,bars.length)*data.length)]||0;bar.style.transform=`scaleY(${Math.max(.08,v/255)})`;});const frame=requestAnimationFrame(loop);if(kind==='voice')vicDJVoiceFrame=frame;else vicDJMicFrame=frame;};loop();}
+async function speakDJText(text){
+  if(!navigator.onLine){if(byId('djReply'))byId('djReply').textContent='No network connection. Turn on your data or connect to Wi-Fi.';return false;}
+  try{
+    const response=await fetch(VIC_PRODUCTION_API.djVoice,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+    if(!response.ok)throw Error('voice');const blob=await response.blob();if(!blob.size)throw Error('voice');
+    if(vicDJVoiceUrl)URL.revokeObjectURL(vicDJVoiceUrl);vicDJVoiceUrl=URL.createObjectURL(blob);
+    const voice=new Audio(vicDJVoiceUrl);window.vicDJVoiceAudio=voice;
+    try{vicDJVoiceContext=new (window.AudioContext||window.webkitAudioContext)();const source=vicDJVoiceContext.createMediaElementSource(voice);vicDJVoiceAnalyser=vicDJVoiceContext.createAnalyser();vicDJVoiceAnalyser.fftSize=128;source.connect(vicDJVoiceAnalyser);vicDJVoiceAnalyser.connect(vicDJVoiceContext.destination);vicAnimateAnalyser(vicDJVoiceAnalyser,'voice');}catch(_){}
+    await voice.play();await new Promise(resolve=>{voice.onended=resolve;voice.onerror=resolve;});
+    cancelAnimationFrame(vicDJVoiceFrame);vicVisualBars().forEach(b=>b.style.transform='scaleY(.08)');if(vicDJVoiceContext){await vicDJVoiceContext.close().catch(()=>{});vicDJVoiceContext=null;}
+    return true;
+  }catch(error){cancelAnimationFrame(vicDJVoiceFrame);if(byId('djReply'))byId('djReply').textContent='I can’t speak right now. Please try again.';return false;}
+}
+function stopVoice(){if(vicDJRecognition){try{vicDJRecognition.stop();}catch(_){}vicDJRecognition=null;}if(vicDJMicStream){vicDJMicStream.getTracks().forEach(t=>t.stop());vicDJMicStream=null;}cancelAnimationFrame(vicDJMicFrame);vicVisualBars().forEach(b=>b.style.transform='scaleY(.08)');}
+async function startVoice(){
+  if(!navigator.onLine){if(byId('djReply'))byId('djReply').textContent='No network connection. Turn on your data or connect to Wi-Fi.';return;}
+  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){if(byId('djReply'))byId('djReply').textContent='Voice input is not available on this browser. You can type your request.';return;}
+  if(vicDJRecognition){stopVoice();return;}
+  try{
+    vicDJMicStream=await navigator.mediaDevices.getUserMedia({audio:true});vicDJMicContext=new (window.AudioContext||window.webkitAudioContext)();const source=vicDJMicContext.createMediaStreamSource(vicDJMicStream);const analyser=vicDJMicContext.createAnalyser();analyser.fftSize=128;source.connect(analyser);vicAnimateAnalyser(analyser,'mic');
+    const recognition=new Speech();vicDJRecognition=recognition;recognition.lang='en-NG';recognition.interimResults=true;recognition.continuous=false;let finalText='';const input=byId('djInput');
+    recognition.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=t+' ';else interim+=t;}if(input)input.value=(finalText+interim).trim();};
+    recognition.onerror=()=>{stopVoice();if(byId('djReply'))byId('djReply').textContent='I couldn’t hear that clearly. Please try again.';};
+    recognition.onend=async()=>{const text=(finalText||(input?.value||'')).trim();stopVoice();if(vicDJMicContext){await vicDJMicContext.close().catch(()=>{});vicDJMicContext=null;}if(text){if(input)input.value='';await command(text);}};
+    recognition.start();if(byId('djReply'))byId('djReply').textContent='Listening…';
+  }catch(error){stopVoice();if(byId('djReply'))byId('djReply').textContent='Microphone access is unavailable. You can type your request.';}
+}
+setupVoice=function(){const mic=byId('djMic');if(mic&&!mic.dataset.bound){mic.dataset.bound='1';mic.addEventListener('click',startVoice);} };
+
+/* Notifications: OneSignal is used only when the Creator-supplied public App ID and
+   SDK are present. Browser permission alone is not reported as a push subscription. */
+setNotifications=async function(enabled){
+  const checkbox=byId('notificationSwitch');
+  if(!enabled){try{await window.VIC_ONESIGNAL?.User?.PushSubscription?.optOut?.();}catch(_){}state.notifications=false;if(checkbox)checkbox.checked=false;localStorage.setItem(VIC_CONFIG.STORAGE.notifications,'false');notify('Release notifications turned off.');return;}
+  if(!navigator.onLine){if(checkbox)checkbox.checked=false;notify('No network connection. Turn on your data or connect to Wi-Fi.');return;}
+  try{
+    const OS=window.VIC_ONESIGNAL;if(!OS){if(checkbox)checkbox.checked=false;notify('Notifications are not connected yet.');return;}
+    await OS.Notifications.requestPermission();
+    const permission=window.Notification?.permission==='granted';if(!permission)throw Error('permission');
+    await OS.User.PushSubscription.optIn();const opted=OS.User.PushSubscription.optedIn===true;
+    state.notifications=opted;if(checkbox)checkbox.checked=opted;localStorage.setItem(VIC_CONFIG.STORAGE.notifications,String(opted));notify(opted?'Release notifications enabled.':'Notifications could not be enabled.');
+  }catch(_){state.notifications=false;if(checkbox)checkbox.checked=false;notify('Notifications could not be enabled. Please try again.');}
+};
+
+/* Monetization module is deliberately independent. Creator and provider inventory
+   use the same placements. Empty placements remain hidden; downloads are not gated. */
+async function loadMonetizationSettings(){
+  const engine=window.VicSoundMonetizationEngine;if(!engine)return null;
+  const supplied=window.VicSoundMonetizationConfig||{};engine.configure(supplied);
+  const slots={'navigation':byId('navigationAdPlacement'),'home-top':byId('homeAdPlacement'),'favorites-top':byId('favoritesAdPlacement'),'latest-top':byId('latestAdPlacement'),'bottom':byId('bottomAdPlacement'),'listening':byId('listeningAdPlacement'),'download':byId('downloadAdPlacement')};
+  for(const [name,slot] of Object.entries(slots)){if(slot)await engine.mount(name,slot,{screen:state.screen});}
+  return engine.getConfig();
+}
+
+/* Existing event handlers remain in place; bind new mic controls after the DOM exists. */
+init = async function(){
+  // Render cached/local state immediately; then refresh published records.
+  vicOfflineCardMarkup();getAnonymousId();loadLocalData();bindEvents();setupVoice();renderHome();renderFavorites();renderLatest();updateDots();updateModeButtons();
+  try{await vicEngineInit();}catch(error){console.warn('Download engine initialization failed.',error);}
+  await getDownloadedSongs();await loadDJProfile();
+  if(state.songs.length){makeQueue(state.songs,{type:'catalogue',label:'Your Music'});}
+  await loadSongs();await loadReleases();await vicReconcileCompletedReleases();vicLoadPublicCovers();await loadMonetizationSettings();await vicInitOneSignal();
+  if(state.songs.length){makeQueue(filteredSongs(),{type:'catalogue',label:'Your Music'});}
+  if(navigator.onLine)prepareOfflineMusic();
+  if('storage' in navigator&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  window.addEventListener('online',()=>{loadSongs();loadReleases().then(vicLoadPublicCovers);loadMonetizationSettings();prepareOfflineMusic();});
+  window.addEventListener('offline',()=>{updateOfflineCount();});
+  setupBackNavigation();
+};
+
+// Initialise OneSignal only when the Creator supplies the public application ID.
+async function vicInitOneSignal(){
+  const appId=window.VIC_ONESIGNAL_APP_ID; if(!appId)return false;
+  try{
+    window.OneSignalDeferred=window.OneSignalDeferred||[];
+    if(!window.OneSignal){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';script.defer=true;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});}
+    await new Promise(resolve=>window.OneSignalDeferred.push(async OneSignal=>{try{await OneSignal.init({appId,serviceWorkerPath:'/push/onesignal/OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/push/onesignal/'}});window.VIC_ONESIGNAL=OneSignal;state.notifications=OneSignal.User.PushSubscription.optedIn===true;if(byId('notificationSwitch'))byId('notificationSwitch').checked=state.notifications;}catch(_){}resolve();}));return Boolean(window.VIC_ONESIGNAL);
+  }catch(_){return false;}
+}
+// Initial page wiring additions.
+if(byId('notificationSwitch'))byId('notificationSwitch').checked=false;
+window.VicSoundListener=Object.assign(window.VicSoundListener||{},{connectBackend,loadSongs,loadReleases,loadDJProfile,loadMonetizationSettings,playDJNow,playSongById,toggleFavorite,openCollection,setNotifications,command,getState:()=>state,downloadEngine:()=>vicDownloadEngine,monetizationEngine:()=>window.VicSoundMonetizationEngine});
+init();
