@@ -2319,7 +2319,240 @@ window.addEventListener("offline", () => {
   document.body.classList.remove("has-ad"); document.documentElement.style.setProperty("--ad-height", "0px");
 });
 
+
 /* =========================================================
    25. PRODUCTION LISTENER BRIDGE
    Published catalogue, isolated download engine, Supabase-led DJ.
    ========================================================= */
+const VIC_PRODUCTION_API = Object.freeze({
+  releases: '/api/releases', songs: '/api/songs', media: '/api/public-media',
+  djChat: '/api/chat', djVoice: '/api/dj-voice', djConfig: '/api/dj-config'
+});
+const VIC_HOME_RELEASES = new Set();
+const VIC_LATEST_COMPLETE = new Set(readJSON('vic-sound-latest-complete-v1', []).map(songKey));
+const VIC_VALID_CATEGORIES = ['Rap','Pop','Hip-Hop','Trap','Afrobeats','Calm','Sad','Moody','Love'];
+const VIC_DJ_DEFAULT_COVER = 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#0b3327"/><stop offset="1" stop-color="#020807"/></linearGradient></defs><rect width="512" height="512" rx="64" fill="url(#g)"/><circle cx="256" cy="230" r="126" fill="none" stroke="#00f5a0" stroke-width="7" opacity=".65"/><path d="M145 230h30l20-55 38 112 35-82 25 55h74" fill="none" stroke="#00f5a0" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><text x="256" y="430" text-anchor="middle" fill="#f3fffb" font-family="Arial,sans-serif" font-size="56" font-weight="800" letter-spacing="8">VIC DJ</text></svg>');
+let vicDownloadEngine = null;
+let vicEngineInitPromise = null;
+let vicEngineUnsubscribe = null;
+let vicDJMessages = [];
+let vicDJRecognition = null;
+let vicDJMicStream = null;
+let vicDJMicContext = null;
+let vicDJVoiceContext = null;
+let vicDJVoiceAnalyser = null;
+let vicDJVoiceFrame = 0;
+let vicDJMicFrame = 0;
+let vicDJVoiceUrl = null;
+let vicVoiceBusy = false;
+let vicSongsFetched = false;
+let vicReleasesFetched = false;
+let vicCatalogueFetchError = false;
+
+async function vicFetchJSON(url, options = {}) {
+  const response = await fetch(url, { cache: 'no-store', ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `Request failed (${response.status}).`);
+  return body;
+}
+function vicMapSong(row) {
+  const genre = Array.isArray(row.genre) ? row.genre : String(row.genre || '').split(/[,;|]/).map(x=>x.trim()).filter(Boolean);
+  const mood = Array.isArray(row.mood) ? row.mood : String(row.mood || '').split(/[,;|]/).map(x=>x.trim()).filter(Boolean);
+  return { ...row, id: row.id, title: safe(row.title || 'Untitled'), artist: safe(row.artist || 'Unknown artist'), album: safe(row.album || row.release_title || ''), audio: '', cover: resolveMediaURL(row.cover_url || row.cover || ''), duration: Number(row.duration_seconds || row.duration || 0), cat: genre, mood, lyrics: safe(row.lyrics || ''), lyrics_timed: row.synced_lyrics || row.lyrics_timed || null, track_number: Number(row.track_number || 0), disc_number: Number(row.disc_number || 1), file_size: Number(row.audio_file_size_bytes || row.file_size || 0), mime_type: safe(row.audio_mime_type || row.mime_type || 'audio/mpeg'), release_id: row.release_id || null, published: row.status === 'published' || row.published === true, isTestTrack: false };
+}
+function vicReleaseSongs(release) { return state.songs.filter(s => songKey(s.release_id) === songKey(release.id)).sort((a,b)=>(a.disc_number||1)-(b.disc_number||1)||(a.track_number||0)-(b.track_number||0)); }
+
+async function vicLoadPublicCovers(){
+  if(!navigator.onLine)return;
+  const jobs=[];
+  for(const release of state.releases){
+    if(!release.cover_url){jobs.push((async()=>{try{const m=await vicFetchJSON(VIC_PRODUCTION_API.media,{method:'POST',body:JSON.stringify({asset:'release-cover',releaseId:release.id})});release.cover_url=m.url;vicReleaseSongs(release).forEach(song=>{if(!song.cover)song.cover=m.url;});}catch(_){}})());}
+  }
+  for(const song of state.songs){if(!song.cover&&!song.release_id){jobs.push((async()=>{try{const m=await vicFetchJSON(VIC_PRODUCTION_API.media,{method:'POST',body:JSON.stringify({asset:'song-cover',songId:song.id})});song.cover=m.url;}catch(_){}})());}}
+  await Promise.all(jobs);renderHome();renderLatest();renderFavorites();
+}
+function vicHomeSongIds() {
+  const ids = new Set();
+  state.releases.filter(r => r.status === 'published' && r.publish_destination === 'home').forEach(r => vicReleaseSongs(r).forEach(s=>ids.add(songKey(s.id))));
+  VIC_LATEST_COMPLETE.forEach(id => { const r=state.releases.find(x=>songKey(x.id)===id); if(r)vicReleaseSongs(r).forEach(s=>ids.add(songKey(s.id))); });
+  return ids;
+}
+function vicCategoryTags(song) {
+  const tags = [...(song.cat||[]), ...(song.mood||[])].map(v=>String(v).trim().toLowerCase());
+  const title = `${song.title||''} ${song.album||''}`.toLowerCase();
+  const synonyms = { 'hip hop':'hip-hop', 'hiphop':'hip-hop', 'afro beat':'afrobeats', 'afrobeat':'afrobeats', 'r&b':'love' };
+  const normalized = tags.map(v=>synonyms[v]||v);
+  // Listener second pass: normalize common Creator labels and title/metadata hints.
+  if (/afrobeats?|afro beat/.test(title) && !normalized.includes('afrobeats')) normalized.push('afrobeats');
+  if (/trap/.test(title) && !normalized.includes('trap')) normalized.push('trap');
+  const known = normalized.filter(v=>VIC_VALID_CATEGORIES.some(c=>c.toLowerCase()===v));
+  return [...new Set(known)];
+}
+function vicIsNew(song) { return vicCategoryTags(song).length === 0; }
+
+// Load the same published records the Creator publishes. No direct anon Supabase access or Creator password.
+connectBackend = async function() { state.backendConnected = true; state.backendError = null; return true; };
+loadSongs = async function() {
+  try {
+    const result = await vicFetchJSON(VIC_PRODUCTION_API.songs);
+    if (!Array.isArray(result.songs)) throw new Error('The public songs endpoint returned an unexpected response.');
+    state.songs = result.songs.filter(s=>s.status==='published').map(vicMapSong);
+    vicSongsFetched=true;vicCatalogueFetchError=false;
+    saveLocalData(); renderHome(); renderFavorites();
+    return state.songs;
+  } catch (error) {
+    vicSongsFetched=true;vicCatalogueFetchError=true;
+    state.backendError = error.message;
+    if (!state.songs.length) renderHome();
+    return state.songs;
+  }
+};
+loadReleases = async function() {
+  try {
+    const result = await vicFetchJSON(VIC_PRODUCTION_API.releases);
+    if (!Array.isArray(result.releases)) throw new Error('The public releases endpoint returned an unexpected response.');
+    const old = new Set(state.releases.map(r=>songKey(r.id)));
+    state.releases = result.releases.filter(r=>r.status==='published' && ['home','latest'].includes(r.publish_destination));
+    vicReleasesFetched=true;vicCatalogueFetchError=false;
+    state.releases.sort((a,b)=>new Date(b.published_at||b.created_at||b.release_date||0)-new Date(a.published_at||a.created_at||a.release_date||0));
+    state.newRelease = state.releases.some(r=>!old.has(songKey(r.id)));
+    saveLocalData(); renderHome(); renderLatest(); updateDots();
+    if (navigator.onLine) prepareOfflineMusic();
+    return state.releases;
+  } catch (error) {
+    vicReleasesFetched=true;vicCatalogueFetchError=true;
+    state.backendError = error.message;
+    renderLatest(); renderHome();
+    return state.releases;
+  }
+};
+
+renderHome = function() {
+  const box=byId('homeMusicList'); if(!box)return;
+  const homeIds=vicHomeSongIds(); const query=state.query.trim().toLowerCase();
+  let songs=state.songs.filter(song=>homeIds.has(songKey(song.id)));
+  if(state.category==='New') songs=songs.filter(vicIsNew);
+  else if(state.category!=='All') songs=songs.filter(song=>vicCategoryTags(song).includes(state.category.toLowerCase()));
+  if(query)songs=songs.filter(song=>`${song.title} ${song.artist} ${song.album}`.toLowerCase().includes(query));
+  if(!songs.length){const waiting=(!vicSongsFetched||!vicReleasesFetched)&&!state.songs.length&&!state.releases.length;const offlineError=vicCatalogueFetchError&&!state.songs.length&&!state.releases.length;const heading=waiting?'Loading published releases…':offlineError?'Connect to the internet':'No release yet';const detail=waiting?'Checking for published Home music.':offlineError?'Reconnect to load your published music.':state.songs.length?'Try another category or search.':'Published Home releases will appear here.';box.innerHTML=`<div class="empty-state"><b>${heading}</b><span>${detail}</span></div>`;return;}
+  box.innerHTML=songs.map(song=>`<article class="music-row ${songKey(song.id)===songKey(state.currentId)&&state.playing?'playing':''}"><button class="music-main" data-play="${escapeHTML(song.id)}"><img class="cover ${!song.cover?'vinyl-fallback':''}" src="${escapeHTML(song.cover||VIC_DEFAULT_COVER)}" alt=""></button><button class="music-main" data-play="${escapeHTML(song.id)}"><b>${escapeHTML(song.title)}</b><small>${escapeHTML(song.artist)}</small></button><span class="playing-bars">▮▮▮</span><button class="favorite-toggle ${isSongFavorite(song.id)?'active':''}" data-fav="${escapeHTML(song.id)}">${isSongFavorite(song.id)?'♥':'♡'}</button></article>`).join('');
+};
+filteredSongs = function(){ const homeIds=vicHomeSongIds(); let songs=state.songs.filter(s=>homeIds.has(songKey(s.id))); if(state.category==='New')songs=songs.filter(vicIsNew);else if(state.category!=='All')songs=songs.filter(s=>vicCategoryTags(s).includes(state.category.toLowerCase()));const q=state.query.trim().toLowerCase();if(q)songs=songs.filter(s=>`${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(q));return songs; };
+
+async function vicEngineInit() {
+  if(vicEngineInitPromise)return vicEngineInitPromise;
+  if (!window.VicSoundDownloadEngine) throw new Error('Download engine file is missing.');
+  vicDownloadEngine = window.VicSoundDownloadEngine.create({ workers: 2, chunkSize: 512*1024 });
+  vicEngineInitPromise=(async()=>{
+    await vicDownloadEngine.init();
+    vicEngineUnsubscribe = vicDownloadEngine.subscribe(async event => {
+      if(event.type==='completed') await vicOnDownloadComplete(event);
+      updateOfflineCount(); renderLatest(); renderHome();
+    });
+    return vicDownloadEngine;
+  })();
+  try{return await vicEngineInitPromise;}catch(error){vicEngineInitPromise=null;vicDownloadEngine=null;throw error;}
+}
+async function vicAnalyzeDownloadedAudio(song) {
+  if(!song||(!window.AudioContext&&!window.webkitAudioContext)||Number(song.file_size||0)>8*1024*1024||Number(song.duration||0)>300)return;
+  if(vicCategoryTags(song).length)return;
+  try{
+    const rec=await vicDownloadEngine.getOfflineSong(String(song.id))||await vicDownloadEngine.getOfflineSong(song.id);if(!rec?.audioBlob)return;
+    const Ctx=window.AudioContext||window.webkitAudioContext;const ctx=new Ctx();
+    const buffer=await ctx.decodeAudioData(await rec.audioBlob.arrayBuffer());const channel=buffer.getChannelData(0);
+    const stride=Math.max(1,Math.floor(channel.length/120000));let energy=0,crossings=0,previous=0,count=0;
+    for(let i=0;i<channel.length;i+=stride){const v=channel[i];energy+=v*v;if((v>=0)!==(previous>=0))crossings++;previous=v;count++;}
+    const rms=Math.sqrt(energy/Math.max(1,count)),zcr=crossings/Math.max(1,count);
+    if(rms<0.075&&zcr<0.055){song.mood=[...(song.mood||[]),'Calm'];song.audio_analysis_hint='calm_candidate';}else song.audio_analysis_hint='unmatched';
+    await ctx.close().catch(()=>{});
+    const saved=readJSON('vic-sound-audio-analysis-v1',{});saved[songKey(song.id)]={rms,zcr,hint:song.audio_analysis_hint,analysedAt:new Date().toISOString()};writeJSON('vic-sound-audio-analysis-v1',saved);saveLocalData();renderHome();
+  }catch(_){song.audio_analysis_hint='unavailable';}
+}
+async function vicOnDownloadComplete(event) {
+  if(event.songId!=null)state.downloaded.add(songKey(event.songId));
+  const completedSong=state.songs.find(s=>songKey(s.id)===songKey(event.songId));if(completedSong)await vicAnalyzeDownloadedAudio(completedSong);
+  const release=state.releases.find(r=>songKey(r.id)===songKey(event.releaseId));
+  if(!release)return;
+  const songs=vicReleaseSongs(release); const statuses=await Promise.all(songs.map(s=>vicDownloadEngine.getStatus(s.id)));
+  const complete=songs.length>0&&statuses.every(s=>s.state==='completed');
+  if(complete&&release.publish_destination==='latest'){
+    VIC_LATEST_COMPLETE.add(songKey(release.id));writeJSON('vic-sound-latest-complete-v1',[...VIC_LATEST_COMPLETE]);
+    const ordered=songs.slice().sort((a,b)=>(a.disc_number||1)-(b.disc_number||1)||(a.track_number||0)-(b.track_number||0));
+    const rest=state.songs.filter(s=>!ordered.some(x=>songKey(x.id)===songKey(s.id)));
+    state.songs=[...ordered,...rest];saveLocalData();renderHome();
+  }
+  if(complete&&release.publish_destination==='home') VIC_HOME_RELEASES.add(songKey(release.id));
+}
+async function vicReconcileCompletedReleases(){
+  if(!vicDownloadEngine)return;
+  let changed=false;
+  for(const release of state.releases.filter(r=>r.status==='published'&&r.publish_destination==='latest')){
+    const songs=vicReleaseSongs(release);if(!songs.length)continue;
+    const statuses=await Promise.all(songs.map(song=>vicDownloadEngine.getStatus(song.id)));
+    if(statuses.every(status=>status.state==='completed')&&!VIC_LATEST_COMPLETE.has(songKey(release.id))){VIC_LATEST_COMPLETE.add(songKey(release.id));changed=true;}
+  }
+  if(changed)writeJSON('vic-sound-latest-complete-v1',[...VIC_LATEST_COMPLETE]);
+  renderHome();renderLatest();
+}
+async function vicGetDownloadState(song) { try { await vicEngineInit(); const s=await vicDownloadEngine.getStatus(song.id);return {...s,bytes:Number(s.bytes??s.receivedBytes??0),total:Number(s.total??s.expectedBytes??0),percent:Number(s.percent??s.progress??0)}; } catch (_) { return {state:'not_downloaded',percent:0,bytes:0,total:0}; } }
+async function getDownloadedSongs() {
+  state.downloaded.clear();
+  try { await vicEngineInit(); for(const song of state.songs){const status=await vicDownloadEngine.getStatus(song.id);if(status.state==='completed')state.downloaded.add(songKey(song.id));} } catch (_) {}
+  updateOfflineCount();return state.downloaded;
+}
+prepareOfflineMusic = async function() {
+  if(!navigator.onLine||vicHomePaused)return;
+  try {
+    await vicEngineInit();
+    const homeReleases=state.releases.filter(r=>r.status==='published'&&r.publish_destination==='home');
+    for(const release of homeReleases){const songs=vicReleaseSongs(release);if(songs.length)await vicDownloadEngine.enqueueRelease(release,songs,'home');}
+  } catch(error) { console.warn('Home offline preparation is unavailable.',error); }
+  updateOfflineCount();
+};
+updateOfflineCount = async function(){
+  const card=byId('offlineCard'),status=byId('offlineStatus'),count=byId('offlineCount'),message=byId('offlineMessage'),percentNode=byId('offlinePercent');
+  if(!count)return;
+  const homeSongs=state.songs.filter(s=>vicHomeSongIds().has(songKey(s.id)));
+  let done=0,bytes=0,totalBytes=0,active=0,failed=0,paused=0;
+  try{await vicEngineInit();for(const s of homeSongs){const st=await vicDownloadEngine.getStatus(s.id);if(st.state==='completed'){done++;state.downloaded.add(songKey(s.id));}if(st.state==='failed')failed++;if(st.state==='paused')paused++;bytes+=Number(st.bytes??st.receivedBytes??0);totalBytes+=Number(st.total??st.expectedBytes??0);if(['requested','queued','downloading','started','validating'].includes(st.state))active++;}}catch(_){}
+  count.textContent=`${done} of ${homeSongs.length} songs`;
+  const pct=totalBytes?Math.min(100,Math.floor(bytes/totalBytes*100)):(homeSongs.length?Math.floor(done/homeSongs.length*100):0);
+  card?.style.setProperty('--offline-progress',`${pct}%`);byId('offlineRing')?.style.setProperty('--ring-progress',`${pct*3.6}deg`);card?.classList.toggle('is-complete',homeSongs.length>0&&done===homeSongs.length);card?.classList.toggle('is-preparing',active>0||done>0&&done<homeSongs.length);
+  if(percentNode)percentNode.textContent=homeSongs.length&&done===homeSongs.length?'↓':`${pct}%`;
+  if(!homeSongs.length){if(status)status.textContent='No Home releases yet';if(message)message.textContent='Published Home releases will appear here.';}
+  else if(done===homeSongs.length){if(status)status.textContent='Offline';if(message)message.textContent='All Home music is saved for offline listening.';}
+  else if(active){if(status)status.textContent='Downloading music';if(message)message.textContent=`${pct}% downloaded · ${active} track${active===1?'':'s'} in progress.`;}
+  else if(failed||paused){if(status)status.textContent='Download stopped';if(message)message.textContent='Some Home downloads need a retry. Tap this card to continue.';}
+  else {if(status)status.textContent=navigator.onLine?'Ready to prepare offline music':'Offline';if(message)message.textContent=navigator.onLine?'Home releases download automatically in the background.':'Connect to the internet to continue downloading.';}
+};
+
+loadSong = async function(song,shouldPlay=true,{keepQueue=false}={}) {
+  if(!song)return;
+  setCurrentSong(song);
+  try {
+    await vicEngineInit();
+    const cached=await vicDownloadEngine.getOfflineSong(String(song.id))||await vicDownloadEngine.getOfflineSong(song.id);
+    if(audio._objectURL){URL.revokeObjectURL(audio._objectURL);audio._objectURL=null;}
+    if(cached?.audioBlob){audio._objectURL=URL.createObjectURL(cached.audioBlob);audio.src=audio._objectURL;}
+    else {
+      if(!navigator.onLine){notify('This song is not downloaded yet. Connect to the internet to play it.');return;}
+      const media=await vicFetchJSON(VIC_PRODUCTION_API.media,{method:'POST',body:JSON.stringify({asset:'audio',songId:song.id})});
+      audio.src=media.url;
+    }
+    audio.load();if(shouldPlay)await audio.play();
+  } catch(error){state.playing=false;notify(navigator.onLine?'This song could not be played. Please try again.':'No network connection. Turn on your data or connect to Wi-Fi.');}
+  updatePlayer();
+};
+
+function vicReleaseProgress(release) {
+  const songs=vicReleaseSongs(release);return Promise.all(songs.map(s=>vicGetDownloadState(s))).then(rows=>{const done=rows.filter(x=>x.state==='completed').length;const active=rows.some(x=>['requested','queued','downloading','started','validating'].includes(x.state));const bytes=rows.reduce((n,x)=>n+(x.bytes||0),0),total=rows.reduce((n,x)=>n+(x.total||0),0);return {songs,rows,done,totalSongs:songs.length,active,complete:songs.length>0&&done===songs.length,failed:rows.some(x=>x.state==='failed'),paused:rows.some(x=>x.state==='paused'),percent:total?Math.floor(bytes/total*100):(songs.length?Math.floor(done/songs.length*100):0),bytes,total};});}
+renderLatest = async function(){
+  const box=byId('latestList');if(!box)return;
+  const releases=state.releases.filter(r=>r.status==='published'&&r.publish_destination==='latest'&&!VIC_LATEST_COMPLETE.has(songKey(r.id)));
+  if(!releases.length){const waiting=!vicReleasesFetched&&!state.releases.length;const offlineError=vicCatalogueFetchError&&!state.releases.length;const heading=waiting?'Loading published releases…':offlineError?'Connect to the internet':'No release yet';const detail=waiting?'Checking for new music.':offlineError?'Reconnect to load Latest releases.':'New published releases will appear here.';box.innerHTML=`<div class="empty-state"><b>${heading}</b><span>${detail}</span></div>`;return;}
+  const cards=[];
+  for(const release of releases){const p=await vicReleaseProgress(release);let action='';
+    if(p.complete)action='<span class="release-action">✓ Completed</span>';
+    else if(p.active)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">Ⅱ Pause</button><small class="download-progress-label">${p.percent}% · ${p.done}/${p.totalSongs} tracks</small>`;
+    else if(p.paused)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">▶ Resume</button><small class="download-progress-label">Paused · ${p.percent}%</small>`;
+    else if(p.failed)action=`<button class="release-action" data-release-d
