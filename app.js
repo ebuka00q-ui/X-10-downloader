@@ -1466,4 +1466,489 @@ async function loadMonetizationSettings() {
 // Collection actions are separate and explicit: add never removes existing songs; remove has its own checklist.
 function createCollection() {
   askText("Create a collection", "Collection name", "", name => {
-    if (state.collections.some(item
+    if (state.collections.some(item => item.name.trim().toLowerCase() === name.toLowerCase())) { notify("A collection with that name already exists."); return; }
+    state.collections.push({ id: makeId(), name, songs: [] }); saveCollections(); closeModal(); notify(`"${name}" created.`);
+  });
+}
+function collectionMenu(id) {
+  const collection = state.collections.find(item => songKey(item.id) === songKey(id)); if (!collection) return;
+  openModal({ title: collection.name, body: `<p class="vic-modal-note">Manage this collection.</p>`, buttons: [
+    { label: "Cancel" },
+    { label: "Add songs", action: () => openAddSongs(collection.id) },
+    { label: "Remove songs", action: () => openRemoveSongs(collection.id) },
+    { label: "Rename", action: () => askText("Rename collection", "New collection name", collection.name, name => { collection.name = name; saveCollections(); closeModal(); notify("Collection renamed."); }) },
+    { label: "Delete collection", danger: true, action: () => confirmDeleteCollection(collection.id) }
+  ] });
+}
+function confirmDeleteCollection(id) {
+  const collection = state.collections.find(item => songKey(item.id) === songKey(id)); if (!collection) return;
+  openModal({ title: "Delete collection?", body: `<p>Delete <b>${escapeHTML(collection.name)}</b>? This only removes the collection. Your downloaded music and songs will remain safe.</p>`, buttons: [
+    { label: "Keep collection" },
+    { label: "Delete", danger: true, action: () => { state.collections = state.collections.filter(item => songKey(item.id) !== songKey(id)); if (songKey(state.currentCollection) === songKey(id)) { byId("vicCollectionView")?.classList.remove("open"); state.currentCollection = null; } saveCollections(); notify("Collection deleted. Your music is safe."); } }
+  ] });
+}
+function renderFavorites() {
+  const box = byId("favoriteGrid"); if (!box) return;
+  const count = byId("favoriteCount"); if (count) count.textContent = `${state.collections.length} collection${state.collections.length === 1 ? "" : "s"}`;
+  const emptyCover = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" rx="18" fill="#04130f"/><circle cx="80" cy="80" r="53" fill="none" stroke="#00f5a0" stroke-width="3"/><text x="80" y="100" text-anchor="middle" font-size="58" fill="#00f5a0">♫</text></svg>');
+  if (!state.collections.length) { box.innerHTML = `<div class="empty-state"><b>No collections yet</b><span>Create a collection with the button above, then add songs.</span></div>`; return; }
+  box.innerHTML = state.collections.map(collection => {
+    const firstSong = collectionSongs(collection.id)[0];
+    return `<article class="collection-card"><button class="collection-open" data-collection-open="${escapeHTML(collection.id)}" aria-label="Open ${escapeHTML(collection.name)}"><img src="${escapeHTML(firstSong?.cover || emptyCover)}" alt=""><div class="collection-card-info"><b>${escapeHTML(collection.name)}</b><small>${collection.songs.length} song${collection.songs.length === 1 ? "" : "s"}</small></div></button><button class="collection-card-more" data-collection-menu="${escapeHTML(collection.id)}" aria-label="Collection options">⋮</button></article>`;
+  }).join("");
+}
+function openAddSongs(collectionId) {
+  const collection = state.collections.find(item => songKey(item.id) === songKey(collectionId)); if (!collection) return;
+  const candidates = state.songs.filter(song => song.audio);
+  const body = `<p class="vic-modal-note">Choose songs to add. Existing songs will stay in the collection.</p><div class="vic-collection-track-list">${candidates.map(song => `<label class="vic-track-choice"><input type="checkbox" value="${escapeHTML(song.id)}" ${collectionContains(collection, song.id) ? "disabled checked" : ""}><img src="${escapeHTML(song.cover || "")}" alt=""><span><b>${escapeHTML(song.title)}</b><small>${escapeHTML(song.artist)}${collectionContains(collection, song.id) ? " · Already added" : ""}</small></span></label>`).join("")}</div>`;
+  openModal({ title: `Add songs to ${collection.name}`, body, buttons: [ { label: "Cancel" }, { label: "Add selected", action: () => {
+    const selected = $$(".vic-collection-track-list input:checked:not(:disabled)").map(input => songKey(input.value));
+    collection.songs = [...new Set([...collection.songs.map(songKey), ...selected])]; saveCollections(); closeModal(); notify(selected.length ? `${selected.length} song${selected.length === 1 ? "" : "s"} added.` : "No new songs selected.");
+  } } ] });
+}
+function openRemoveSongs(collectionId) {
+  const collection = state.collections.find(item => songKey(item.id) === songKey(collectionId)); if (!collection) return;
+  const songs = collectionSongs(collectionId);
+  if (!songs.length) { notify("This collection is already empty."); return; }
+  const body = `<p class="vic-modal-note">Select the songs you want to remove. Your original music files will not be deleted.</p><div class="vic-collection-track-list">${songs.map(song => `<label class="vic-track-choice"><input type="checkbox" value="${escapeHTML(song.id)}"><img src="${escapeHTML(song.cover || "")}" alt=""><span><b>${escapeHTML(song.title)}</b><small>${escapeHTML(song.artist)}</small></span></label>`).join("")}</div>`;
+  openModal({ title: `Remove songs from ${collection.name}`, body, buttons: [ { label: "Cancel" }, { label: "Remove selected", danger: true, action: () => {
+    const remove = new Set($$(".vic-collection-track-list input:checked").map(input => songKey(input.value)));
+    collection.songs = collection.songs.filter(id => !remove.has(songKey(id))); saveCollections(); closeModal();
+    if (state.currentCollection && songKey(state.currentCollection) === songKey(collectionId)) openCollection(collectionId);
+    notify(remove.size ? `${remove.size} song${remove.size === 1 ? "" : "s"} removed from collection.` : "No songs selected.");
+  } } ] });
+}
+function openCollection(id) {
+  const collection = state.collections.find(item => songKey(item.id) === songKey(id)); if (!collection) return;
+  state.currentCollection = collection.id;
+  let view = byId("vicCollectionView");
+  if (!view) {
+    view = document.createElement("section"); view.id = "vicCollectionView";
+    view.innerHTML = `<div class="vic-col-header"><button class="back-button" id="vicColBack" aria-label="Back">‹</button><h2 id="vicColTitle">Collection</h2><button id="vicColMenu" aria-label="Collection options">⋮</button></div><div class="vic-col-hero"><img id="vicColCover" src="" alt=""></div><div class="vic-col-tracks" id="vicColTracks"></div>`;
+    document.body.appendChild(view);
+    byId("vicColBack").addEventListener("click", () => { view.classList.remove("open"); state.currentCollection = null; });
+    byId("vicColMenu").addEventListener("click", () => { if (state.currentCollection) collectionMenu(state.currentCollection); });
+    view.addEventListener("click", event => {
+      const fav = event.target.closest("[data-vic-track-fav]");
+      if (fav) { event.stopPropagation(); const current = state.collections.find(item => songKey(item.id) === songKey(state.currentCollection)); if (!current) return; current.songs = current.songs.filter(songId => songKey(songId) !== songKey(fav.dataset.vicTrackFav)); saveCollections(); openCollection(current.id); return; }
+      const row = event.target.closest(".vic-track-item"); if (!row) return;
+      const current = state.collections.find(item => songKey(item.id) === songKey(state.currentCollection)); if (!current) return;
+      const list = collectionSongs(current.id); const index = list.findIndex(song => songKey(song.id) === songKey(row.dataset.songId));
+      if (index >= 0) playFromList(list, index, { type: "collection", id: current.id, label: current.name });
+    });
+  }
+  const songs = collectionSongs(id); byId("vicColTitle").textContent = collection.name;
+  const hero = byId("vicColCover"); hero.src = songs[0]?.cover || VIC_DEFAULT_COVER; hero.classList.toggle("vinyl-fallback", !songs[0]?.cover); hero.classList.toggle("is-playing", Boolean(!songs[0]?.cover && state.playing && songKey(state.currentId) === songKey(songs[0]?.id)));
+  byId("vicColTracks").innerHTML = songs.length ? songs.map(song => `<div class="vic-track-item" data-song-id="${escapeHTML(song.id)}"><img class="${!song.cover ? "vinyl-fallback" : ""} ${!song.cover && state.playing && songKey(state.currentId) === songKey(song.id) ? "is-playing" : ""}" src="${escapeHTML(song.cover || VIC_DEFAULT_COVER)}" alt=""><div class="vic-track-info"><b>${escapeHTML(song.title)}</b><small>${escapeHTML(song.artist)}</small></div><button class="vic-track-fav active" data-vic-track-fav="${escapeHTML(song.id)}" aria-label="Remove from collection">−</button></div>`).join("") : `<p class="empty-state">This collection is empty. Open its menu to add songs.</p>`;
+  view.classList.add("open"); view.setAttribute("aria-hidden", "false");
+}
+
+// Lyrics sheet: exact empty-state wording, no transport controls for songs without lyrics.
+function updateLyrics() {
+  const song = getCurrentSong(); if (!song) return;
+  byId("lyricsCover").src = song.cover || VIC_DEFAULT_COVER; byId("lyricsCover").classList.toggle("vinyl-fallback",!song.cover); byId("lyricsCover").classList.toggle("is-playing",Boolean(state.playing&&!song.cover)); byId("lyricsTitle").textContent = song.title; byId("lyricsArtist").textContent = song.artist;
+  const box = byId("lyricsContent"), controls = byId("lyricsBottomControls"); if (!box) return;
+  const hasLyrics = Boolean(song.lyrics && song.lyrics.trim());
+  if (controls) controls.hidden = !hasLyrics;
+  if (!hasLyrics) { box.textContent = "No lyrics yet for this song"; return; }
+  if (Array.isArray(song.lyrics_timed) && song.lyrics_timed.length) box.innerHTML = song.lyrics_timed.map((line, index) => `<p class="lyric-line type-${escapeHTML(line.type || "main")}" data-lyric-time="${Math.max(0, Number(line.time) || 0)}" data-lyric-index="${index}">${escapeHTML(line.text)}</p>`).join("");
+  else box.innerHTML = song.lyrics.split(/\n+/).map(line => `<p>${escapeHTML(line)}</p>`).join("");
+  syncLyrics();
+}
+function syncLyrics() {
+  if (!state.lyricsOpen) return;
+  const progress = byId("lyricsProgress");
+  if (audio.duration) {
+    if (progress && document.activeElement !== progress) progress.value = String(audio.currentTime / audio.duration * 100);
+    if (byId("lyricsCurrentTime")) byId("lyricsCurrentTime").textContent = formatTime(audio.currentTime);
+    if (byId("lyricsRemainingTime")) byId("lyricsRemainingTime").textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
+  }
+  const lines = $$('[data-lyric-time]'); if (!lines.length) return;
+  let active = -1; lines.forEach((line, index) => { if (audio.currentTime >= Number(line.dataset.lyricTime)) active = index; });
+  lines.forEach((line, index) => { line.classList.toggle("current", index === active); line.classList.toggle("past", index < active); line.classList.toggle("upcoming", index > active); });
+  if (active >= 0 && !boxManualScroll) lines[active]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+let boxManualScroll = false;
+function openLyrics() { state.lyricsOpen = true; updateLyrics(); byId("lyricsSheet")?.classList.add("open"); byId("lyricsSheet")?.setAttribute("aria-hidden", "false"); }
+function closeLyrics() { byId("lyricsSheet")?.classList.remove("open"); byId("lyricsSheet")?.setAttribute("aria-hidden", "true"); state.lyricsOpen = false; }
+
+
+// UK voice consistency comes from a backend TTS provider configured in Creator Catalog.
+// No device-native voice fallback: device voices vary from phone to phone.
+let vicDJVoiceAudio = null;
+let vicDJResumeState = null;
+async function speakDJText(text) {
+  const phrase = safe(text).trim(); if (!phrase) return false;
+  if (!VIC_CONFIG.SERVICES.baseUrl || !navigator.onLine) { if (byId("djReply")) byId("djReply").textContent = phrase; return false; }
+  const wasPlaying = !audio.paused; const position = audio.currentTime; const songId = state.currentId;
+  if (wasPlaying) pause();
+  vicDJResumeState = { wasPlaying, position, songId };
+  try {
+    const result = await serviceRequest(VIC_CREATOR_CONTRACT.djVoiceEndpoint, { method: "POST", body: JSON.stringify({ text: phrase, voice_profile: "creator-configured" }) });
+    const audioUrl = result?.audio_url || result?.url;
+    if (!audioUrl) throw new Error("Voice service did not return audio.");
+    if (vicDJVoiceAudio) { vicDJVoiceAudio.pause(); vicDJVoiceAudio.src = ""; }
+    vicDJVoiceAudio = new Audio(audioUrl);
+    if (byId("djReply")) byId("djReply").textContent = phrase;
+    byId("djCoverLarge")?.classList.add("is-active");
+    await new Promise((resolve, reject) => {
+      vicDJVoiceAudio.onended = resolve;
+      vicDJVoiceAudio.onpause = resolve;
+      vicDJVoiceAudio.onerror = () => reject(new Error("DJ voice playback failed."));
+      vicDJVoiceAudio.play().catch(reject);
+    });
+    byId("djCoverLarge")?.classList.remove("is-active");
+    return true;
+  } catch (error) {
+    byId("djCoverLarge")?.classList.remove("is-active");
+    vicDJResumeState = null;
+    if (byId("djReply")) byId("djReply").textContent = phrase;
+    if (wasPlaying && songId === state.currentId) { audio.currentTime = position; start(); }
+    return false;
+  }
+}
+function resumeAfterDJVoice() {
+  byId("djCoverLarge")?.classList.remove("is-active");
+  const saved = vicDJResumeState; vicDJResumeState = null;
+  if (saved?.wasPlaying && saved.songId === state.currentId) { if (Number.isFinite(saved.position)) audio.currentTime = saved.position; start(); }
+}
+function speakDJIntro() { playDJNow(); }
+function setupVoice() { /* Text-only DJ input by design. */ }
+function startVoice() { /* Microphone input is intentionally disabled. */ }
+function stopVoice() { if (vicDJVoiceAudio) { vicDJVoiceAudio.pause(); } resumeAfterDJVoice(); }
+
+// Keep playback UI state in sync and accumulate only actual forward-playing time.
+audio.addEventListener("play", () => { if (vicListenMeter.songId !== songKey(state.currentId)) resetListenMeter(state.currentId); else vicListenMeter.lastAudioTime = null; });
+audio.addEventListener("pause", () => { vicListenMeter.lastAudioTime = null; });
+audio.addEventListener("seeking", () => { vicListenMeter.lastAudioTime = null; });
+audio.addEventListener("seeked", () => { vicListenMeter.lastAudioTime = audio.paused ? null : audio.currentTime; syncLyrics(); updatePlayer(); });
+window.addEventListener("online", flushVicAnalytics);
+
+// Creator-configurable data can be delivered as a single public configuration document.
+async function loadCreatorConfiguration() {
+  if (!VIC_CONFIG.SERVICES.baseUrl) return null;
+  try {
+    const config = await serviceRequest(VIC_CREATOR_CONTRACT.settingsEndpoint);
+    if (config?.monetization || config?.ads) applyMonetizationSettings(config.monetization || config.ads);
+    if (config?.dj) applyDJProfile(config.dj.profile || config.dj);
+    state.creatorConfiguration = config; return config;
+  } catch (error) { return null; }
+}
+
+// DJ response: speak first (when the configured backend voice is available), then start its selected music.
+const vicLocalDJCommand = command;
+command = async function(text) {
+  const value = safe(text).trim(); if (!value || state.djBusy) return;
+  state.djBusy = true; if (byId("djSend")) byId("djSend").disabled = true;
+  try {
+    let result = null;
+    if (navigator.onLine && VIC_CONFIG.SERVICES.baseUrl) { try { result = await requestOnlineDJ(value); state.djOnline = true; } catch { /* offline rules below */ } }
+    if (!result) { state.djOnline = false; result = localDJReply(value); }
+    const message = result.message || "I've found something for you.";
+    if (byId("djReply")) byId("djReply").textContent = `You: ${value}\n${message}`;
+    if (state.djOnline) await speakDJText(message);
+    if (Array.isArray(result.songs) && result.songs.length) {
+      const songs = result.songs.map(item => typeof item === "object" ? getSong(item.id) || normaliseSong(item) : getSong(item)).filter(Boolean);
+      if (songs.length) { vicDJResumeState = null; playFromList(songs, 0, { type: "dj", label: "Vic-sound DJ" }); state.djLastSuggestedId = songs[0].id; }
+      else resumeAfterDJVoice();
+    } else resumeAfterDJVoice();
+  } finally { state.djBusy = false; if (byId("djSend")) byId("djSend").disabled = false; }
+};
+
+// Reposition the single navigation ad slot when the active screen changes.
+const vicOriginalGo = go;
+go = function(screen) { vicOriginalGo(screen); if (state.monetization?.placement === "top") applyMonetizationSettings(state.monetization); };
+
+// Extend public integration surface for Creator Catalog and backend testing.
+window.VicSoundListener = Object.assign(window.VicSoundListener || {}, {
+  contract: VIC_CREATOR_CONTRACT,
+  loadCreatorConfiguration,
+  emitAnalyticsEvent: emitVicEvent,
+  getAnalyticsSnapshot: () => readAnalytics(),
+  speakDJText,
+  createCollection,
+  openAddSongs,
+  openRemoveSongs,
+  confirmDeleteCollection
+});
+
+// UI event additions; originals remain intact.
+byId("createCollectionButton")?.addEventListener("click", createCollection);
+byId("lyricsBack")?.addEventListener("click", closeLyrics);
+byId("lyricsContent")?.addEventListener("pointerdown", () => { boxManualScroll = true; }, { passive: true });
+byId("lyricsContent")?.addEventListener("pointerup", () => { setTimeout(() => { boxManualScroll = false; syncLyrics(); }, 1800); }, { passive: true });
+byId("lyricsPlayPause")?.addEventListener("click", toggle);
+byId("lyricsProgress")?.addEventListener("input", event => { if (audio.duration) audio.currentTime = Number(event.target.value) / 100 * audio.duration; });
+
+const vicOriginalInsertDownloadedSong = insertDownloadedSong;
+insertDownloadedSong = function(song) { vicOriginalInsertDownloadedSong(song); recordDownloadAnalytics(song); };
+
+if (!vicListenMeter.sessionSent) { vicListenMeter.sessionSent = true; emitVicEvent("session_start", { app_version: "listener-contract-1", screen: state.screen }); }
+
+/* =========================================================
+   24. ORDERED, PAUSABLE RELEASE DOWNLOADS
+   ========================================================= */
+const vicDownloadTasks = new Map();
+const vicDownloadControllers = new Map();
+function releaseSongsFor(release) {
+  const ids = Array.isArray(release.tracks) ? release.tracks : [];
+  const songs = ids.map(id => getSong(typeof id === "object" ? id.id : id)).filter(Boolean);
+  return (songs.length ? songs : state.songs.filter(song => songKey(song.release_id) === songKey(release.id))).filter(song => song.audio);
+}
+function renderLatest() {
+  const box = byId("latestList"); if (!box) return;
+  let releases = [...state.releases];
+  if (VIC_TEST_MODE) {
+    if (!releases.some(item => songKey(item.id) === VIC_TEST_RELEASE_ID)) releases.push(VIC_TEST_RELEASE);
+  }
+  const completedReleaseIds = new Set(readJSON("vic-sound-downloaded-releases-v1", [] ).map(songKey));
+  releases = releases.filter(release => !completedReleaseIds.has(songKey(release.id)));
+  releases.sort((a,b) => new Date(b.release_date || b.created_at || 0) - new Date(a.release_date || a.created_at || 0));
+  if (!releases.length) { box.innerHTML = `<div class="empty-state"><b>No new releases yet</b><span>New music will appear here.</span></div>`; return; }
+  box.innerHTML = releases.map(release => {
+    const task = vicDownloadTasks.get(songKey(release.id));
+    const tracks = releaseSongsFor(release);
+    const trackCount = Number(release.song_count || release.track_count || (Array.isArray(release.tracks) ? release.tracks.length : tracks.length)) || 0;
+    const knownSizes = tracks.map(song => Number(song.file_size || song.size_bytes || song.filesize || 0)).filter(value => value > 0);
+    const totalSize = knownSizes.length === tracks.length && tracks.length ? knownSizes.reduce((a,b) => a+b,0) : 0;
+    let action;
+    if (task?.status === "complete") action = `<span class="release-action" aria-label="Download complete">✓ Completed</span>`;
+    else if (task?.status === "downloading") action = `<button class="release-action" data-release-download="${escapeHTML(release.id)}">Ⅱ Pause</button><small class="download-progress-label">${task.percent || 0}% · ${escapeHTML(task.currentTitle || "Preparing music")}</small>`;
+    else if (task?.status === "queued") action = `<button class="release-action" data-release-download="${escapeHTML(release.id)}">Ⅱ Pause queue</button><small class="download-progress-label">Waiting in download order</small>`;
+    else if (task?.status === "paused") action = `<button class="release-action" data-release-download="${escapeHTML(release.id)}">▶ Resume</button><small class="download-progress-label">Paused · ${task.percent || 0}%</small>`;
+    else if (task?.status === "failed") action = `<button class="release-action" data-release-download="${escapeHTML(release.id)}">↻ Retry</button><small class="download-progress-label">Download stopped. Try again.</small>`;
+    else action = `<button class="release-action" data-release-download="${escapeHTML(release.id)}">⇩ Download</button>`;
+    const type = trackCount > 1 ? `EP · ${trackCount} tracks` : "Single";
+    return `<article class="release-card"><img class="release-cover" src="${escapeHTML(release.cover_url || release.cover || VIC_DEFAULT_COVER)}" alt=""><div class="release-info"><h3>${escapeHTML(release.title || "Untitled release")}</h3><p>${type}</p><p>▣ ${escapeHTML(release.release_date || "")}</p>${totalSize ? `<p>${formatDataSize(totalSize)}</p>` : ""}${action}</div><span style="color:var(--muted)">›</span></article>`;
+  }).join("");
+}
+async function requestVerifiedReward(release) {
+  const downloadSettings = state.monetization.download || {};
+  if (downloadSettings.enabled !== true) return true;
+  const providerName = safe(downloadSettings.provider || state.monetization.provider || "none").toLowerCase();
+  const adapter = (window.VicSoundAdProviders || {})[providerName];
+  if (!adapter?.showRewarded) return false;
+  try {
+    const reward = await adapter.showRewarded({ release, purpose: "download" });
+    return Boolean(reward?.verified === true && reward?.eventId);
+  } catch { return false; }
+}
+function queueReleaseDownload(id) {
+  const key = songKey(id); const existing = vicDownloadTasks.get(key);
+  if (existing?.status === "failed" && existing.authorized) { existing.status = "queued"; renderLatest(); processDownloadQueue(); return; }
+  if (existing?.status === "downloading" || existing?.status === "queued") { existing.status = "paused"; vicDownloadControllers.get(key)?.abort(); renderLatest(); return; }
+  if (existing?.status === "paused") { existing.status = "queued"; renderLatest(); processDownloadQueue(); return; }
+  if (existing?.status === "complete") return;
+  const release = key === VIC_TEST_RELEASE_ID ? VIC_TEST_RELEASE : key === VIC_TEST_RELEASE_WILLIAMS_ID ? VIC_TEST_RELEASE_WILLIAMS : state.releases.find(item => songKey(item.id) === key);
+  if (!release) return;
+  const songs = releaseSongsFor(release);
+  if (!songs.length) { notify("This release has no playable audio files yet."); return; }
+  const begin = () => {
+    vicDownloadTasks.set(key, { release, songs, index: 0, status: "queued", authorized: true, percent: 0, bytes: 0, totalBytes: 0, currentTitle: "" });
+    renderLatest(); processDownloadQueue();
+  };
+  if (state.monetization.download?.enabled === true) {
+    openModal({ title: "Unlock this download", body: `<p>Watch a rewarded advertisement to unlock ${escapeHTML(release.title)}.</p>`, buttons: [
+      { label: "Not now" },
+      { label: "Watch Ad", action: async () => {
+        const verified = await requestVerifiedReward(release);
+        if (verified) { notify("Successful"); begin(); }
+        else notify("Unsuccessful");
+      } }
+    ] });
+  } else begin();
+}
+async function processDownloadQueue() {
+  if (state.isDownloading) return;
+  state.isDownloading = true;
+  try {
+    for (const [releaseKey, task] of vicDownloadTasks) {
+      if (task.status !== "queued") continue;
+      task.status = "downloading"; renderLatest();
+      while (task.index < task.songs.length && task.status === "downloading") {
+        const song = task.songs[task.index];
+        if (!song?.audio) { task.status = "failed"; break; }
+        const controller = new AbortController(); vicDownloadControllers.set(releaseKey, controller); task.currentTitle = song.title;
+        try {
+          await downloadTrackStream(song, (received, total) => {
+            task.bytes = received; task.totalBytes = total || task.totalBytes;
+            const completedBefore = task.index / task.songs.length * 100;
+            const currentShare = task.totalBytes > 0 ? (received / task.totalBytes) / task.songs.length * 100 : 0;
+            task.percent = Math.min(99, Math.round(completedBefore + currentShare)); renderLatest();
+          }, controller.signal);
+          state.downloaded.add(songKey(song.id)); insertDownloadedSong(song); saveLocalData(); renderHome(); updateOfflineCount();
+          task.index += 1; task.percent = Math.round(task.index / task.songs.length * 100); renderLatest();
+        } catch (error) {
+          if (task.status === "paused" || controller.signal.aborted) break;
+          task.status = "failed"; console.warn("Release download failed", song.title, error); break;
+        } finally { vicDownloadControllers.delete(releaseKey); }
+      }
+      if (task.status === "downloading" && task.index >= task.songs.length) {
+        task.status = "complete"; task.percent = 100; task.completedAt = Date.now();
+        const doneIds = readJSON("vic-sound-downloaded-releases-v1", []); if (!doneIds.map(songKey).includes(songKey(releaseKey))) { doneIds.push(songKey(releaseKey)); writeJSON("vic-sound-downloaded-releases-v1", doneIds); }
+      }
+      if (task.status === "downloading") task.status = "paused";
+      renderLatest();
+    }
+  } finally { state.isDownloading = false; if ([...vicDownloadTasks.values()].some(task => task.status === "queued")) queueMicrotask(processDownloadQueue); }
+}
+
+// One listening interstitial at a time, driven by Creator's time/song-count policy.
+let vicListeningAdBusy = false;
+let vicListeningAdSeconds = 0;
+let vicListeningAdSongs = 0;
+let vicLastListeningAdSong = null;
+let vicListeningAdRetryAfter = 0;
+async function maybeShowListeningAd(delta) {
+  const cfg = state.monetization.listening || {};
+  if (!cfg.enabled || !navigator.onLine || vicListeningAdBusy || !state.playing || Date.now() < vicListeningAdRetryAfter) return;
+  const mode = String(cfg.interval_mode || cfg.mode || "disabled");
+  if (mode === "time") vicListeningAdSeconds += Math.max(0, delta);
+  if (mode === "songs" && state.currentId !== vicLastListeningAdSong) { vicListeningAdSongs += 1; vicLastListeningAdSong = state.currentId; }
+  const due = mode === "time" ? vicListeningAdSeconds >= Math.max(10, Number(cfg.interval_seconds || 0)) : mode === "songs" ? vicListeningAdSongs >= Math.max(1, Number(cfg.song_count || 0)) : false;
+  if (!due) return;
+  const provider = safe(cfg.provider || state.monetization.provider).toLowerCase(); const adapter = (window.VicSoundAdProviders || {})[provider];
+  if (!adapter?.showInterstitial) return;
+  vicListeningAdBusy = true; const wasPlaying = !audio.paused; const position = audio.currentTime; const songId = state.currentId; pause();
+  try { const result = await adapter.showInterstitial({ reason: "listening_interval" }); if (result?.shown === true || result?.completed === true) { vicListeningAdSeconds = 0; vicListeningAdSongs = 0; vicListeningAdRetryAfter = 0; } else vicListeningAdRetryAfter = Date.now() + 30000; }
+  catch { vicListeningAdRetryAfter = Date.now() + 30000; }
+  finally { vicListeningAdBusy = false; if (wasPlaying && songId === state.currentId) { audio.currentTime = position; start(); } }
+}
+const vicBaseMeasurePlayback = measureRealPlayback;
+measureRealPlayback = function() {
+  const previousAudioTime = vicListenMeter.lastAudioTime;
+  const currentAudioTime = audio.currentTime;
+  vicBaseMeasurePlayback();
+  const delta = previousAudioTime !== null && Number.isFinite(currentAudioTime) ? currentAudioTime - previousAudioTime : 0;
+  if (delta > 0 && delta <= 120) maybeShowListeningAd(delta);
+};
+audio.addEventListener("timeupdate", measureRealPlayback);
+
+
+// Swipe down from the sheet handle/header to dismiss lyrics; manual scrolling remains available.
+let vicLyricsSwipeStart = null;
+const lyricsSheetElement = byId("lyricsSheet");
+[byId("lyricsHandle"), byId("lyricsHeaderControls")].forEach(element => {
+  element?.addEventListener("pointerdown", event => { vicLyricsSwipeStart = { y: event.clientY, id: event.pointerId }; }, { passive: true });
+  element?.addEventListener("pointerup", event => { if (!vicLyricsSwipeStart || event.pointerId !== vicLyricsSwipeStart.id) return; const delta = event.clientY - vicLyricsSwipeStart.y; vicLyricsSwipeStart = null; if (delta > 70) closeLyrics(); }, { passive: true });
+  element?.addEventListener("pointercancel", () => { vicLyricsSwipeStart = null; }, { passive: true });
+});
+
+
+
+/* ===== Approved reliability layer ===== */
+const VIC_HOME_DONE_KEY = "vic-sound-home-complete-toast-v2";
+let vicHomePaused = false;
+let vicHomeBusy = false;
+let vicHomeError = false;
+let vicHomeController = null;
+let vicHomeCelebrationShown = "";
+let vicHomeProgressTimer = null;
+const vicAdRewardEvents = new Set();
+
+function vicExpectedSize(song) {
+  const n = Number(song?.file_size || song?.size_bytes || song?.filesize || song?.content_length || 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function vicAudioSignature(bytes, type="") {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const ascii = (a,z) => String.fromCharCode(...b.slice(a,z));
+  const mime = String(type).toLowerCase();
+  if (b.length < 12) return false;
+  return ascii(0,3)==="ID3" || (b[0]===0xff && (b[1]&0xe0)===0xe0) || ascii(0,4)==="OggS" || (ascii(0,4)==="RIFF" && ascii(8,12)==="WAVE") || ascii(4,8)==="ftyp" || ascii(0,4)==="fLaC" || (b[0]===0x1a && b[1]===0x45 && b[2]===0xdf && b[3]===0xa3);
+}
+async function vicVerifyChecksum(blob,song){
+  const expected=String(song?.sha256||"").trim().toLowerCase();if(!expected)return true;
+  if(!globalThis.crypto?.subtle)throw new Error("This browser cannot verify the catalogue checksum.");
+  const digest=await globalThis.crypto.subtle.digest("SHA-256",await blob.arrayBuffer());
+  const actual=[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,"0")).join("");
+  if(actual!==expected)throw new Error("Audio checksum verification failed.");return true;
+}
+async function vicReadDownloadRecord(db,id) {
+  return new Promise(resolve=>{const tx=db.transaction("downloads","readonly");const req=tx.objectStore("downloads").get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>resolve(null);});
+}
+async function vicReadChunks(db,id) {
+  return new Promise(resolve=>{const tx=db.transaction("chunks","readonly");const req=tx.objectStore("chunks").getAll(IDBKeyRange.bound([id,0],[id,Infinity]));req.onsuccess=()=>resolve((req.result||[]).sort((a,b)=>a.index-b.index).map(x=>x.data));req.onerror=()=>resolve([]);});
+}
+async function vicClearPartial(db,id) {
+  await new Promise((resolve,reject)=>{const tx=db.transaction(["downloads","chunks"],"readwrite");tx.objectStore("downloads").delete(id);tx.objectStore("chunks").delete(IDBKeyRange.bound([id,0],[id,Infinity]));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+}
+async function downloadTrackStream(song,onProgress,signal) {
+  if (!song?.audio) throw new Error("Audio file is missing.");
+  const cache=await getMusicCache(song); const url=new URL(song.audio,location.href).href;
+  const existing=await cache.match(url);
+  if(existing){
+    try{const oldBlob=await existing.blob();const expectedOld=vicExpectedSize(song);const sig=new Uint8Array(await oldBlob.slice(0,32).arrayBuffer());
+      if((expectedOld?oldBlob.size===expectedOld:existing.headers.get("X-Vic-Verified")==="1")&&vicAudioSignature(sig,oldBlob.type)){await vicVerifyChecksum(oldBlob,song);return true;}
+    }catch{}
+    await cache.delete(url);
+  }
+  const db=await dbPromise; let record=await vicReadDownloadRecord(db,song.id);
+  let chunks=record ? await vicReadChunks(db,song.id) : [];
+  let start=record?.bytes||0; let expected=vicExpectedSize(song)||record?.totalBytes||0;
+  if (start && chunks.reduce((sum,c)=>sum+(c?.byteLength||c?.length||0),0)!==start) { await vicClearPartial(db,song.id); chunks=[]; start=0; record=null; }
+  let response;
+  try {
+    response=await fetch(url,{headers:start?{Range:`bytes=${start}-`}:{},signal,cache:"no-store"});
+    if (start) {
+      const range=response.headers.get("content-range")||"";
+      const match=range.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
+      if (response.status!==206 || !match || Number(match[1])!==start) {
+        await vicClearPartial(db,song.id); chunks=[]; start=0;
+        if (signal?.aborted) throw new DOMException("Download paused","AbortError");
+        response=await fetch(url,{signal,cache:"no-store"});
+      } else {
+        const rangeTotal=Number(match[3]);
+        if(vicExpectedSize(song)&&rangeTotal!==vicExpectedSize(song))throw new Error("Server file size does not match Creator catalogue metadata.");
+        expected=rangeTotal;
+      }
+    }
+    if (!response.ok) throw new Error(`Server returned ${response.status}.`);
+    if (response.status===206 && !start) {
+      const range=response.headers.get("content-range")||""; const match=range.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
+      if (!match || Number(match[1])!==0) throw new Error("The server returned an invalid partial file.");
+      if(vicExpectedSize(song)&&Number(match[3])!==vicExpectedSize(song))throw new Error("Server file size does not match Creator catalogue metadata.");
+      expected=Number(match[3]);
+    }
+    const contentLength=Number(response.headers.get("content-length")||0);
+    if (!expected && contentLength) expected=start+contentLength;
+    if (!expected) throw new Error("The server did not provide the exact file size. Ask Creator to add file_size.");
+    const reader=response.body?.getReader(); if (!reader) throw new Error("This browser cannot stream the download.");
+    let received=start; let index=chunks.length;
+    while(true) {
+      const {done,value}=await reader.read(); if(done) break;
+      if (!value?.byteLength) continue;
+      chunks.push(value); received+=value.byteLength;
+      await new Promise((resolve,reject)=>{const tx=db.transaction(["downloads","chunks"],"readwrite");tx.objectStore("chunks").put({songId:song.id,index:index++,data:value});tx.objectStore("downloads").put({id:song.id,bytes:received,totalBytes:expected,updatedAt:Date.now()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+      onProgress?.(received,expected);
+    }
+    if (received!==expected) throw new Error(`File incomplete: received ${received} of ${expected} bytes.`);
+    const blob=new Blob(chunks,{type:response.headers.get("content-type")||song.mime_type||"application/octet-stream"});
+    if (blob.size!==expected) throw new Error("Downloaded file size verification failed.");
+    const first=new Uint8Array(await blob.slice(0,32).arrayBuffer());
+    if (!vicAudioSignature(first,blob.type)) throw new Error("The downloaded file is not a recognised audio file.");
+    await vicVerifyChecksum(blob,song);
+    await cache.put(url,new Response(blob,{headers:{"Content-Type":blob.type,"Content-Length":String(blob.size),"X-Vic-Verified":"1"}}));
+    await vicClearPartial(db,song.id);
+    return true;
+  } catch(error) {
+    // Preserve the partial IndexedDB chunks on network loss or an intentional pause.
+    throw error;
+  }
+}
+
+function vicOfflineCardMarkup() {
+  const card=byId("offlineCard"); if(!card) return;
+  card.innerHTML=`<div class="offline-progress-ring" id="offlineRing"><div class="offline-ring-inner"><span id="offlinePercent">↓</span></div></div><div class="offline-info"><b id="offlineStatus">Offline</b><strong id="offlineCount">0 songs</strong><small id="offlineMessage">Stay online to prepare your music for offline listening.</small></div>`;
+  card.setAttribute("role","button");card.setAttribute("tabindex","0");card.setAttribute("aria-label","Pause or resume Home music downloads");
+  const activate=()=>toggleHomeDownloads(); card.addEventListener("click",activate);card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate();}});
+}
+function vicShowHomeCelebration() {
+  const fingerprint=state.songs.filter(song=>song.audio&&(song.homeTest || (!VIC_TEST_MODE&&!song.isTestTrack))).map(songKey).sort().join("|");
+  if (!fingerprint || vicHomeCelebrationShown===fingerprint || sessionStorage.getItem(VIC_HOME_DONE_KEY)===fingerprint) return;
+  vicHomeCelebrationShown=fingerprint; sessionStorage.setItem(VIC_HOME_DONE_KEY,fingerprint);
+  let modal=byId("vicHomeComplete");
+  if(!modal){modal=document.createElement("section");modal.id="vicHomeComplete";modal.className="vic-home-complete";modal.innerHTML=`<div class="vic-home-complete-panel" role="dialog" aria-modal="true" aria-label="Downloads complete"><img class="vic-home-complete-image" src="./gift-download-complete.jpg" alt="Downloads Complete! Your Home music is now ready for offline listening."><button type="button" class="vic-home-complete-x" aria-label="Close completion message"></button><button type="button" class="vic-home-great" aria-label="Great, close completion message"></button><div class="vic-gift-sparkles" aria-hidden="true">✦ ♪ ✧ ♫ ✦</div></div>`;document.body.appendChild(modal);
+    const dismiss=()=>{modal.classList.remove("open");modal.setAttribute("aria-hidden","true");};modal.querySelector(".vic-home-complete-x").addEventListener("click",dismiss);modal.querySelector(".vic-home-great").addEventListener("click",dismiss);modal.addEventListener("click",e=>{if(e.target===modal)dismiss();});modal._vicDismiss=dismiss;
+  }
+  modal.classList.add("open");modal.setAttribute("aria-hidden","false
