@@ -1015,4 +1015,455 @@ function openAddSongs(collectionId) {
 
 /* =========================================================
    16. LYRICS
+   ========================================================= */
+function updateLyrics() {
+  const song = getCurrentSong(); if (!song) return;
   
+  byId("lyricsCover").src = song.cover;
+  byId("lyricsTitle").textContent = song.title;
+  byId("lyricsArtist").textContent = song.artist;
+  byId("lyricsPlayPause").textContent = state.playing ? "Ⅱ" : "▶";
+
+  const box = byId("lyricsContent"); if (!box) return;
+  
+  if (!song.lyrics || !song.lyrics.trim()) { 
+    box.innerHTML = `<p style="color:var(--muted); text-align:center; margin-top:20px;">Lyrics are not available for this song yet.</p>`; 
+    return; 
+  }
+  
+  if (Array.isArray(song.lyrics_timed) && song.lyrics_timed.length) {
+    box.innerHTML = song.lyrics_timed.map((line, index) => `<p class="lyric-line type-${line.type || 'main'}" data-lyric-time="${Number(line.time) || 0}" data-lyric-index="${index}">${escapeHTML(line.text)}</p>`).join("");
+  } else { box.textContent = song.lyrics; }
+  syncLyrics();
+}
+
+function syncLyrics() {
+  if (!state.lyricsOpen) return;
+  const lines = $$("[data-lyric-time]"); if (!lines.length) return;
+  let active = -1; lines.forEach((line, index) => { if (audio.currentTime >= Number(line.dataset.lyricTime)) active = index; });
+  lines.forEach((line, index) => { line.classList.toggle("current", index === active); line.classList.toggle("past", index < active); line.classList.toggle("upcoming", index > active); });
+  lines[active]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function openLyrics() { state.lyricsOpen = true; updateLyrics(); byId("lyricsSheet")?.classList.add("open"); byId("lyricsSheet")?.setAttribute("aria-hidden", "false"); }
+function closeLyrics() { byId("lyricsSheet")?.classList.remove("open"); byId("lyricsSheet")?.setAttribute("aria-hidden", "true"); state.lyricsOpen = false; }
+
+/* =========================================================
+   17. DJ ENGINE (Offline/Online)
+   ========================================================= */
+function recordCompletedPlay() {
+  const song = getCurrentSong(); if (!song) return;
+  const key = songKey(song.id); state.playedSongs[key] = (state.playedSongs[key] || 0) + 1;
+  state.djHistory.push({ id: key, title: song.title, artist: song.artist, genres: song.cat, moods: song.mood, at: Date.now(), completed: true });
+  state.djHistory = state.djHistory.slice(-VIC_CONFIG.DJ.historyLimit); state.djCompletedSinceSuggestion += 1; saveLocalData();
+  if (state.djCompletedSinceSuggestion >= VIC_CONFIG.DJ.autoSuggestionEvery) { state.djCompletedSinceSuggestion = 0; autoDJRecommendation(); }
+}
+
+function recordSkip(song = getCurrentSong()) { if (!song) return; const key = songKey(song.id); state.skippedSongs[key] = (state.skippedSongs[key] || 0) + 1; saveLocalData(); }
+function recordDJReplayPreference(song = getCurrentSong()) {
+  if (!song) return; const key = songKey(song.id); state.playedSongs[key] = (state.playedSongs[key] || 0) + 1;
+  state.djHistory.push({ id: key, title: song.title, artist: song.artist, genres: song.cat, moods: song.mood, at: Date.now(), replayed: true });
+  state.djHistory = state.djHistory.slice(-VIC_CONFIG.DJ.historyLimit); saveLocalData();
+}
+
+function scoreSongForDJ(song, request = "") {
+  const query = request.toLowerCase(); const tokens = query.split(/\s+/).filter(word => word.length > 2);
+  const tags = [song.title, song.artist, song.album, ...(song.cat || []), ...(song.mood || [])].join(" ").toLowerCase();
+  let score = 0; tokens.forEach(token => { if (tags.includes(token)) score += 3; });
+  const key = songKey(song.id); score += Math.min(5, (state.playedSongs[key] || 0) * 0.5); score -= Math.min(8, (state.skippedSongs[key] || 0) * 1.5);
+  const recentlyPlayed = state.djHistory.slice(-8).some(item => item.id === key); if (recentlyPlayed) score -= 4;
+  if (state.favorites.has(key) || isSongFavorite(key)) score += 2; return score;
+}
+
+function localDJPick(request = "", limit = 8) { return [...state.songs].filter(song => song.audio).map(song => ({ song, score: scoreSongForDJ(song, request) })).sort((a, b) => b.score - a.score).slice(0, limit).map(item => item.song); }
+
+function detectMoodWords(text) {
+  const value = text.toLowerCase();
+  const map = [
+    { words: ["sad", "down", "heartbroken", "cry", "lonely"], tags: ["sad", "calm", "moody"] },
+    { words: ["happy", "party", "dance", "energy", "energetic"], tags: ["party", "upbeat", "afrobeats"] },
+    { words: ["love", "romantic", "girlfriend", "boyfriend"], tags: ["love", "romantic"] },
+    { words: ["sleep", "relax", "calm", "quiet"], tags: ["calm", "soft"] },
+    { words: ["rap", "bars", "flow"], tags: ["rap", "hip-hop"] }
+  ];
+  return map.find(item => item.words.some(word => value.includes(word)))?.tags || [];
+}
+
+function localDJReply(text) {
+  const moodTags = detectMoodWords(text); const request = `${text} ${moodTags.join(" ")}`; const picks = localDJPick(request, 8);
+  if (!picks.length) { return { message: navigator.onLine ? "I'm still getting to know your music taste. Try asking for a genre, mood or artist." : "I'd love to find the right music for you. Reconnect when you can for a more personal DJ experience. I can still use your saved listening history while you're offline.", songs: [] }; }
+  const first = picks[0]; const gentle = moodTags.includes("sad") ? "I hear you. Let's find something that fits the moment." : "Alright, I've got a few songs in mind for you.";
+  return { message: `${gentle} I'm starting with "${first.title}" by ${first.artist}.`, songs: picks };
+}
+
+async function requestOnlineDJ(text) {
+  if (!navigator.onLine || !VIC_CONFIG.SERVICES.baseUrl) throw new Error("DJ online service is unavailable.");
+  return serviceRequest(VIC_CONFIG.SERVICES.djChat, { method: "POST", body: JSON.stringify({ message: text, currentSong: getCurrentSong(), listeningHistory: state.djHistory.slice(-20), skippedSongs: state.skippedSongs, favoriteIds: [...state.favorites], collections: state.collections.map(item => ({ name: item.name, songIds: item.songs })) }) });
+}
+
+async function command(text) {
+  const value = safe(text).trim(); if (!value || state.djBusy) return;
+  state.djBusy = true; if (byId("djSend")) byId("djSend").disabled = true;
+  try {
+    let result = null;
+    if (navigator.onLine && VIC_CONFIG.SERVICES.baseUrl) { try { result = await requestOnlineDJ(value); state.djOnline = true; } catch (error) {} }
+    if (!result) { state.djOnline = false; result = localDJReply(value); if (!navigator.onLine) result.message += " Reconnect to enjoy the DJ's full personalised experience."; }
+    if (byId("djReply")) byId("djReply").textContent = result.message || "I've found something for you.";
+    if (Array.isArray(result.songs) && result.songs.length) {
+      const songs = result.songs.map(item => typeof item === "object" ? getSong(item.id) || normaliseSong(item) : getSong(item)).filter(Boolean);
+      if (songs.length) { vicDJResumeState = null; playFromList(songs, 0, { type: "dj", label: "Vic-sound DJ" }); state.djLastSuggestedId = songs[0].id; }
+      else resumeAfterDJVoice();
+    } else resumeAfterDJVoice();
+  } finally { state.djBusy = false; if (byId("djSend")) byId("djSend").disabled = false; }
+}
+
+async function autoDJRecommendation() {
+  const picks = localDJPick("", 8); if (!picks.length) return;
+  const repeated = Object.entries(state.playedSongs).sort((a, b) => b[1] - a[1])[0]; const repeatedSong = repeated ? getSong(repeated[0]) : null;
+  let message = "I'm switching things up with a fresh selection for you.";
+  if (repeatedSong && (state.playedSongs[songKey(repeatedSong.id)] || 0) >= VIC_CONFIG.DJ.repeatNoticeThreshold) { message = `You've played "${repeatedSong.title}" a lot. Let me bring in something different you may enjoy.`; }
+  else { message = `I've picked something new for you. Let's try "${picks[0].title}".`; }
+  state.lastAutoDJMessageAt = Date.now(); if (state.djOpen && byId("djReply")) byId("djReply").textContent = message;
+  const protectedSource = ["collection", "category", "search"].includes(state.queueSource?.type);
+  if (!protectedSource && picks[0].id !== state.djLastSuggestedId) {
+    const current = getCurrentSong(); const nextSongs = [...(current ? [current] : []), ...picks.filter(song => songKey(song.id) !== songKey(state.currentId))];
+    if (nextSongs.length > 1) { makeQueue(nextSongs, { type: "dj", label: "Vic-sound DJ" }); state.queueIndex = 0; state.djLastSuggestedId = nextSongs[1].id; }
+  }
+}
+
+/* =========================================================
+   18. DJ SCREEN AND VOICE
+   ========================================================= */
+function ensureDJPlaybackControls() {
+  const overlay = byId("djOverlay"); if (!overlay) return;
+  let controls = byId("vicDJPlaybackControls");
+  if (!controls) {
+    controls = document.createElement("div"); controls.id = "vicDJPlaybackControls"; controls.className = "vic-dj-playback"; controls.setAttribute("aria-label", "DJ music controls");
+    controls.innerHTML = `<button type="button" id="vicDJPrevious" aria-label="Play previous DJ song" title="Previous song">⏮</button><button type="button" id="vicDJPlayPause" class="vic-dj-main-play" aria-label="Play music" title="Play or pause">▶</button><button type="button" id="vicDJNext" aria-label="Skip this DJ song and choose another" title="Next DJ song">⏭</button>`;
+    const anchor = byId("djReply") || overlay.querySelector(".overlay-head");
+    if (anchor?.parentNode) anchor.parentNode.insertBefore(controls, anchor.nextSibling); else overlay.appendChild(controls);
+    byId("vicDJPrevious").addEventListener("click", playPreviousDJSong); byId("vicDJPlayPause").addEventListener("click", toggle); byId("vicDJNext").addEventListener("click", playNextDJSong);
+  }
+  updateDJPlaybackControls();
+}
+
+function updateDJPlaybackControls() {
+  const playButton = byId("vicDJPlayPause"); const previousButton = byId("vicDJPrevious"); const nextButton = byId("vicDJNext");
+  if (playButton) { playButton.textContent = state.playing ? "Ⅱ" : "▶"; playButton.setAttribute("aria-label", state.playing ? "Pause music" : "Play music"); }
+  if (previousButton) { previousButton.disabled = !(state.queueSource?.type === "dj" && state.queueIndex > 0); }
+  if (nextButton) { nextButton.disabled = !state.songs.some(song => song.audio && songKey(song.id) !== songKey(state.currentId)); }
+}
+
+function playNextDJSong() {
+  const current = getCurrentSong(); if (!current) { playDJNow(); return; }
+  recordSkip(current);
+  const alternatives = localDJPick("", Math.max(12, state.songs.length)).filter(song => song.audio && songKey(song.id) !== songKey(current.id));
+  if (!alternatives.length) { notify("There isn't another playable song in the DJ catalogue yet."); updateDJPlaybackControls(); return; }
+  makeQueue([current, ...alternatives], { type: "dj", label: "Vic-sound DJ" }); state.queueIndex = 1; state.djLastSuggestedId = alternatives[0].id;
+  if (byId("djReply")) { byId("djReply").textContent = `Let's try something different: "${alternatives[0].title}".`; }
+  loadSong(alternatives[0], true, { keepQueue: true }); updateDJPlaybackControls();
+}
+
+function playPreviousDJSong() {
+  if (state.queueSource?.type !== "dj" || state.queueIndex <= 0) { notify("There is no previous DJ song yet."); return; }
+  state.queueIndex -= 1; const entry = currentQueueEntry(); if (!entry) return;
+  entry.repeatsLeft = entry.repeatTotal; loadSong(getSong(entry.id), true, { keepQueue: true }); updateDJPlaybackControls();
+}
+
+function openDJ() { ensureDJPlaybackControls(); byId("djOverlay")?.classList.add("open"); byId("djOverlay")?.setAttribute("aria-hidden", "false"); state.djOpen = true; }
+function closeDJ() { stopVoice(); clearTimeout(state.djIntroTimer); byId("djOverlay")?.classList.remove("open"); byId("djOverlay")?.setAttribute("aria-hidden", "true"); state.djOpen = false; }
+
+function speakDJIntro() { playDJNow(); }
+
+function playDJNow() {
+  openDJ();
+  const picks = localDJPick("", 12);
+  if (!picks.length) { if (byId("djReply")) byId("djReply").textContent = "Your music will appear here when the catalogue is available."; return; }
+  if (byId("djReply")) byId("djReply").textContent = `Okay, I'm putting together a selection for you. Starting with "${picks[0].title}".`;
+  playFromList(picks, 0, { type: "dj", label: "Vic-sound DJ" });
+}
+
+function setupVoice() { /* Text-only DJ input; voice is provided by the configured backend. */ }
+function startVoice() { /* Microphone input is disabled. */ }
+function stopVoice() { /* No browser speech or microphone session exists. */ }
+function setEndTrackTimer() { clearPlaybackTimer(); state.timerMode = "end"; $$(".timer-options button").forEach(button => button.classList.remove("selected")); byId("endTrack")?.classList.add("selected"); byId("timerOff")?.classList.remove("selected"); closeTimer(); }
+function offTimer() { clearPlaybackTimer(); state.timerMode = "off"; $$(".timer-options button").forEach(button => button.classList.remove("selected")); byId("endTrack")?.classList.remove("selected"); byId("timerOff")?.classList.add("selected"); closeTimer(); }
+
+async function setNotifications(enabled) {
+  if (!enabled) { state.notifications = false; localStorage.setItem(VIC_CONFIG.STORAGE.notifications, "false"); notify("Release notifications turned off."); return; }
+  if (!("Notification" in window)) { if (byId("notificationSwitch")) byId("notificationSwitch").checked = false; notify("This browser does not support notifications."); return; }
+  const permission = await Notification.requestPermission();
+  state.notifications = permission === "granted"; localStorage.setItem(VIC_CONFIG.STORAGE.notifications, String(state.notifications));
+  if (!state.notifications && byId("notificationSwitch")) { byId("notificationSwitch").checked = false; }
+  notify(state.notifications ? "Release notifications enabled." : "Notification permission was not granted.");
+}
+function updateDots() { ["latestDot", "navDot", "headerDot"].forEach(id => { byId(id)?.classList.toggle("show", Boolean(state.newRelease)); }); }
+
+/* =========================================================
+   20. NAVIGATION, SEARCH, BACK
+   ========================================================= */
+function go(screen) {
+  state.screen = screen;
+  byId("homeScreen")?.classList.toggle("active", screen === "home");
+  byId("favoritesScreen")?.classList.toggle("active", screen === "favorites");
+  byId("latestScreen")?.classList.toggle("active", screen === "latest");
+  $$(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === screen));
+  const searchToggle = byId("searchToggle"); if (searchToggle) searchToggle.style.visibility = screen === "home" ? "visible" : "hidden";
+  if (screen === "latest") { state.newRelease = false; updateDots(); }
+  renderHome(); renderFavorites(); renderLatest();
+}
+
+function openSearch() { if (state.screen !== "home") return; byId("searchPanel")?.classList.add("open"); byId("searchPanel")?.setAttribute("aria-hidden", "false"); setTimeout(() => byId("searchInput")?.focus(), 50); }
+function closeSearch() { state.query = ""; if (byId("searchInput")) byId("searchInput").value = ""; byId("searchPanel")?.classList.remove("open"); byId("searchPanel")?.setAttribute("aria-hidden", "true"); renderHome(); }
+function closePopups() { byId("notificationPopover")?.classList.add("hidden"); }
+
+function back() {
+  if (byId("vicCollectionView")?.classList.contains("open")) {
+    byId("vicCollectionView").classList.remove("open");
+    state.currentCollection = null;
+    return;
+  }
+  if (state.modalOpen) { closeModal(); return; }
+  if (byId("notificationPopover") && !byId("notificationPopover").classList.contains("hidden")) { closePopups(); return; }
+  if (state.lyricsOpen) { closeLyrics(); return; }
+  if (byId("timerSheet")?.classList.contains("open")) { closeTimer(); return; }
+  if (byId("searchPanel")?.classList.contains("open")) { closeSearch(); return; }
+  if (state.djOpen) { closeDJ(); return; }
+  if (state.queueOpen) { closeQueue(); return; }
+  if (state.player) { closePlayer(); return; }
+  if (state.screen !== "home") { go("home"); return; }
+  notify("Press back once more to exit Vic-sound.");
+}
+
+function setupBackNavigation() {
+  let lastHomeBackAt = 0; const backTrap = { vicSound: true };
+  history.replaceState(backTrap, "", location.href); history.pushState(backTrap, "", location.href);
+  window.addEventListener("popstate", () => {
+    const panelOpen = state.modalOpen || state.lyricsOpen || state.queueOpen || state.djOpen || state.player || byId("timerSheet")?.classList.contains("open") || byId("searchPanel")?.classList.contains("open") || (byId("notificationPopover") && !byId("notificationPopover").classList.contains("hidden")) || byId("vicCollectionView")?.classList.contains("open");
+    if (panelOpen || state.screen !== "home") { history.pushState(backTrap, "", location.href); back(); lastHomeBackAt = 0; return; }
+    const now = Date.now(); if (now - lastHomeBackAt <= 2200) { lastHomeBackAt = 0; return; }
+    lastHomeBackAt = now; history.pushState(backTrap, "", location.href); notify("Press back once more to exit Vic-sound.");
+  });
+}
+
+/* =========================================================
+   21. EVENT LISTENERS
+   ========================================================= */
+function bindEvents() {
+  $$(".nav-item").forEach(button => button.addEventListener("click", () => go(button.dataset.screen)));
+  $(".app-icon")?.addEventListener("click",()=>go("home"));
+  byId("searchToggle")?.addEventListener("click", openSearch);
+  byId("searchClose")?.addEventListener("click", closeSearch);
+  byId("searchInput")?.addEventListener("input", event => { state.query = event.target.value; renderHome(); });
+  byId("categoryRow")?.addEventListener("click", event => { const button = event.target.closest("[data-category]"); if (!button) return; state.category = button.dataset.category; $$(".category").forEach(item => item.classList.toggle("active", item === button)); renderHome(); });
+  byId("homeMusicList")?.addEventListener("click", event => { const favorite = event.target.closest("[data-fav]"); if (favorite) { toggleFavorite(favorite.dataset.fav); return; } const play = event.target.closest("[data-play]"); if (play) playSongById(play.dataset.play); });
+  byId("favoriteGrid")?.addEventListener("click", event => { const open = event.target.closest("[data-collection-open]"); if (open) { openCollection(open.dataset.collectionOpen); return; } const menu = event.target.closest("[data-collection-menu]"); if (menu) collectionMenu(menu.dataset.collectionMenu); });
+  byId("favoriteDjCover")?.addEventListener("click", openDJ);
+  $(".favorite-dj-card")?.addEventListener("click", event => { if (event.target.closest("#favoriteDjPlay")) return; openDJ(); });
+  byId("favoriteDjPlay")?.addEventListener("click", event => { event.stopPropagation(); playDJNow(); });
+  byId("miniOpen")?.addEventListener("click", openPlayer);
+  byId("miniPlay")?.addEventListener("click", toggle);
+  byId("miniPrev")?.addEventListener("click", prev);
+  byId("miniNext")?.addEventListener("click", next);
+  setupPlayerSwipe();
+  byId("playerBack")?.addEventListener("click", back);
+  byId("playPause")?.addEventListener("click", toggle);
+  byId("prev")?.addEventListener("click", prev);
+  byId("next")?.addEventListener("click", next);
+  byId("openQueueFromPlayer")?.addEventListener("click", openQueue);
+  byId("playerFav")?.addEventListener("click", () => { const song = getCurrentSong(); if (song) toggleFavorite(song.id); });
+  byId("shuffle")?.addEventListener("click", toggleShuffle);
+  byId("repeat")?.addEventListener("click", cycleRepeat);
+  byId("playerRepeatTop")?.addEventListener("click", cycleRepeat);
+  byId("progress")?.addEventListener("input", event => { if (audio.duration) audio.currentTime = Number(event.target.value) / 100 * audio.duration; });
+  byId("queueBack")?.addEventListener("click", back);
+  byId("queueClose")?.addEventListener("click", closeQueue);
+  byId("queueFav")?.addEventListener("click", () => { const song = getCurrentSong(); if (song) toggleFavorite(song.id); });
+  byId("queueTimer")?.addEventListener("click", openTimer);
+  byId("queueList")?.addEventListener("click", event => {
+    const fav = event.target.closest("[data-fav]"); if (fav) { toggleFavorite(fav.dataset.fav); return; }
+    const play = event.target.closest("[data-queue-play]"); if (play) { const index = state.queue.findIndex(item => songKey(item.id) === songKey(play.dataset.queuePlay)); if (index >= 0) { state.queueIndex = index; const entry = currentQueueEntry(); if (entry) entry.repeatsLeft = entry.repeatTotal; loadSong(getSong(play.dataset.queuePlay), true, { keepQueue: true }); } return; }
+    const repeat = event.target.closest("[data-queue-repeat]"); if (repeat) { const now = Date.now(); const lastTap = Number(repeat.dataset.lastTap || 0); const index = Number(repeat.dataset.queueRepeat); const entry = state.queue[index]; if (now - lastTap <= 320) { clearTimeout(repeat._singleTapTimer); repeat.dataset.lastTap = "0"; if (entry && entry.repeatTotal < 10) setQueueRepeat(index, entry.repeatTotal + 1); } else { repeat.dataset.lastTap = String(now); repeat._singleTapTimer = setTimeout(() => { const current = state.queue[index]; if (current && current.repeatTotal > 1) setQueueRepeat(index, current.repeatTotal - 1); }, 330); } return; }
+    const remove = event.target.closest("[data-queue-remove]"); if (remove) removeQueueSong(Number(remove.dataset.queueRemove));
+  });
+  const queueShuffleButton = $('[aria-label="Shuffle queue"]'); if (queueShuffleButton) { queueShuffleButton.id = "queueShuffle"; queueShuffleButton.addEventListener("click", toggleShuffle); }
+  const queueRepeatButton = $('[aria-label="Repeat queue"]'); if (queueRepeatButton) { queueRepeatButton.id = "queueRepeat"; queueRepeatButton.addEventListener("click", cycleRepeat); }
+  $$(".timer-options button").forEach(button => button.addEventListener("click", () => setTimer(Number(button.dataset.min))));
+  byId("endTrack")?.addEventListener("click", setEndTrackTimer);
+  byId("timerOff")?.addEventListener("click", offTimer);
+  byId("lyricsButton")?.addEventListener("click", openLyrics);
+  byId("lyricsSheet")?.addEventListener("click", event => { if (event.target === byId("lyricsSheet")) closeLyrics(); });
+  byId("djBack")?.addEventListener("click", back);
+  byId("djSend")?.addEventListener("click", () => { const input = byId("djInput"); const value = input?.value || ""; if (input) input.value = ""; command(value); });
+  byId("djInput")?.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); byId("djSend")?.click(); } });
+
+  byId("latestList")?.addEventListener("click", event => { const button = event.target.closest("[data-release-download]"); if (button) queueReleaseDownload(button.dataset.releaseDownload); });
+  byId("latestBell")?.addEventListener("click", () => byId("notificationPopover")?.classList.toggle("hidden"));
+  byId("headerBell")?.addEventListener("click", () => byId("notificationPopover")?.classList.toggle("hidden"));
+  byId("notificationSwitch")?.addEventListener("change", event => setNotifications(event.target.checked));
+  byId("cancelExit")?.addEventListener("click", closeModal);
+  byId("confirmExit")?.addEventListener("click", () => { byId("exitModal")?.classList.add("hidden"); notify("You can now leave Vic-sound using your device controls."); });
+
+  byId("lyricsPlayPause")?.addEventListener("click", toggle);
+  byId("lyricsProgress")?.addEventListener("input", e => {
+    if (audio.duration) {
+      audio.currentTime = (e.target.value / 100) * audio.duration;
+      syncLyrics();
+    }
+  });
+}
+
+/* =========================================================
+   22. INITIALISE
+   ========================================================= */
+async function init() {
+  getAnonymousId(); loadLocalData(); applyTestMusic(); setupVoice(); bindEvents();
+  renderHome(); renderFavorites(); renderLatest(); updateDots(); updateModeButtons();
+  await getDownloadedSongs(); updateOfflineCount(); applyDJProfile(); await loadDJProfile();
+  if (state.songs.length) { makeQueue(state.songs, { type: "catalogue", label: "Your Music" }); setCurrentSong(state.songs[0]); }
+  await connectBackend(); await loadSongs(); await loadReleases(); await loadMonetizationSettings();
+  if (state.songs.length && !state.currentId) { makeQueue(state.songs, { type: "catalogue", label: "Your Music" }); setCurrentSong(state.songs[0]); }
+  if (navigator.onLine) prepareOfflineMusic();
+  if ("storage" in navigator && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  window.addEventListener("online", () => { loadSongs(); loadReleases(); loadDJProfile(); loadMonetizationSettings(); prepareOfflineMusic(); });
+  window.addEventListener("offline", updateOfflineCount);
+  setupBackNavigation();
+}
+
+window.VicSoundListener = {
+  connectBackend, loadSongs, loadReleases, loadDJProfile, loadMonetizationSettings,
+  applyMonetizationSettings, applyDJProfile, playSongById, playDJNow,
+  toggleFavorite, openCollection, getState: () => state, testMode: VIC_TEST_MODE,
+  clearTestCache: async () => { if ("caches" in window) await caches.delete(VIC_TEST_CONFIG.cacheName); state.downloaded = new Set([...state.downloaded].filter(id => !String(id).startsWith("vic-tst-"))); updateOfflineCount(); }
+};
+
+
+/* =========================================================
+   23. VIC-SOUND CREATOR INTEGRATION + VERIFIED LISTENER FIXES
+   Contract version: 1
+   ========================================================= */
+const VIC_CREATOR_CONTRACT = Object.freeze({
+  version: 1,
+  settingsEndpoint: "/api/dj-config",
+  eventsEndpoint: "/api/analytics",
+  djVoiceEndpoint: "/api/dj-voice",
+  settings: ["ads.navigation.placement", "ads.navigation.width", "ads.navigation.height", "ads.navigation.enabled", "ads.download.enabled", "ads.listening.enabled", "ads.listening.interval", "ads.listening.songCount", "dj.voice.provider", "dj.voice.model", "dj.voice.voiceId", "dj.voice.endpoint", "catalogue", "lyrics", "releases"],
+  analytics: { activeUser: "session_start", stream: "listened_60_seconds", download: "download_completed", repeat: "listened_60_seconds with is_repeat_stream=true" }
+});
+
+// Durable analytics queue. It records actual playback deltas, never audio.currentTime jumps.
+const VIC_ANALYTICS_KEY = "vic-sound-analytics-v1";
+const vicListenMeter = { songId: null, lastAudioTime: null, seconds: 0, sessionSent: false, lastFlush: 0 };
+function readAnalytics() { return readJSON(VIC_ANALYTICS_KEY, { totals: { streams: 0, downloads: 0 }, pending: [] }); }
+function saveAnalytics(data) { writeJSON(VIC_ANALYTICS_KEY, data); }
+async function emitVicEvent(type, payload = {}) {
+  const data = readAnalytics();
+  data.pending.push({ event_id: makeId(), type, at: new Date().toISOString(), anonymous_id: state.anonymousId || getAnonymousId(), session_id: vicSessionId, payload });
+  if (data.pending.length > 500) data.pending = data.pending.slice(-500);
+  if (type === "listened_60_seconds") { data.totals.streams = (data.totals.streams || 0) + 1; data.totals.streamsBySong = data.totals.streamsBySong || {}; const songId = safe(payload.song_id); const previous = data.totals.streamsBySong[songId] || 0; data.totals.streamsBySong[songId] = previous + 1; payload.stream_number_for_song = previous + 1; payload.is_repeat_stream = previous > 0; }
+  if (type === "download_completed") data.totals.downloads = (data.totals.downloads || 0) + 1;
+  saveAnalytics(data);
+  flushVicAnalytics();
+}
+const vicSessionId = makeId();
+async function flushVicAnalytics() {
+  if (!navigator.onLine || !VIC_CONFIG.SERVICES.baseUrl) return;
+  const data = readAnalytics(); if (!data.pending.length || Date.now() - vicListenMeter.lastFlush < 4000) return;
+  vicListenMeter.lastFlush = Date.now();
+  const batch = data.pending.slice(0, 40);
+  try {
+    await serviceRequest(VIC_CREATOR_CONTRACT.eventsEndpoint, { method: "POST", body: JSON.stringify({ events: batch }) });
+    const ids = new Set(batch.map(item => item.event_id));
+    data.pending = data.pending.filter(item => !ids.has(item.event_id)); saveAnalytics(data);
+  } catch (error) { /* Keep queued events for the next online attempt. */ }
+}
+function resetListenMeter(songId) { vicListenMeter.songId = songId == null ? null : songKey(songId); vicListenMeter.lastAudioTime = null; vicListenMeter.seconds = 0; }
+function measureRealPlayback() {
+  const song = getCurrentSong();
+  if (!song || audio.paused || !Number.isFinite(audio.currentTime)) { vicListenMeter.lastAudioTime = null; return; }
+  if (vicListenMeter.songId !== songKey(song.id)) resetListenMeter(song.id);
+  const now = audio.currentTime;
+  if (vicListenMeter.lastAudioTime !== null) {
+    const delta = now - vicListenMeter.lastAudioTime;
+    // Only count ordinary forward playback ticks. Seek jumps, buffering and reverse movement are ignored.
+    if (delta > 0 && delta <= 2.25) vicListenMeter.seconds += delta;
+    if (delta < 0 || delta > 2.25) { /* A seek is not listening time. */ }
+  }
+  vicListenMeter.lastAudioTime = now;
+  while (vicListenMeter.seconds >= 60) {
+    vicListenMeter.seconds -= 60;
+    emitVicEvent("listened_60_seconds", { song_id: song.id, title: song.title, artist: song.artist, listening_seconds: 60, source: state.queueSource?.type || "catalogue" });
+  }
+}
+function recordDownloadAnalytics(song) { if (song) emitVicEvent("download_completed", { song_id: song.id, title: song.title }); }
+
+// Creator-controlled configuration is public display configuration only; private keys never enter this client.
+function applyMonetizationSettings(settings = {}) {
+  const root = settings.monetization || settings.ads || settings;
+  const display = root.navigation || root.display || root;
+  const placementRaw = String(display.placement || root.navigationPlacement || "bottom").toLowerCase();
+  const placement = ["top", "bottom", "off"].includes(placementRaw) ? placementRaw : (placementRaw.endsWith("-top") ? "top" : "bottom");
+  const heightNumber = Number.parseInt(display.height ?? display.bannerHeight ?? 54, 10);
+  const widthNumber = Number.parseInt(display.width ?? display.maxWidth ?? 520, 10);
+  const height = Math.max(40, Math.min(180, Number.isFinite(heightNumber) ? heightNumber : 54));
+  const width = Math.max(180, Math.min(520, Number.isFinite(widthNumber) ? widthNumber : 520));
+  state.monetization = {
+    enabled: root.enabled === true || display.enabled === true,
+    provider: safe(root.provider || display.provider || "none").toLowerCase(),
+    format: safe(root.format || display.format || "banner").toLowerCase(),
+    placement, bannerHeight: `${height}px`, maxWidth: `${width}px`, width, height,
+    refreshSeconds: Math.max(0, Math.min(3600, Number(root.refreshSeconds ?? 0))),
+    gap: safeCssLength(display.gap ?? root.gap, "0px"), borderRadius: safeCssLength(display.borderRadius ?? root.borderRadius, "12px"),
+    download: root.download || settings.download || { enabled: false },
+    listening: root.listening || settings.listening || { enabled: false }
+  };
+  const slot = byId("bottomAdPlacement");
+  if (!slot) return state.monetization;
+  document.body.classList.remove("has-ad");
+  document.documentElement.style.setProperty("--ad-height", "0px");
+  slot.hidden = true; slot.classList.remove("ad-inline", "ad-top", "ad-bottom");
+  slot.style.cssText = "";
+  if (placement === "top") {
+    const screen = byId(state.screen === "favorites" ? "favoritesScreen" : state.screen === "latest" ? "latestScreen" : "homeScreen");
+    if (screen) { screen.insertBefore(slot, screen.firstElementChild); }
+    slot.classList.add("ad-inline", "ad-top");
+    slot.style.position = "relative"; slot.style.width = `min(100%, ${width}px)`; slot.style.height = `${height}px`;
+  } else {
+    document.body.appendChild(slot); slot.classList.add("ad-bottom");
+    slot.style.position = "fixed"; slot.style.left = "50%"; slot.style.bottom = "calc(var(--nav) + env(safe-area-inset-bottom))";
+    slot.style.transform = "translateX(-50%)"; slot.style.width = `min(100%, ${width}px)`; slot.style.height = `${height}px`;
+  }
+  slot.style.maxWidth = `${width}px`; slot.style.margin = `${state.monetization.gap} auto`; slot.style.borderRadius = state.monetization.borderRadius;
+  slot.dataset.provider = state.monetization.provider; slot.dataset.format = state.monetization.format; slot.dataset.configuredPlacement = placement;
+  state.monetizationReady = true;
+  if (!state.monetization.enabled || placement === "off" || !navigator.onLine) return state.monetization;
+  const adapter = (window.VicSoundAdProviders || {})[state.monetization.provider];
+  if (state.monetization.format === "banner" && adapter?.mountBanner) {
+    Promise.resolve(adapter.mountBanner({ container: slot, settings: state.monetization })).then(result => {
+      const filled = result === true || result?.filled === true;
+      slot.hidden = !filled;
+      if (filled && placement === "bottom") { document.documentElement.style.setProperty("--ad-height", `${height}px`); document.body.classList.add("has-ad"); }
+    }).catch(() => { slot.hidden = true; });
+  }
+  return state.monetization;
+}
+async function loadMonetizationSettings() {
+  let settings = VIC_CONFIG.MONETIZATION;
+  if (VIC_CONFIG.SERVICES.baseUrl) {
+    try {
+      const config = await serviceRequest(VIC_CREATOR_CONTRACT.settingsEndpoint);
+      state.creatorConfiguration = config || null;
+      if (config?.dj) applyDJProfile(config.dj.profile || config.dj);
+      settings = config?.monetization || config?.ads || config || settings;
+    } catch (error) {
+      try { settings = await serviceRequest(VIC_CONFIG.SERVICES.monetization); } catch {}
+    }
+  }
+  applyMonetizationSettings(settings || VIC_CONFIG.MONETIZATION);
+  return state.monetization;
+}
+
+// Collection actions are separate and explicit: add never removes existing songs; remove has its own checklist.
+function createCollection() {
+  askText("Create a collection", "Collection name", "", name => {
+    if (state.collections.some(item
