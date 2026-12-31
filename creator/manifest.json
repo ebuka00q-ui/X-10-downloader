@@ -1,23 +1,27 @@
+
 {
-  "name": "Vic-sound Creator",
-  "short_name": "Vic-sound Creator",
+  "id": "./",
+  "name": "VS Creator",
+  "short_name": "VS Creator",
+  "description": "VS Creator music management and publishing app.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#020807",
-  "theme_color": "#020807",
-  "description": "Vic-sound Creator music management",
+  "theme_color": "#10102a",
   "icons": [
     {
-      "src": "./creator-icon.png",
+      "src": "./creator/creator-icon-512.png.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "./file_00000000f5c481f49e70f571c19d22bc.png",
+      "src": "./creator/creator-icon-512.png.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
