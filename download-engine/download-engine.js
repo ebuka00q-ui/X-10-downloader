@@ -431,4 +431,70 @@
     async function retry(songId) {
       requireReady();
       var k = key(songId), j = jobs.get(k) || await get(partialDB, "jobs", k);
-  
+      if (!j) throw err("No saved job for this song", "JOB_NOT_FOUND");
+      if (j.state === "completed") return view(j);
+      jobs.set(k, j);
+      j.state = "paused";
+      j.failureReason = null;
+      stopped = false;
+      if (!queue.includes(k)) queue.push(k);
+      await saveJob(j);
+      pump();
+      return view(j);
+    }
+    async function cancel(songId) {
+      requireReady();
+      var k = key(songId), j = jobs.get(k);
+      queue = queue.filter(function (x) { return x !== k; });
+      if (j) {
+        j.state = "cancelled";
+        await saveJob(j);
+        if (active.has(k)) active.get(k).abort();
+        else await clearChunks(k);
+        emit("cancelled", j);
+      }
+      return true;
+    }
+    async function getStatus(songId) {
+      requireReady();
+      var k = key(songId), j = jobs.get(k) || await get(partialDB, "jobs", k);
+      if (j) return view(j);
+      var saved = await offline(songId);
+      return saved ? { songId: k, state: "completed", progress: 100, receivedBytes: saved.audioByteLength, expectedBytes: saved.audioByteLength } :
+        { songId: k, state: "not_downloaded", progress: 0, receivedBytes: 0, expectedBytes: 0 };
+    }
+    function getQueue() {
+      requireReady();
+      return queue.map(function (k) { return jobs.get(k); }).filter(Boolean).map(view);
+    }
+    async function storageSummary() {
+      requireReady();
+      var songs = await all(listenerDB, "songs"), partial = await all(partialDB, "jobs");
+      var count = 0, bytes = 0;
+      songs.forEach(function (s) {
+        if (s.audioBlob instanceof Blob && s.audioBlob.size && Number(s.audioByteLength) === s.audioBlob.size) {
+          count++; bytes += s.audioBlob.size;
+        }
+      });
+      return { completedSongs: count, completedBytes: bytes, unfinishedJobs: partial.filter(function (j) {
+        return !["completed", "cancelled"].includes(j.state);
+      }).length };
+    }
+
+    var api = {
+      init: init, subscribe: subscribe, enqueueRelease: enqueueRelease, enqueueSong: enqueueSong,
+      pause: pause, resume: resume, retry: retry, cancel: cancel, getStatus: getStatus,
+      getQueue: getQueue, getOfflineSong: offline, getStorageSummary: storageSummary,
+      flushAnalytics: flushAnalytics, getAnonymousId: anonymousId
+    };
+    return api;
+  }
+
+  var instance;
+  return {
+    create: create,
+    init: function (options) { if (!instance) instance = create(options); return instance.init(); },
+    get: function () { if (!instance) instance = create(); return instance; },
+    version: "1.0.0"
+  };
+});
