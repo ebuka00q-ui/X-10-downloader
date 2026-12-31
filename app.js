@@ -2120,6 +2120,7 @@ requestVerifiedReward=async function(release){
   try{const result=await adapter.showRewarded({release,releaseId:release.id,userId:state.anonymousId||getAnonymousId(),purpose:"download"});return result?.verified===true&&result?.eventId?{verified:true,eventId:String(result.eventId)}:false;}catch{return false;}
 };
 
+
 /* Keep default cover animated only while playback is active. */
 function vicRefreshFallbackCovers(){
   document.querySelectorAll("img.vinyl-fallback").forEach(img=>{
@@ -2135,5 +2136,190 @@ function vicRefreshFallbackCovers(){
 renderHome=function(){
   const box=byId("homeMusicList");if(!box)return;const songs=filteredSongs();
   if(!songs.length){box.innerHTML=`<div class="empty-state"><b>No music found</b><span>Try another search or category.</span></div>`;return;}
-  box.innerHTML=songs.map(song=>{const selected=songKey(song.id)===songKey(state.currentId);const fallback=!song.c
- 
+  box.innerHTML=songs.map(song=>{const selected=songKey(song.id)===songKey(state.currentId);const fallback=!song.cover;return `<article class="music-row ${selected?"playing":""}"><button class="music-main music-cover-button ${fallback&&selected&&state.playing?"cover-playing":""}" data-play="${escapeHTML(song.id)}" aria-label="Play ${escapeHTML(song.title)}"><img class="cover ${fallback?"vinyl-fallback":""} ${fallback&&selected&&state.playing?"is-playing":""}" src="${escapeHTML(song.cover||VIC_DEFAULT_COVER)}" alt=""></button><button class="music-main music-title-button" data-play="${escapeHTML(song.id)}"><b>${escapeHTML(song.title)}</b><small>${escapeHTML(song.artist)}</small></button><button class="favorite-toggle ${isSongFavorite(song.id)?"active":""}" data-fav="${escapeHTML(song.id)}" aria-label="${isSongFavorite(song.id)?"Remove from":"Add to"} favorites">${isSongFavorite(song.id)?"♥":"♡"}</button></article>`;}).join("");
+};
+
+
+
+/* Byte-weighted, resumable Latest release worker. */
+processDownloadQueue=async function(){
+  if(state.isDownloading)return;state.isDownloading=true;
+  try{
+    for(const [releaseKey,task] of vicDownloadTasks){
+      if(task.status!=="queued")continue;
+      if(task.songs.some(song=>!vicExpectedSize(song))){task.status="failed";task.error="Creator catalogue must provide exact file_size in bytes.";renderLatest();continue;}
+      task.totalBytes=task.songs.reduce((sum,song)=>sum+vicExpectedSize(song),0);
+      task.status="downloading";renderLatest();
+      while(task.index<task.songs.length&&task.status==="downloading"){
+        const song=task.songs[task.index];if(!song?.audio){task.status="failed";task.error="Audio file missing.";break;}
+        const controller=new AbortController();vicDownloadControllers.set(releaseKey,controller);task.currentTitle=song.title;
+        const completedBytes=task.songs.slice(0,task.index).reduce((sum,item)=>sum+vicExpectedSize(item),0);
+        const partialRecord=await vicReadDownloadRecord(await dbPromise,song.id);
+        if(partialRecord?.bytes){task.bytes=completedBytes+partialRecord.bytes;task.percent=Math.min(99,Math.floor(task.bytes/task.totalBytes*100));renderLatest();}
+        try{
+          await downloadTrackStream(song,(received,total)=>{task.bytes=completedBytes+received;task.totalBytes=task.totalBytes||total;task.percent=Math.min(99,Math.floor(task.bytes/task.totalBytes*100));renderLatest();},controller.signal);
+          state.downloaded.add(songKey(song.id));insertDownloadedSong(song);saveLocalData();renderHome();updateOfflineCount();
+          task.bytes=completedBytes+vicExpectedSize(song);task.index++;task.percent=Math.min(99,Math.floor(task.bytes/task.totalBytes*100));renderLatest();
+        }catch(error){
+          if(task.status==="paused"||controller.signal.aborted)break;
+          task.status="failed";task.retryable=error?.name==="TypeError"||!navigator.onLine;task.error=task.retryable?"Error. Try reconnecting to the internet or try again later.":(error?.message||"Download failed");console.warn("Latest download failed",song.title,error);break;
+        }finally{vicDownloadControllers.delete(releaseKey);}
+      }
+      if(task.status==="downloading"&&task.index>=task.songs.length){task.status="complete";task.percent=100;task.bytes=task.totalBytes;task.completedAt=Date.now();const ids=readJSON("vic-sound-downloaded-releases-v1",[]);if(!ids.map(songKey).includes(songKey(releaseKey))){ids.push(songKey(releaseKey));writeJSON("vic-sound-downloaded-releases-v1",ids);}}
+      if(task.status==="downloading")task.status="paused";renderLatest();
+    }
+  }finally{state.isDownloading=false;if([...vicDownloadTasks.values()].some(task=>task.status==="queued"))queueMicrotask(processDownloadQueue);}
+};
+applyMonetizationSettings=function(settings={}){
+  const ads=settings.ads||settings;
+  const nav=ads.navigation||settings.navigation||settings.display||ads;
+  const download=ads.download||settings.download||{enabled:false};
+  const listening=ads.listening||settings.listening||{enabled:false};
+  const enabled=nav.enabled===true||settings.enabled===true;
+  const provider=safe(nav.provider||settings.provider||ads.provider||"none").toLowerCase();
+  const placement=["top","bottom","home-top","favorites-top","latest-top"].includes(nav.placement)?nav.placement:"bottom";
+  state.monetization={...state.monetization,enabled,provider,placement,format:safe(nav.format||settings.format||"banner"),download,listening};
+  const top=byId("topAdPlacement"),bottom=byId("bottomAdPlacement");
+  [top,bottom].forEach(slot=>{if(slot){slot.hidden=true;slot.replaceChildren();}});
+  document.body.classList.remove("has-ad");document.documentElement.style.setProperty("--ad-height","0px");
+  state.monetizationReady=true;
+  if(!enabled)return state.monetization;
+  const slot=placement==="top"?top:bottom;
+  if(!slot)return state.monetization;
+  const height=safeCssLength(nav.height||nav.bannerHeight||settings.bannerHeight,"54px");
+  const maxWidth=/^(100%|\d+(\.\d+)?(px|rem|vw))$/.test(String(nav.maxWidth||"100%"))?String(nav.maxWidth||"100%"):"100%";
+  slot.style.height=height;slot.style.minHeight=height;slot.style.maxWidth=maxWidth;slot.style.borderRadius=safeCssLength(nav.borderRadius,"0px");slot.style.margin=`${safeCssLength(nav.gap,"0px")} auto`;
+  slot.dataset.provider=provider;slot.dataset.format=state.monetization.format;slot.dataset.configuredPlacement=placement;
+  const adapter=(window.VicSoundAdProviders||{})[provider];
+  if(!adapter?.mountBanner)return state.monetization;
+  Promise.resolve(adapter.mountBanner({container:slot,settings:{...settings,...nav,provider,placement}})).then(result=>{
+    const filled=result===true||result?.filled===true;slot.hidden=!filled;
+    if(filled&&placement==="bottom"){document.documentElement.style.setProperty("--ad-height",height);document.body.classList.add("has-ad");}
+  }).catch(()=>{slot.hidden=true;});
+  return state.monetization;
+};
+
+/* Queue order controls: shuffle visibly reorders; drag/drop and swipe remove work on touch and mouse. */
+let vicQueueOriginalOrder=null;
+const vicBaseShuffle=toggleShuffle;
+toggleShuffle=function(){
+  if(!state.shuffle){vicQueueOriginalOrder=state.queue.map(entry=>({...entry}));const current=state.queue[state.queueIndex];const rest=state.queue.filter((_,i)=>i!==state.queueIndex);
+    for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]];}
+    state.queue=current?[current,...rest]:rest;state.queueIndex=0;state.shuffle=true;
+  }else{if(vicQueueOriginalOrder){const currentId=currentQueueEntry()?.id;state.queue=[...vicQueueOriginalOrder];const idx=state.queue.findIndex(entry=>songKey(entry.id)===songKey(currentId));state.queueIndex=Math.max(0,idx);}state.shuffle=false;vicQueueOriginalOrder=null;}
+  renderQueue();updateModeButtons();notify(state.shuffle?"Shuffle is on. Queue order changed.":"Shuffle is off. Original order restored.");
+};
+let vicQueueDragIndex=null;let vicQueuePointer=null;
+const queueListElement=byId("queueList");
+queueListElement?.addEventListener("dragstart",e=>{const row=e.target.closest(".queue-row");if(!row)return;vicQueueDragIndex=Number(row.dataset.queueIndex);e.dataTransfer.effectAllowed="move";});
+queueListElement?.addEventListener("dragover",e=>{if(e.target.closest(".queue-row")){e.preventDefault();e.dataTransfer.dropEffect="move";}});
+queueListElement?.addEventListener("drop",e=>{const row=e.target.closest(".queue-row");if(!row||vicQueueDragIndex===null)return;e.preventDefault();const to=Number(row.dataset.queueIndex),from=vicQueueDragIndex;vicQueueDragIndex=null;if(from===to)return;const [item]=state.queue.splice(from,1);state.queue.splice(to,0,item);if(state.queueIndex===from)state.queueIndex=to;else if(from<state.queueIndex&&to>=state.queueIndex)state.queueIndex--;else if(from>state.queueIndex&&to<=state.queueIndex)state.queueIndex++;renderQueue();});
+queueListElement?.addEventListener("pointerdown",e=>{const row=e.target.closest(".queue-row");if(!row||e.target.closest(".repeat-badge,.row-more"))return;vicQueuePointer={id:e.pointerId,x:e.clientX,y:e.clientY,index:Number(row.dataset.queueIndex)};},{passive:true});
+queueListElement?.addEventListener("pointerup",e=>{if(!vicQueuePointer||vicQueuePointer.id!==e.pointerId)return;const dx=e.clientX-vicQueuePointer.x,dy=e.clientY-vicQueuePointer.y,from=vicQueuePointer.index;vicQueuePointer=null;if(Math.abs(dx)>75&&Math.abs(dx)>Math.abs(dy)*1.3){removeQueueSong(from);return;}if(Math.abs(dy)>35&&Math.abs(dy)>Math.abs(dx)){const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(".queue-row");if(!target)return;const to=Number(target.dataset.queueIndex);if(!Number.isInteger(to)||to===from)return;const [entry]=state.queue.splice(from,1);state.queue.splice(to,0,entry);if(state.queueIndex===from)state.queueIndex=to;else if(from<state.queueIndex&&to>=state.queueIndex)state.queueIndex--;else if(from>state.queueIndex&&to<=state.queueIndex)state.queueIndex++;renderQueue();}},{passive:true});
+queueListElement?.addEventListener("pointercancel",()=>{vicQueuePointer=null;},{passive:true});
+
+/* The online/offline transition updates Home status and safely resumes only on reconnection. */
+window.addEventListener("offline",()=>{if(vicHomeBusy){vicHomeError=true;vicHomeController?.abort();}updateOfflineCount();});
+window.addEventListener("online",()=>{vicHomeError=false;vicHomeErrorMessage="Error. Try reconnecting to the internet or try again later.";if(!vicHomePaused)prepareOfflineMusic();updateOfflineCount();});
+window.addEventListener("offline",()=>{for(const [key,task] of vicDownloadTasks){if(task.status==="downloading"){task.status="failed";task.retryable=true;task.error="Error. Try reconnecting to the internet or try again later.";vicDownloadControllers.get(key)?.abort();}}renderLatest();});
+window.addEventListener("online",()=>{for(const task of vicDownloadTasks.values()){if(task.status==="failed"&&task.retryable){task.status="queued";task.retryable=false;}}processDownloadQueue();renderLatest();});
+
+
+/* Final Back behaviour: unwind overlays first, then show the exit confirmation. */
+setupBackNavigation=function(){
+  const trap={vicSound:true};let allowExit=false;
+  history.replaceState(trap,"",location.href);history.pushState(trap,"",location.href);
+  window.addEventListener("popstate",()=>{
+    if(allowExit)return;
+    history.pushState(trap,"",location.href);
+    back();
+  });
+  byId("cancelExit")?.addEventListener("click",()=>{byId("exitModal")?.classList.add("hidden");state.modalOpen=false;});
+  byId("confirmExit")?.addEventListener("click",()=>{byId("exitModal")?.classList.add("hidden");state.modalOpen=false;allowExit=true;history.go(-2);});
+};
+
+
+/* Final player visibility and lyrics availability rules. */
+const vicOriginalLoadSong=loadSong;
+loadSong=async function(song,shouldPlay=true,options={}){
+  if(song?.audio){let cache=null,url="";try{cache=await getMusicCache(song);url=new URL(song.audio,location.href).href;const cached=await cache.match(url);if(cached){const blob=await cached.blob();const expected=vicExpectedSize(song);const signature=new Uint8Array(await blob.slice(0,32).arrayBuffer());if((expected?blob.size!==expected:cached.headers.get("X-Vic-Verified")!=="1")||!vicAudioSignature(signature,blob.type)){await cache.delete(url);state.downloaded.delete(songKey(song.id));}else await vicVerifyChecksum(blob,song);}}catch{if(cache&&url)await cache.delete(url).catch(()=>{});state.downloaded.delete(songKey(song.id));}}
+  return vicOriginalLoadSong(song,shouldPlay,options);
+};
+const vicOriginalOpenDJ=openDJ;const vicOriginalCloseDJ=closeDJ;
+openDJ=function(){vicOriginalOpenDJ();updatePlayer();};
+closeDJ=function(){vicOriginalCloseDJ();updatePlayer();};
+const vicUpdatePlayerWithLyrics=updatePlayer;
+updatePlayer=function(){
+  vicUpdatePlayerWithLyrics();
+  const song=getCurrentSong();const hasLyrics=Boolean(song?.lyrics&&song.lyrics.trim());
+  if(byId("lyricsButton"))byId("lyricsButton").hidden=!hasLyrics;
+  if(byId("lyricsUnavailable"))byId("lyricsUnavailable").hidden=hasLyrics;
+  const mini=byId("miniPlayer");if(mini)mini.classList.toggle("visible",Boolean(state.currentId&&!state.player&&!state.djOpen));
+  const djCover=byId("djCoverLarge"),djSmall=byId("favoriteDjCover");
+  if(djCover&&!state.djProfile.cover){djCover.style.backgroundImage=`url("${VIC_DEFAULT_COVER}")`;djCover.style.backgroundSize="cover";djCover.style.backgroundPosition="center";}
+  if(djSmall&&!state.djProfile.cover){djSmall.style.backgroundImage=`url("${VIC_DEFAULT_COVER}")`;djSmall.style.backgroundSize="cover";djSmall.style.backgroundPosition="center";}
+  if(state.queueSource?.type==="dj"){const hasCreatorDJCover=Boolean(state.djProfile.cover);const djSrc=state.djProfile.cover||VIC_DEFAULT_COVER;["playerCover","miniCover"].forEach(id=>{if(byId(id)){byId(id).src=djSrc;byId(id).classList.toggle("vinyl-fallback",!hasCreatorDJCover);byId(id).classList.toggle("is-playing",Boolean(state.playing&&!hasCreatorDJCover));}});}
+  vicUpdateCollectionMini();
+};
+/* Browser notification switch + optional Creator-backed Web Push subscription. */
+function vicVapidBytes(base64){const padded=base64+"=".repeat((4-base64.length%4)%4);const raw=atob(padded.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,char=>char.charCodeAt(0));}
+setNotifications=async function(enabled){
+  const checkbox=byId("notificationSwitch");
+  if(!enabled){
+    state.notifications=false;localStorage.setItem(VIC_CONFIG.STORAGE.notifications,"false");
+    try{const registration=await navigator.serviceWorker?.ready;const subscription=await registration?.pushManager?.getSubscription();if(subscription){if(VIC_CONFIG.SERVICES.baseUrl){try{await serviceRequest(VIC_CONFIG.PUSH.unsubscribeEndpoint,{method:"POST",body:JSON.stringify({endpoint:subscription.endpoint})});}catch{}}await subscription.unsubscribe();}}catch{}
+    if(checkbox)checkbox.checked=false;notify("Release notifications turned off.");return;
+  }
+  if(!("Notification" in window)){if(checkbox)checkbox.checked=false;notify("This browser does not support notifications.");return;}
+  const permission=await Notification.requestPermission();state.notifications=permission==="granted";localStorage.setItem(VIC_CONFIG.STORAGE.notifications,String(state.notifications));
+  if(!state.notifications){if(checkbox)checkbox.checked=false;notify("Notification permission was not granted.");return;}
+  if(checkbox)checkbox.checked=true;
+  if(VIC_CONFIG.PUSH.vapidPublicKey&&VIC_CONFIG.SERVICES.baseUrl&&"serviceWorker" in navigator){
+    try{const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vicVapidBytes(VIC_CONFIG.PUSH.vapidPublicKey)});await serviceRequest(VIC_CONFIG.PUSH.subscribeEndpoint,{method:"POST",body:JSON.stringify({subscription})});notify("Release notifications enabled.");}
+    catch(error){notify("Notifications are allowed, but push setup failed. Check Creator configuration.");}
+  }else notify("Notifications enabled on this device. Server push will work after Creator configures VAPID and the push endpoint.");
+};
+const vicOriginalLoadReleases=loadReleases;
+loadReleases=async function(){
+  const previous=readJSON("vic-sound-known-release-ids-v1",[]).map(songKey);const hadPrevious=previous.length>0;
+  const result=await vicOriginalLoadReleases();const ids=state.releases.map(item=>songKey(item.id));
+  const added=ids.filter(id=>!previous.includes(id));writeJSON("vic-sound-known-release-ids-v1",ids);
+  if(hadPrevious&&added.length&&state.notifications&&"Notification" in window&&Notification.permission==="granted"&&"serviceWorker" in navigator){
+    navigator.serviceWorker.ready.then(registration=>registration.showNotification("Vic-sound",{body:"New music has been added to Latest.",icon:"./icon-192.png",badge:"./icon-192.png",tag:"vic-sound-new-release",data:{url:"./?screen=latest"}})).catch(()=>{});
+  }
+  return result;
+};
+
+if(window.VicSoundListener){Object.assign(window.VicSoundListener,{loadReleases,loadMonetizationSettings,applyMonetizationSettings,openCollection,loadDJProfile,applyDJProfile});}
+const vicHeaderLogo=document.querySelector(".app-icon img");
+function vicUseHeaderLogoFallback(){const image=document.querySelector(".app-icon img");if(!image)return;const mark=document.createElement("span");mark.className="vic-brand-mark";mark.setAttribute("aria-hidden","true");for(let i=0;i<5;i++)mark.appendChild(document.createElement("i"));image.replaceWith(mark);}
+if(vicHeaderLogo){if(vicHeaderLogo.complete&&vicHeaderLogo.naturalWidth===0)vicUseHeaderLogoFallback();else vicHeaderLogo.addEventListener("error",vicUseHeaderLogoFallback,{once:true});}
+
+// Temporary three-track test catalogue: Home receives only its two assigned tracks.
+const vicOriginalFilteredSongs = filteredSongs;
+filteredSongs = function() {
+  const list = vicOriginalFilteredSongs();
+  return VIC_TEST_MODE ? list.filter(song => song.homeTest === true) : list;
+};
+
+// If remote test artwork is unavailable, use the built-in default cover instead of a broken image.
+document.addEventListener("error", event => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || image.dataset.vicFallback === "1") return;
+  if (!image.matches(".cover,.release-cover,#miniCover,#playerCover,#queueCover,#lyricsCover,.vic-track-item img,.collection-open img")) return;
+  image.dataset.vicFallback = "1";
+  image.src = VIC_DEFAULT_COVER;
+}, true);
+
+// Production integration is appended below; init starts after all overrides.
+
+
+window.addEventListener("offline", () => {
+  const slot = byId("bottomAdPlacement"); if (slot) slot.hidden = true;
+  document.body.classList.remove("has-ad"); document.documentElement.style.setProperty("--ad-height", "0px");
+});
+
+/* =========================================================
+   25. PRODUCTION LISTENER BRIDGE
+   Published catalogue, isolated download engine, Supabase-led DJ.
+   ========================================================= */
