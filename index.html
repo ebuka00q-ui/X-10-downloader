@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#020807">
+  <meta name="description" content="VIC-SOUND — Music. Your Way.">
   <meta name="description" content="Vic-sound — Music. Your Way.">
   <title>Vic-sound</title>
   <link rel="manifest" href="manifest.json">
@@ -25,6 +26,7 @@
       <p>Music. Your Way.</p>
     </div>
     <div class="header-actions">
+      <div id="navigationAdPlacement" class="vic-ad-slot" aria-label="Advertisement" hidden></div>
       <button class="header-button home-only" id="searchToggle" aria-label="Search">⌕</button>
     </div>
   </header>
@@ -38,6 +40,7 @@
 
   <!-- HOME -->
   <section class="screen active" id="homeScreen">
+    <div id="homeAdPlacement" class="vic-ad-slot" aria-label="Advertisement" hidden></div>
     <div class="offline-card" id="offlineCard" aria-live="polite" role="button" tabindex="0"><div class="offline-progress-ring" id="offlineRing"><div class="offline-ring-inner"><span id="offlinePercent">↓</span></div></div><div class="offline-info"><b id="offlineStatus">Offline</b><strong id="offlineCount">0 songs</strong><small id="offlineMessage">Stay online to prepare your music for offline listening.</small></div></div>
 
     <div class="category-row" id="categoryRow">
@@ -56,7 +59,7 @@
 
     <div class="section-heading">
       <h2>Your Music</h2>
-      <button aria-label="Music options">☷</button>
+
     </div>
     <div class="music-list" id="homeMusicList"></div>
   </section>
@@ -70,10 +73,11 @@
       <div>
         <h2>Vic-sound DJ</h2>
         <p>Your personal music companion</p>
-        <button class="dj-play" id="favoriteDjPlay">▶ Play</button>
+        <button class="dj-play" id="favoriteDjPlay">Open DJ</button>
       </div>
     </div>
 
+    <div id="favoritesAdPlacement" class="vic-ad-slot" aria-label="Advertisement" hidden></div>
     <div class="favorite-box">
       <div class="favorite-heading">
         <div><h2>Favorites</h2><small id="favoriteCount">0 collections</small></div>
@@ -95,6 +99,8 @@
         <i id="latestDot"></i>
       </button>
     </div>
+    <div id="latestAdPlacement" class="vic-ad-slot" aria-label="Advertisement" hidden></div>
+    <div id="downloadAdPlacement" class="vic-ad-slot" aria-label="Advertisement" hidden></div>
     <div class="latest-list" id="latestList"></div>
   </section>
 
@@ -151,6 +157,7 @@
       <button id="repeat" aria-label="Repeat mode">⟳</button>
     </div>
 
+    <div id="listeningAdPlacement" class="vic-ad-slot" aria-label="Advertisement" hidden></div>
     <div class="wave" id="playerWave">
       <i></i><i></i><i></i><i></i><i></i>
       <i></i><i></i><i></i><i></i><i></i>
@@ -183,7 +190,7 @@
     <div class="queue-controls">
       <button aria-label="Shuffle queue">⤨</button>
       <button id="queueFav" aria-label="Add current song to favorites">♡</button>
-      <button class="selected" aria-label="Queue">☷</button>
+      <span class="selected" aria-label="Queue">☷</span>
       <button id="queueTimer" aria-label="Open timer">◷</button>
       <button aria-label="Repeat queue">⟳</button>
     </div>
@@ -253,7 +260,9 @@
         <p id="djReply">Tell me what kind of music you want.</p>
       </div>
 
+      <div class="dj-voice-visualizer" id="djVoiceVisualizer" aria-label="Voice activity visualizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="dj-input">
+        <button id="djMic" type="button" aria-label="Speak your request">🎙</button>
         <input id="djInput" placeholder="Tell me what you want to hear..." autocomplete="off">
         <button id="djSend" aria-label="Send message">➤</button>
       </div>
@@ -265,7 +274,7 @@
     <h3>New Release Notifications</h3>
     <p>Get notified when new music is released.</p>
     <label class="switch">
-      <input id="notificationSwitch" type="checkbox" checked>
+      <input id="notificationSwitch" type="checkbox">
       <span></span>
     </label>
   </section>
@@ -359,8 +368,12 @@
   });
 })();
 </script>
+<script>window.VIC_ONESIGNAL_APP_ID = window.VIC_ONESIGNAL_APP_ID || "";</script>
+<script src="download-engine/download-engine.js"></script>
+<script src="monetization-engine/monetization.js"></script>
 <script src="app.js"></script>
 </body>
         </html>
+
 
   
