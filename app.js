@@ -1690,11 +1690,26 @@ if (!vicListenMeter.sessionSent) { vicListenMeter.sessionSent = true; emitVicEve
    ========================================================= */
 const vicDownloadTasks = new Map();
 const vicDownloadControllers = new Map();
+
 function releaseSongsFor(release) {
   const ids = Array.isArray(release.tracks) ? release.tracks : [];
-  const songs = ids.map(id => getSong(typeof id === "object" ? id.id : id)).filter(Boolean);
-  return (songs.length ? songs : state.songs.filter(song => songKey(song.release_id) === songKey(release.id))).filter(song => song.audio);
+
+  const linkedSongs = ids
+    .map(id => getSong(typeof id === "object" ? id.id : id))
+    .filter(Boolean);
+
+  const songs = linkedSongs.length
+    ? linkedSongs
+    : state.songs.filter(song =>
+        songKey(song.release_id) === songKey(release.id)
+      );
+
+  return songs.sort((a, b) =>
+    (Number(a.disc_number) || 1) - (Number(b.disc_number) || 1) ||
+    (Number(a.track_number) || 0) - (Number(b.track_number) || 0)
+  );
 }
+
 function renderLatest() {
   const box = byId("latestList"); if (!box) return;
   let releases = [...state.releases];
