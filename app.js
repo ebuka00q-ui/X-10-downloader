@@ -2392,21 +2392,108 @@ function vicIsNew(song) { return vicCategoryTags(song).length === 0; }
 
 // Load the same published records the Creator publishes. No direct anon Supabase access or Creator password.
 connectBackend = async function() { state.backendConnected = true; state.backendError = null; return true; };
+
 loadSongs = async function() {
+  const releases = state.releases.filter(release =>
+    release &&
+    release.id &&
+    release.status === 'published' &&
+    ['home', 'latest'].includes(release.publish_destination)
+  );
+
+  const previousSongs = state.songs.slice();
+  const receivedSongs = [];
+  const failedReleaseIds = [];
+
   try {
-    const result = await vicFetchJSON(VIC_PRODUCTION_API.songs);
-    if (!Array.isArray(result.songs)) throw new Error('The public songs endpoint returned an unexpected response.');
-    state.songs = result.songs.filter(s=>s.status==='published').map(vicMapSong);
-    vicSongsFetched=true;vicCatalogueFetchError=false;
-    saveLocalData(); renderHome(); renderFavorites();
+    for (const release of releases) {
+      try {
+        const result = await vicFetchJSON(
+          '/api/songs?release_id=' + encodeURIComponent(release.id)
+        );
+
+        if (!Array.isArray(result.songs)) {
+          throw new Error('Unexpected songs response for release ' + release.id);
+        }
+
+        const tracks = result.songs
+          .filter(song =>
+            song &&
+            song.status === 'published' &&
+            String(song.release_id) === String(release.id)
+          )
+          .sort((a, b) => {
+            const discA = Number(a.disc_number) || 1;
+            const discB = Number(b.disc_number) || 1;
+
+            if (discA !== discB) return discA - discB;
+
+            return (Number(a.track_number) || 0) -
+                   (Number(b.track_number) || 0);
+          });
+
+        for (const track of tracks) {
+          receivedSongs.push(vicMapSong({
+            ...track,
+            release_id: track.release_id || release.id,
+            release_title: track.release_title || release.title,
+            artist: track.artist || release.artist || 'Unknown artist'
+          }));
+        }
+      } catch (error) {
+        failedReleaseIds.push(String(release.id));
+
+        // Keep previously saved tracks for this release if its request fails.
+        previousSongs
+          .filter(song => String(song.release_id) === String(release.id))
+          .forEach(song => receivedSongs.push(song));
+
+        console.warn(
+          'VIC-SOUND could not refresh release:',
+          release.title || release.id,
+          error
+        );
+      }
+    }
+
+    // Remove duplicate song IDs while preserving the first occurrence.
+    const uniqueSongs = new Map();
+
+    for (const song of receivedSongs) {
+      uniqueSongs.set(String(song.id), song);
+    }
+
+    state.songs = [...uniqueSongs.values()];
+
+    vicSongsFetched = true;
+    vicCatalogueFetchError = failedReleaseIds.length > 0;
+    state.backendError = failedReleaseIds.length
+      ? 'Some releases could not be refreshed.'
+      : null;
+
+    saveLocalData();
+    renderHome();
+    renderFavorites();
+    renderLatest();
+
+    if (navigator.onLine) {
+      prepareOfflineMusic();
+    }
+
     return state.songs;
+
   } catch (error) {
-    vicSongsFetched=true;vicCatalogueFetchError=true;
+    vicSongsFetched = true;
+    vicCatalogueFetchError = true;
     state.backendError = error.message;
-    if (!state.songs.length) renderHome();
+
+    renderHome();
+    renderLatest();
+
     return state.songs;
   }
 };
+
 loadReleases = async function() {
   try {
     const result = await vicFetchJSON(VIC_PRODUCTION_API.releases);
