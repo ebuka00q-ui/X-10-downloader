@@ -712,6 +712,7 @@ function updatePlayer() {
     audio?.addEventListener("error", () => { state.playing = false; updatePlayer(); });
     window.addEventListener("popstate", back);
 
+    
     // Dismiss the lyrics sheet with a downward swipe on its handle/header.
     let touchStart = null;
     [byId("lyricsHandle"), byId("lyricsHeaderControls")].forEach(element => {
@@ -754,3 +755,76 @@ function updatePlayer() {
     `;
     document.head.appendChild(style);
   }
+
+  function init() {
+    installInterfaceStyles();
+    // The interface is activated before any catalogue data is supplied.
+    bindEvents();
+    setScreen("home");
+    updatePlayer();
+    updateLyrics();
+    updateQueue();
+    window.dispatchEvent(new CustomEvent("vic:interface-ready", { detail: { version: 1 } }));
+  }
+
+  const api = {
+    version: 1,
+    setSongs(rows) {
+      state.songs = (Array.isArray(rows) ? rows : []).map(normaliseSong);
+      if (state.currentId && !songById(state.currentId)) {
+        state.currentId = null;
+        audio?.pause();
+        if (audio) { audio.removeAttribute("src"); audio.load(); }
+      }
+      renderHome();
+      renderFavorites();
+      updatePlayer();
+      return state.songs.length;
+    },
+    setReleases(rows) {
+      state.releases = Array.isArray(rows) ? rows : [];
+      renderReleases();
+      return state.releases.length;
+    },
+    // Block 2 uses this single hand-off so songs and release cards
+    // reach the interface together as one catalogue update.
+    setCatalogue(data = {}) {
+      const songCount = this.setSongs(data.songs);
+      const releaseCount = this.setReleases(data.releases);
+      window.dispatchEvent(new CustomEvent("vic:catalogue-updated", {
+        detail: { songCount, releaseCount }
+      }));
+      return { songCount, releaseCount };
+    },
+    addSongs(rows) { return this.setSongs([...state.songs, ...(Array.isArray(rows) ? rows : [])]); },
+    addReleases(rows) { return this.setReleases([...state.releases, ...(Array.isArray(rows) ? rows : [])]); },
+    render() { renderAll(); },
+    go: setScreen,
+    play: playSong,
+    openPlayer,
+    openLyrics,
+    getState() {
+      return {
+        screen: state.screen,
+        songCount: state.songs.length,
+        releaseCount: state.releases.length,
+        currentId: state.currentId,
+        playing: state.playing
+      };
+    }
+  };
+
+  window.VicSoundInterface = api;
+  // Compatibility alias for the next block. This is an interface contract,
+  // not a release loader or a backend connection.
+  window.VicSoundListenerUI = api;
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
+
+/* ======================== BLOCK 1 END ======================== */
+/* Paste the complete Block 2 below this marker, not inside Block 1. */
