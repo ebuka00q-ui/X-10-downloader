@@ -721,3 +721,92 @@
       element?.addEventListener("pointercancel", () => { touchStart = null; }, { passive: true });
     });
   }
+
+  function installInterfaceStyles() {
+    if (byId("vicInterfaceStyles")) return;
+    const style = document.createElement("style");
+    style.id = "vicInterfaceStyles";
+    style.textContent = `
+      .vic-modal-body{margin:12px 0 18px;color:var(--text);font-size:13px;line-height:1.5}
+      .vic-modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .vic-field{display:grid;gap:7px;color:var(--muted);font-size:12px}
+      .vic-field input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#03110d;color:var(--text);outline:none}
+      .vic-check-list{display:grid;gap:8px;max-height:42vh;overflow:auto}
+      .vic-check-row{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid rgba(0,245,160,.2);border-radius:10px;background:rgba(0,245,160,.04)}
+      .vic-check-row span{flex:1}.vic-check-row small{color:var(--muted)}
+      .vic-secondary-action{width:100%;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--green)}
+      .vic-modal-note{color:var(--muted);font-size:12px}
+      .vic-collection-track-list{display:grid;gap:7px;max-height:48vh;overflow:auto}
+      .vic-track-choice{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:1px solid rgba(0,245,160,.18);border-radius:10px;background:rgba(0,245,160,.04);color:var(--text);text-align:left}
+      .vic-track-choice img{width:42px;height:42px;object-fit:cover;border-radius:8px}
+      .vic-track-choice span,.vic-track-choice b,.vic-track-choice small{display:block;min-width:0}
+      .vic-track-choice small{color:var(--muted);margin-top:3px}
+      .queue-remove{width:30px;height:30px;border-radius:50%;background:transparent;color:var(--muted);font-size:20px}
+      .lyric-line{padding:7px 0;color:var(--muted);font-size:17px;line-height:1.6;transition:color .2s,transform .2s}
+      .lyric-line.current{color:var(--green);font-weight:800;transform:scale(1.02)}
+      .lyric-line.past{opacity:.55}.lyric-line.upcoming{opacity:.8}
+      .vic-toast{position:fixed;left:50%;bottom:calc(var(--nav) + 88px);z-index:500;max-width:calc(100% - 32px);padding:11px 16px;border:1px solid var(--green);border-radius:12px;background:#061512;color:var(--text);font-size:13px;opacity:0;transform:translate(-50%,12px);pointer-events:none;transition:opacity .2s,transform .2s}
+      .vic-toast.show{opacity:1;transform:translate(-50%,0)}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function init() {
+    installInterfaceStyles();
+    // The interface is activated before any catalogue data is supplied.
+    bindEvents();
+    setScreen("home");
+    updatePlayer();
+    updateLyrics();
+    updateQueue();
+    window.dispatchEvent(new CustomEvent("vic:interface-ready", { detail: { version: 1 } }));
+  }
+
+  const api = {
+    version: 1,
+    setSongs(rows) {
+      state.songs = (Array.isArray(rows) ? rows : []).map(normaliseSong);
+      if (state.currentId && !songById(state.currentId)) {
+        state.currentId = null;
+        audio?.pause();
+        if (audio) { audio.removeAttribute("src"); audio.load(); }
+      }
+      renderHome();
+      renderFavorites();
+      updatePlayer();
+      return state.songs.length;
+    },
+    setReleases(rows) {
+      state.releases = Array.isArray(rows) ? rows : [];
+      renderReleases();
+      return state.releases.length;
+    },
+    addSongs(rows) { return this.setSongs([...state.songs, ...(Array.isArray(rows) ? rows : [])]); },
+    addReleases(rows) { return this.setReleases([...state.releases, ...(Array.isArray(rows) ? rows : [])]); },
+    render() { renderAll(); },
+    go: setScreen,
+    play: playSong,
+    openPlayer,
+    openLyrics,
+    getState() {
+      return {
+        screen: state.screen,
+        songCount: state.songs.length,
+        releaseCount: state.releases.length,
+        currentId: state.currentId,
+        playing: state.playing
+      };
+    }
+  };
+
+  window.VicSoundInterface = api;
+  // Compatibility alias for the next block. This is an interface contract,
+  // not a release loader or a backend connection.
+  window.VicSoundListenerUI = api;
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
