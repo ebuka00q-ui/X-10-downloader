@@ -2648,27 +2648,101 @@ loadSong = async function(song,shouldPlay=true,{keepQueue=false}={}) {
 
 function vicReleaseProgress(release) {
   const songs=vicReleaseSongs(release);return Promise.all(songs.map(s=>vicGetDownloadState(s))).then(rows=>{const done=rows.filter(x=>x.state==='completed').length;const active=rows.some(x=>['requested','queued','downloading','started','validating'].includes(x.state));const bytes=rows.reduce((n,x)=>n+(x.bytes||0),0),total=rows.reduce((n,x)=>n+(x.total||0),0);return {songs,rows,done,totalSongs:songs.length,active,complete:songs.length>0&&done===songs.length,failed:rows.some(x=>x.state==='failed'),paused:rows.some(x=>x.state==='paused'),percent:total?Math.floor(bytes/total*100):(songs.length?Math.floor(done/songs.length*100):0),bytes,total};});}
-renderLatest = async function(){
-  const box=byId('latestList');if(!box)return;
-  const releases=state.releases.filter(r=>r.status==='published'&&r.publish_destination==='latest'&&!VIC_LATEST_COMPLETE.has(songKey(r.id)));
-  if(!releases.length){const waiting=!vicReleasesFetched&&!state.releases.length;const offlineError=vicCatalogueFetchError&&!state.releases.length;const heading=waiting?'Loading published releases…':offlineError?'Connect to the internet':'No release yet';const detail=waiting?'Checking for new music.':offlineError?'Reconnect to load Latest releases.':'New published releases will appear here.';box.innerHTML=`<div class="empty-state"><b>${heading}</b><span>${detail}</span></div>`;return;}
-  const cards=[];
-  for(const release of releases){const p=await vicReleaseProgress(release);let action='';
-    if(p.complete)action='<span class="release-action">✓ Completed</span>';
-    else if(p.active)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">Ⅱ Pause</button><small class="download-progress-label">${p.percent}% · ${p.done}/${p.totalSongs} tracks</small>`;
-    else if(p.paused)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">▶ Resume</button><small class="download-progress-label">Paused · ${p.percent}%</small>`;
-    else if(p.failed)action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">↻ Retry</button><small class="download-progress-label">Download stopped. Tap to retry.</small>`;
-    else action=`<button class="release-action" data-release-download="${escapeHTML(release.id)}">⇩ Download</button>`;
-    cards.push(`<article class="release-card"><img class="release-cover" src="${escapeHTML(release.cover_url||VIC_DEFAULT_COVER)}" alt=""><div class="release-info"><h3>${escapeHTML(release.title||'Untitled release')}</h3><p>${escapeHTML(release.release_type||'Release')}</p><p>♬ ${p.totalSongs||0} songs</p><p>▣ ${escapeHTML(release.release_date||'')}</p>${action}</div><span style="color:var(--muted)">›</span></article>`);
+
+renderLatest = function() {
+  const box = byId('latestList');
+  if (!box) return;
+
+  const releases = state.releases.filter(release =>
+    release.status === 'published' &&
+    release.publish_destination === 'latest' &&
+    !VIC_LATEST_COMPLETE.has(songKey(release.id))
+  );
+
+  if (!releases.length) {
+    const waiting = !vicReleasesFetched && !state.releases.length;
+    const offlineError = vicCatalogueFetchError && !state.releases.length;
+
+    box.innerHTML = `
+      <div class="empty-state">
+        <b>${waiting ? 'Loading published releases…' : offlineError ? 'Connect to the internet' : 'No release yet'}</b>
+        <span>${waiting ? 'Checking for new music.' : offlineError ? 'Reconnect to load Latest releases.' : 'New published releases will appear here.'}</span>
+      </div>`;
+    return;
   }
-  box.innerHTML=cards.join('');
+
+  // DISPLAY RELEASES IMMEDIATELY.
+  box.innerHTML = releases.map(release => {
+    const songs = vicReleaseSongs(release);
+    const count = songs.length ||
+      Number(release.song_count || release.track_count || 0);
+
+    return `
+      <article class="release-card"
+        data-release-card="${escapeHTML(release.id)}">
+
+        <img class="release-cover"
+          src="${escapeHTML(release.cover_url || VIC_DEFAULT_COVER)}"
+          alt="">
+
+        <div class="release-info">
+          <h3>${escapeHTML(release.title || 'Untitled release')}</h3>
+          <p>${escapeHTML(release.release_type || 'Release')}</p>
+          <p>♬ ${count} songs</p>
+          <p>▣ ${escapeHTML(release.release_date || '')}</p>
+
+          <div data-release-action-container="${escapeHTML(release.id)}">
+            <button class="release-action"
+              data-release-download="${escapeHTML(release.id)}">
+              ⇩ Download
+            </button>
+          </div>
+        </div>
+
+        <span style="color:var(--muted)">›</span>
+      </article>`;
+  }).join('');
+
+  // CHECK DOWNLOAD STATUS IN THE BACKGROUND.
+  // These checks must never delay release-card display.
+  releases.forEach(release => {
+    vicReleaseProgress(release).then(progress => {
+      const target = Array.from(
+        box.querySelectorAll('[data-release-action-container]')
+      ).find(element =>
+        element.dataset.releaseActionContainer === String(release.id)
+      );
+
+      if (!target) return;
+
+      let action = '';
+
+      if (progress.complete) {
+        action = '<span class="release-action">✓ Completed</span>';
+      } else if (progress.active) {
+        action = `<button class="release-action"
+          data-release-download="${escapeHTML(release.id)}">Ⅱ Pause</button>
+          <small class="download-progress-label">${progress.percent}% · ${progress.done}/${progress.totalSongs} tracks</small>`;
+      } else if (progress.paused) {
+        action = `<button class="release-action"
+          data-release-download="${escapeHTML(release.id)}">▶ Resume</button>
+          <small class="download-progress-label">Paused · ${progress.percent}%</small>`;
+      } else if (progress.failed) {
+        action = `<button class="release-action"
+          data-release-download="${escapeHTML(release.id)}">↻ Retry</button>
+          <small class="download-progress-label">Download stopped. Tap to retry.</small>`;
+      } else {
+        action = `<button class="release-action"
+          data-release-download="${escapeHTML(release.id)}">⇩ Download</button>`;
+      }
+
+      target.innerHTML = action;
+    }).catch(error => {
+      console.warn('Release download status unavailable:', error);
+    });
+  });
 };
-queueReleaseDownload = async function(id){
-  const release=state.releases.find(r=>songKey(r.id)===songKey(id));if(!release)return;
-  try{await vicEngineInit();const p=await vicReleaseProgress(release);if(p.active){await vicDownloadEngine.pause();notify('Downloads paused.');}
-    else if(p.paused||p.failed){await vicDownloadEngine.resume();for(const s of p.songs){const st=await vicDownloadEngine.getStatus(s.id);if(st.state==='failed'||st.state==='paused')await vicDownloadEngine.retry(s.id);}notify('Download resumed.');}
-    else {if(!p.songs.length){notify('This release has no published tracks yet.');return;}await vicDownloadEngine.enqueueRelease(release,p.songs,'latest');notify('Latest release download started.');}
-  }catch(error){notify('The download could not be started. Please try again.');}
+
   renderLatest();updateOfflineCount();
 };
 
