@@ -2753,22 +2753,78 @@ async function loadMonetizationSettings(){
 }
 
 /* Existing event handlers remain in place; bind new mic controls after the DOM exists. */
-init = async function(){
-  // Render cached/local state immediately; then refresh published records.
-  vicOfflineCardMarkup();getAnonymousId();loadLocalData();bindEvents();setupVoice();renderHome();renderFavorites();renderLatest();updateDots();updateModeButtons();
-  try{await vicEngineInit();}catch(error){console.warn('Download engine initialization failed.',error);}
-  await getDownloadedSongs();await loadDJProfile();
-  if(state.songs.length){makeQueue(state.songs,{type:'catalogue',label:'Your Music'});}
+
+init = async function() {
+  // 1. Prepare the existing Listener interface.
+  vicOfflineCardMarkup();
+  getAnonymousId();
+  loadLocalData();
+  bindEvents();
+  setupVoice();
+
+  renderHome();
+  renderFavorites();
+  renderLatest();
+  updateDots();
+  updateModeButtons();
+
+  // 2. Fetch published releases and songs FIRST.
   await loadReleases();
-await loadSongs();
-await vicReconcileCompletedReleases();vicLoadPublicCovers();await loadMonetizationSettings();await vicInitOneSignal();
-  if(state.songs.length){makeQueue(filteredSongs(),{type:'catalogue',label:'Your Music'});}
-  if(navigator.onLine)prepareOfflineMusic();
-  if('storage' in navigator&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-  window.addEventListener('online',()=>{loadSongs();loadReleases().then(vicLoadPublicCovers);loadMonetizationSettings();prepareOfflineMusic();});
-  window.addEventListener('offline',()=>{updateOfflineCount();});
+  await loadSongs();
+
+  // 3. Build the queue from the retrieved catalogue.
+  if (state.songs.length) {
+    makeQueue(filteredSongs(), {
+      type: 'catalogue',
+      label: 'Your Music'
+    });
+  }
+
+  // 4. Continue the existing download-engine setup.
+  try {
+    await vicEngineInit();
+  } catch (error) {
+    console.warn('Download engine initialization failed.', error);
+  }
+
+  await getDownloadedSongs();
+  await loadDJProfile();
+  await vicReconcileCompletedReleases();
+
+  // 5. Preserve the existing supporting initialization.
+  vicLoadPublicCovers();
+  await loadMonetizationSettings();
+  await vicInitOneSignal();
+
+  if (state.songs.length) {
+    makeQueue(filteredSongs(), {
+      type: 'catalogue',
+      label: 'Your Music'
+    });
+  }
+
+  if (navigator.onLine) prepareOfflineMusic();
+
+  if ('storage' in navigator && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+
+  // 6. Refresh catalogue when the internet returns.
+  window.addEventListener('online', async () => {
+    await loadReleases();
+    await loadSongs();
+    vicLoadPublicCovers();
+    await loadMonetizationSettings();
+    prepareOfflineMusic();
+  });
+
+  window.addEventListener('offline', () => {
+    updateOfflineCount();
+  });
+
   setupBackNavigation();
 };
+
 
 // Initialise OneSignal only when the Creator supplies the public application ID.
 async function vicInitOneSignal(){
