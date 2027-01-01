@@ -1,4 +1,647 @@
+/* =========================================================
+   VIC-SOUND LISTENER — BLOCK 1
+   COMPLETE PLAYER + INTERFACE CONTROLLER
+   Compatible with Block 2 catalogue data (published songs/releases).
+   Cover images resolve from direct URLs or the existing public-media signer.
+   Lyrics support plain text, LRC, and timed JSON/word arrays.
+   Home categories use available genre/mood metadata; unknown tags go to New.
+   Block 1 owns the interface and playback.
+   Block 2 owns catalogue retrieval.
+   Block 3 owns automatic Home downloads and Offline controls.
+   ========================================================= */
+(() => {
+  "use strict";
 
+  if (window.VicSoundInterface?.version === 1) return;
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const byId = id => document.getElementById(id);
+  const audio = byId("audio");
+
+  const DEFAULT_COVER = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+      <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#063b29"/><stop offset="1" stop-color="#020807"/></linearGradient></defs>
+      <rect width="512" height="512" rx="42" fill="url(#g)"/>
+      <circle cx="256" cy="256" r="132" fill="#04130f" stroke="#00f5a0" stroke-width="8"/>
+      <circle cx="256" cy="256" r="42" fill="#00f5a0"/>
+      <path d="M80 256h75l24-45 28 90 30-70 24 25h171" fill="none" stroke="#00f5a0" stroke-width="8" stroke-linecap="round"/>
+      <text x="256" y="450" fill="#baffdf" font-family="Arial" font-size="28" font-weight="700" text-anchor="middle">VIC-SOUND</text>
+    </svg>`
+  );
+
+  const state = {
+    screen: "home", songs: [], releases: [], currentId: null, playing: false,
+    queue: [], queueIndex: 0, shuffle: false, repeatMode: 1, query: "",
+    category: "All", collections: readJSON("vic-sound-interface-collections-v1", []),
+    playerOpen: false, queueOpen: false, lyricsOpen: false, modalOpen: false,
+    timerId: null, playbackRequestId: 0, playbackObjectUrl: ""
+  };
+
+  function readJSON(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; }
+    catch (_) { return fallback; }
+  }
+  function writeJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch (_) { return false; }
+  }
+  const clean = value => String(value ?? "").trim();
+  const key = value => String(value ?? "");
+  function esc(value) {
+    return clean(value).replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[ch]);
+  }
+  const songById = id => state.songs.find(song => key(song.id) === key(id)) || null;
+  const currentSong = () => songById(state.currentId);
+  const coverCache = new Map();
+  const directSongCover = song => clean(song?.cover || song?.cover_url || song?.artwork_url || song?.image_url);
+  const directReleaseCover = release => clean(release?.cover_url || release?.cover || release?.artwork_url || release?.image_url);
+  const coverOf = song => directSongCover(song) || coverCache.get(`song:${key(song?.id)}`)?.url || DEFAULT_COVER;
+  const releaseCoverOf = release => directReleaseCover(release) || coverCache.get(`release:${key(release?.id ?? release?.release_id)}`)?.url || DEFAULT_COVER;
+
+  async function requestCover(asset, idField, id) {
+    if (id === null || id === undefined || id === "") return "";
+    try {
+      const response = await fetch("/api/public-media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ asset, [idField]: id })
+      });
+      const data = await response.json().catch(() => ({}));
+      return response.ok && data.success === true && data.url ? data.url : "";
+    } catch (error) {
+      console.warn(`[VIC-SOUND] Cover request failed (${asset}):`, error.message || error);
+      return "";
+    }
+  }
+
+  async function resolveSongCover(song, force = false) {
+    if (!song) return DEFAULT_COVER;
+    const direct = directSongCover(song);
+    if (direct && !force) return direct;
+    const cacheKey = `song:${key(song.id)}`;
+    const cached = coverCache.get(cacheKey);
+    if (!force && cached && cached.expiresAt > Date.now()) return cached.url;
+    let url = await requestCover("song-cover", "songId", song.id);
+    if (!url && song.release_id) {
+      const release = state.releases.find(item => key(item.id ?? item.release_id) === key(song.release_id));
+      const releaseDirect = directReleaseCover(release);
+      url = releaseDirect || await requestCover("release-cover", "releaseId", song.release_id);
+    }
+    coverCache.set(cacheKey, { url: url || DEFAULT_COVER, expiresAt: Date.now() + (url ? 240000 : 30000) });
+    return url || DEFAULT_COVER;
+  }
+
+  async function resolveReleaseCover(release, force = false) {
+    if (!release) return DEFAULT_COVER;
+    const direct = directReleaseCover(release);
+    if (direct && !force) return direct;
+    const id = release.id ?? release.release_id;
+    const cacheKey = `release:${key(id)}`;
+    const cached = coverCache.get(cacheKey);
+    if (!force && cached && cached.expiresAt > Date.now()) return cached.url;
+    const url = await requestCover("release-cover", "releaseId", id);
+    coverCache.set(cacheKey, { url: url || DEFAULT_COVER, expiresAt: Date.now() + (url ? 240000 : 30000) });
+    return url || DEFAULT_COVER;
+  }
+
+  function hydrateCoverImages(root = document) {
+    $$('img[data-song-cover]', root).forEach(img => {
+      const id = img.dataset.songCover;
+      const song = songById(id);
+      if (!song || img.dataset.coverResolving === "1") return;
+      const direct = directSongCover(song);
+      const cached = coverCache.get(`song:${key(id)}`);
+      if (direct) { if (img.src !== direct) img.src = direct; return; }
+      if (cached && cached.expiresAt > Date.now()) { if (img.src !== cached.url) img.src = cached.url; return; }
+      img.dataset.coverResolving = "1";
+      resolveSongCover(song).then(url => {
+        if (img.isConnected && img.dataset.songCover === key(id)) img.src = url;
+      }).finally(() => { delete img.dataset.coverResolving; });
+    });
+    $$('img[data-release-cover]', root).forEach(img => {
+      const id = img.dataset.releaseCover;
+      const release = state.releases.find(item => key(item.id ?? item.release_id) === key(id));
+      if (!release || img.dataset.coverResolving === "1") return;
+      const direct = directReleaseCover(release);
+      const cached = coverCache.get(`release:${key(id)}`);
+      if (direct) { if (img.src !== direct) img.src = direct; return; }
+      if (cached && cached.expiresAt > Date.now()) { if (img.src !== cached.url) img.src = cached.url; return; }
+      img.dataset.coverResolving = "1";
+      resolveReleaseCover(release).then(url => {
+        if (img.isConnected && img.dataset.releaseCover === key(id)) img.src = url;
+      }).finally(() => { delete img.dataset.coverResolving; });
+    });
+  }
+
+  function setSongCoverImage(img, song) {
+    if (!img) return;
+    if (!song) { img.src = DEFAULT_COVER; return; }
+    img.dataset.songCover = key(song.id);
+    const direct = directSongCover(song);
+    const cached = coverCache.get(`song:${key(song.id)}`);
+    img.src = direct || (cached && cached.expiresAt > Date.now() ? cached.url : DEFAULT_COVER);
+    if (!direct && !(cached && cached.expiresAt > Date.now())) {
+      resolveSongCover(song).then(url => {
+        if (img.isConnected && img.dataset.songCover === key(song.id)) img.src = url;
+      });
+    }
+  }
+
+  function listOf(value) {
+    if (Array.isArray(value)) return value.map(clean).filter(Boolean);
+    if (typeof value === "string") return value.split(/[;,]/).map(clean).filter(Boolean);
+    return [];
+  }
+
+  function parseLrc(value) {
+    const rows = [];
+    for (const line of String(value || "").split(/\r?\n/)) {
+      const match = line.match(/^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/);
+      if (!match || !match[4].trim()) continue;
+      rows.push({
+        time: Number(match[1]) * 60 + Number(match[2]) + (match[3] ? Number(`0.${match[3]}`) : 0),
+        text: match[4].trim(), type: "main"
+      });
+    }
+    return rows;
+  }
+
+  function parseTimedLyrics(value) {
+    if (!value) return [];
+    let parsed = value;
+    if (typeof parsed === "string") {
+      try { parsed = JSON.parse(parsed); }
+      catch (_) { return parseLrc(parsed); }
+    }
+    if (parsed && !Array.isArray(parsed)) {
+      parsed = parsed.lines || parsed.lyrics || parsed.words || parsed.tokens || parsed.data || parsed.items || null;
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(item => {
+      if (typeof item === "string") return { time: 0, text: item, type: "main" };
+      if (!item || typeof item !== "object") return null;
+      let time = Number(item.time ?? item.start ?? item.startTime ?? item.start_time ?? item.timestamp ?? item.seconds ?? item.offset ?? item.start_ms ?? 0);
+      if (item.start_ms !== undefined || item.timestamp_ms !== undefined || time > 1000) time /= 1000;
+      return {
+        time: Number.isFinite(time) && time >= 0 ? time : 0,
+        text: clean(item.text ?? item.lyric ?? item.line ?? item.word ?? item.value),
+        type: clean(item.type || "main")
+      };
+    }).filter(item => item && item.text).sort((a, b) => a.time - b.time);
+  }
+
+  function normaliseSong(row = {}) {
+    const rawLyrics = row.lyrics ?? row.lyrics_text ?? row.lyrics_json ?? "";
+    const timedSource = row.lyrics_timed ?? row.synced_lyrics ?? row.lyrics_json ??
+      ((row.lyrics_format === "json" || typeof rawLyrics === "object") ? rawLyrics : null);
+    const timed = parseTimedLyrics(timedSource);
+    let lyrics = typeof rawLyrics === "string" ? rawLyrics : "";
+    if (!lyrics && rawLyrics && typeof rawLyrics === "object" && !timed.length) {
+      try { lyrics = JSON.stringify(rawLyrics); } catch (_) { lyrics = ""; }
+    }
+    return {
+      ...row,
+      id: row.id ?? row.song_id ?? null,
+      title: clean(row.title || row.name || "Untitled"),
+      artist: clean(row.artist || row.artist_name || "Unknown artist"),
+      album: clean(row.album || row.release_title),
+      // Empty audio/audio_url is valid catalogue data. Resolve audio only on play.
+      audio: clean(row.audio || row.audio_url || row.music_url || row.file_url || row.public_url),
+      cover: clean(row.cover || row.cover_url || row.artwork_url || row.image_url),
+      lyrics,
+      lyrics_timed: timed.length ? timed : parseTimedLyrics(lyrics),
+      lyrics_format: clean(row.lyrics_format || ""),
+      cat: listOf(row.cat ?? row.genre ?? row.genres ?? row.category),
+      mood: listOf(row.mood ?? row.moods),
+      duration: Number(row.duration || row.duration_seconds || 0)
+    };
+  }
+
+  function notify(message) {
+    let toast = byId("vicMessage");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "vicMessage";
+      toast.className = "vic-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+  }
+
+  function setScreen(name) {
+    if (!["home", "favorites", "latest"].includes(name)) name = "home";
+    state.screen = name;
+    byId("homeScreen")?.classList.toggle("active", name === "home");
+    byId("favoritesScreen")?.classList.toggle("active", name === "favorites");
+    byId("latestScreen")?.classList.toggle("active", name === "latest");
+    $$(".nav-item[data-screen]").forEach(button => {
+      const active = button.dataset.screen === name;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-current", active ? "page" : "false");
+    });
+    const search = byId("searchToggle");
+    if (search) search.style.visibility = name === "home" ? "visible" : "hidden";
+    renderAll();
+    window.dispatchEvent(new CustomEvent("vic:screen-change", { detail: { screen: name } }));
+  }
+
+  const CATEGORY_ALIASES = [
+    ["Rap", ["rap", "drill", "grime", "lyrical rap", "gangsta rap", "conscious rap"]],
+    ["Pop", ["pop", "dance pop", "synth pop", "synthpop", "indie pop", "electropop"]],
+    ["Hip-Hop", ["hip hop", "hip-hop", "hiphop", "boom bap", "old school hip hop"]],
+    ["Trap", ["trap", "afro trap", "afro-trap", "trap soul", "trapsoul"]],
+    ["Afrobeats", ["afrobeats", "afrobeat", "afro pop", "afropop", "amapiano", "afro-fusion"]],
+    ["Calm", ["calm", "chill", "chillout", "ambient", "relaxing", "peaceful", "mellow", "soft", "acoustic"]],
+    ["Sad", ["sad", "heartbreak", "heartbroken", "melancholic", "melancholy", "emotional", "sorrow"]],
+    ["Moody", ["moody", "dark", "atmospheric", "introspective", "brooding", "alternative"]],
+    ["Love", ["love", "romance", "romantic", "affection", "lover", "love song"]]
+  ];
+
+  function canonicalCategories(song) {
+    const raw = [...listOf(song.cat), ...listOf(song.mood), clean(song.genre), clean(song.mood)].filter(Boolean);
+    const normalized = raw.map(value => value.toLowerCase().replace(/[_/]+/g, " ").replace(/\s+/g, " ").trim());
+    const found = [];
+    for (const [category, aliases] of CATEGORY_ALIASES) {
+      if (normalized.some(tag => aliases.includes(tag) || aliases.some(alias => tag === alias || tag.startsWith(alias + " ") || tag.endsWith(" " + alias) || tag.includes(" " + alias + " ")))) found.push(category);
+    }
+    return found.length ? found : ["New"];
+  }
+
+  function filteredSongs() {
+    const query = state.query.toLowerCase();
+    return state.songs.filter(song => {
+      if (song.publish_destination === "latest") return false;
+      const categories = canonicalCategories(song);
+      const categoryMatch = state.category === "All" ||
+        categories.includes(state.category) ||
+        (state.category === "New" && song.is_new === true);
+      const searchMatch = !query ||
+        [song.title, song.artist, song.album].some(value => value.toLowerCase().includes(query));
+      return categoryMatch && searchMatch;
+    });
+  }
+
+  function renderHome() {
+    const box = byId("homeMusicList");
+    if (!box) return;
+    const songs = filteredSongs();
+    if (!songs.length) {
+      box.innerHTML = `<div class="empty-state"><b>${state.songs.length ? "No music found" : "Your music is getting ready"}</b><span>${state.songs.length ? "Try another search or category." : "New music will appear here when the catalogue connects."}</span></div>`;
+      return;
+    }
+    box.innerHTML = songs.map(song => {
+      const active = key(song.id) === key(state.currentId);
+      const favourite = isFavourite(song.id);
+      return `<article class="music-row ${active && state.playing ? "playing" : ""}">
+        <button class="music-main" type="button" data-play="${esc(song.id)}" aria-label="Play ${esc(song.title)}">
+          <img class="cover" data-song-cover="${esc(song.id)}" src="${esc(coverOf(song))}" alt="${esc(song.title)} cover" loading="lazy">
+        </button>
+        <button class="music-main" type="button" data-play="${esc(song.id)}">
+          <b>${esc(song.title)}</b><small>${esc(song.artist)}</small>
+        </button>
+        <span class="playing-bars" aria-hidden="true">▮▮▮</span>
+        <button class="favorite-toggle ${favourite ? "active" : ""}" type="button" data-fav="${esc(song.id)}" aria-label="${favourite ? "Remove from" : "Add to"} favorites">${favourite ? "♥" : "♡"}</button>
+      </article>`;
+    }).join("");
+    hydrateCoverImages(box);
+  }
+
+  function renderReleases() {
+    const box = byId("latestList");
+    if (!box) return;
+    if (!state.releases.length) {
+      box.innerHTML = `<div class="empty-state"><b>No new releases yet</b><span>New music will appear here when releases are connected.</span></div>`;
+      return;
+    }
+    box.innerHTML = state.releases.map(release => {
+      const id = release.id ?? release.release_id;
+      const title = release.title || release.name || "Untitled release";
+      const cover = directReleaseCover(release);
+      const count = Number(release.song_count || release.track_count || (Array.isArray(release.tracks) ? release.tracks.length : 0));
+      return `<article class="release-card" data-release-id="${esc(id)}">
+        <img class="release-cover" data-release-cover="${esc(id)}" src="${esc(cover || DEFAULT_COVER)}" alt="${esc(title)} cover" loading="lazy">
+        <div class="release-info"><h3>${esc(title)}</h3><p>${esc(release.type || release.release_type || "Release")}</p>
+        <p>♬ ${count || "—"} songs</p><p>▣ ${esc(release.release_date || release.published_at || "")}</p>
+        <button class="release-action" type="button" data-release-action="${esc(id)}">View release ›</button></div><span aria-hidden="true">›</span>
+      </article>`;
+    }).join("");
+    hydrateCoverImages(box);
+  }
+
+  function isFavourite(id) {
+    return state.collections.some(collection => collection.songs.some(item => key(item) === key(id)));
+  }
+  function renderFavorites() {
+    const box = byId("favoriteGrid");
+    const count = byId("favoriteCount");
+    if (count) count.textContent = `${state.collections.length} collection${state.collections.length === 1 ? "" : "s"}`;
+    if (!box) return;
+    if (!state.collections.length) {
+      box.innerHTML = `<div class="empty-state"><b>No collections yet</b><span>Create a collection to keep your favourite music together.</span></div>`;
+      return;
+    }
+    box.innerHTML = state.collections.map(collection => {
+      const first = collection.songs.map(songById).find(Boolean);
+      return `<article class="collection-card">
+        <button class="collection-open" type="button" data-collection-open="${esc(collection.id)}">
+          <img data-song-cover="${esc(first?.id || "")}" src="${esc(coverOf(first))}" alt="" loading="lazy">
+          <div class="collection-card-info"><b>${esc(collection.name)}</b><small>${collection.songs.length} sounds</small></div>
+        </button>
+        <button class="collection-card-more" type="button" data-collection-menu="${esc(collection.id)}" aria-label="Collection options">⋮</button>
+      </article>`;
+    }).join("");
+    hydrateCoverImages(box);
+  }
+  function renderAll() {
+    renderHome(); renderFavorites(); renderReleases(); updatePlayer(); updateQueue();
+    hydrateCoverImages();
+  }
+  function saveCollections() {
+    writeJSON("vic-sound-interface-collections-v1", state.collections);
+    renderFavorites(); renderHome(); updatePlayer(); hydrateCoverImages();
+  }
+
+  function showModal(title, body, actions) {
+    let modal = byId("vicNativeModal");
+    if (!modal) {
+      modal = document.createElement("section");
+      modal.id = "vicNativeModal";
+      modal.className = "modal hidden";
+      modal.setAttribute("aria-hidden", "true");
+      modal.innerHTML = `<div class="confirm" role="dialog" aria-modal="true"></div>`;
+      $(".app-shell")?.appendChild(modal);
+      modal.addEventListener("click", event => { if (event.target === modal) closeModal(); });
+    }
+    const panel = $(".confirm", modal);
+    panel.innerHTML = `<h2>${esc(title)}</h2><div class="vic-modal-body">${body}</div><div class="vic-modal-actions">${actions.map((item, i) => `<button type="button" data-modal-action="${i}" class="${item.danger ? "danger" : ""}">${esc(item.label)}</button>`).join("")}</div>`;
+    modal.classList.remove("hidden");
+    modal.setAttribute("aria-hidden", "false");
+    state.modalOpen = true;
+    actions.forEach((item, i) => $(`[data-modal-action="${i}"]`, panel)?.addEventListener("click", () => {
+      if (item.close !== false) closeModal();
+      item.run?.(panel);
+    }));
+  }
+  function closeModal() {
+    byId("vicNativeModal")?.classList.add("hidden");
+    byId("vicNativeModal")?.setAttribute("aria-hidden", "true");
+    state.modalOpen = false;
+  }
+  function createCollection(initialSongId = null) {
+    showModal("New collection", `<label class="vic-field"><span>Collection name</span><input id="vicCollectionName" maxlength="50" placeholder="Enter a name"></label>`, [
+      { label: "Cancel" },
+      { label: "Create", run: () => {
+        const name = clean(byId("vicCollectionName")?.value);
+        if (!name) { notify("Enter a collection name."); return; }
+        state.collections.push({
+          id: `collection-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name, songs: initialSongId == null ? [] : [key(initialSongId)]
+        });
+        saveCollections(); notify("Collection created.");
+      }}
+    ]);
+  }
+  function chooseCollection(songId) {
+    if (!state.collections.length) { createCollection(songId); return; }
+    const rows = state.collections.map(collection =>
+      `<label class="vic-check-row"><input type="checkbox" value="${esc(collection.id)}" ${collection.songs.some(id => key(id) === key(songId)) ? "checked" : ""}><span>${esc(collection.name)}</span><small>${collection.songs.length} sounds</small></label>`
+    ).join("");
+    showModal("Save to collection", `<div class="vic-check-list">${rows}</div><button type="button" class="vic-secondary-action" id="vicNewCollectionFromPicker">+ New collection</button>`, [
+      { label: "Cancel" },
+      { label: "Save", run: () => {
+        const selected = new Set($$(".vic-check-list input:checked").map(input => input.value));
+        state.collections.forEach(collection => {
+          collection.songs = collection.songs.filter(id => key(id) !== key(songId));
+          if (selected.has(key(collection.id))) collection.songs.push(key(songId));
+        });
+        saveCollections();
+      }}
+    ]);
+    byId("vicNewCollectionFromPicker")?.addEventListener("click", () => createCollection(songId));
+  }
+  function openCollection(id) {
+    const collection = state.collections.find(item => key(item.id) === key(id));
+    if (!collection) return;
+    const songs = collection.songs.map(songById).filter(Boolean);
+    showModal(collection.name, songs.length
+      ? `<div class="vic-collection-track-list">${songs.map(song => `<button class="vic-track-choice" type="button" data-collection-play="${esc(song.id)}"><img data-song-cover="${esc(song.id)}" src="${esc(coverOf(song))}" alt=""><span><b>${esc(song.title)}</b><small>${esc(song.artist)}</small></span></button>`).join("")}</div>`
+      : `<p class="vic-modal-note">This collection is empty.</p>`, [
+      { label: "Close" },
+      { label: "Play collection", run: () => { if (songs.length) playList(songs, 0); }}
+    ]);
+    hydrateCoverImages(byId("vicNativeModal") || document);
+    $$(".vic-track-choice[data-collection-play]").forEach(button => button.addEventListener("click", () => {
+      const index = songs.findIndex(song => key(song.id) === key(button.dataset.collectionPlay));
+      playList(songs, index); closeModal();
+    }));
+  }
+  function collectionMenu(id) {
+    const collection = state.collections.find(item => key(item.id) === key(id));
+    if (!collection) return;
+    showModal(collection.name, `<p class="vic-modal-note">Manage this collection.</p>`, [
+      { label: "Cancel" },
+      { label: "Rename", run: () => showModal("Rename collection",
+        `<label class="vic-field"><span>New name</span><input id="vicRenameCollection" maxlength="50" value="${esc(collection.name)}"></label>`, [
+          { label: "Cancel" },
+          { label: "Save", run: () => {
+            const value = clean(byId("vicRenameCollection")?.value);
+            if (value) { collection.name = value; saveCollections(); }
+          }}
+        ])},
+      { label: "Delete", danger: true, run: () => {
+        state.collections = state.collections.filter(item => item !== collection);
+        saveCollections(); notify("Collection deleted.");
+      }}
+    ]);
+  }
+
+  // PLAYBACK: a song is queueable even when Block 2 sends no audio URL.
+  function setQueue(songs, index = 0) {
+    state.queue = songs.filter(song => song && song.id !== null && song.id !== undefined);
+    state.queueIndex = state.queue.length ? Math.max(0, Math.min(index, state.queue.length - 1)) : 0;
+    updateQueue();
+  }
+  function revokePlaybackObjectUrl() {
+    if (!state.playbackObjectUrl) return;
+    try { URL.revokeObjectURL(state.playbackObjectUrl); } catch (_) {}
+    state.playbackObjectUrl = "";
+  }
+  async function getOfflinePlaybackUrl(song) {
+    const engine = window.VicSoundDownloadEngine;
+    if (!engine || typeof engine.init !== "function") return "";
+    try {
+      const api = await engine.init();
+      if (!api || typeof api.getOfflineSong !== "function") return "";
+      const saved = await api.getOfflineSong(song.id);
+      const blob = saved?.audioBlob || saved?.blob || saved?.audio;
+      if (!(blob instanceof Blob) || !blob.size) return "";
+      return URL.createObjectURL(blob);
+    } catch (error) {
+      console.warn("[VIC-SOUND] Offline playback lookup failed:", error);
+      return "";
+    }
+  }
+  async function requestTemporaryPlaybackUrl(song) {
+    const response = await fetch("/api/public-media", {
+      method: "POST", cache: "no-store", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ asset: "audio", songId: song.id })
+    });
+    let result = {};
+    try { result = await response.json(); } catch (_) {}
+    if (!response.ok || result.success !== true || !result.url) {
+      throw new Error(result.error || result.message || `Playback URL request failed (HTTP ${response.status})`);
+    }
+    return result.url;
+  }
+  async function resolvePlaybackUrl(song) {
+    const existing = clean(song.audio || song.audio_url || song.music_url || song.file_url || song.public_url);
+    if (existing) return existing;
+    const offlineUrl = await getOfflinePlaybackUrl(song);
+    if (offlineUrl) return offlineUrl;
+    return requestTemporaryPlaybackUrl(song);
+  }
+  function playList(songs, index = 0) {
+    const valid = songs.map(normaliseSong).filter(song => song.id !== null && song.id !== undefined);
+    if (!valid.length) { notify("There are no songs to play in this list."); return; }
+    setQueue(valid, index);
+    loadSong(valid[state.queueIndex], true);
+  }
+  function playSong(id) {
+    const song = songById(id);
+    if (!song) return;
+    const list = filteredSongs();
+    const index = list.findIndex(item => key(item.id) === key(id));
+    playList(list.length ? list : [song], index < 0 ? 0 : index);
+  }
+  async function loadSong(song, shouldPlay = true) {
+    if (!song || !audio) { notify("The audio player is not available on this page."); return; }
+    const requestId = ++state.playbackRequestId;
+    state.currentId = song.id;
+    state.playing = false;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    revokePlaybackObjectUrl();
+    updatePlayer(); updateLyrics();
+    try {
+      const url = await resolvePlaybackUrl(song);
+      if (requestId !== state.playbackRequestId) {
+        if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+        return;
+      }
+      if (!url) throw new Error("The server did not return a playable audio URL.");
+      if (url.startsWith("blob:")) state.playbackObjectUrl = url;
+      audio.src = url;
+      audio.load();
+      if (shouldPlay) await audio.play();
+    } catch (error) {
+      if (requestId !== state.playbackRequestId) return;
+      state.playing = false; updatePlayer();
+      console.error("[VIC-SOUND] Playback failed:", error);
+      notify(error.message || "Playback could not start. Please try again.");
+    }
+  }
+  function next() {
+    if (!state.queue.length) return;
+    if (state.shuffle && state.queue.length > 1) {
+      let index = state.queueIndex;
+      while (index === state.queueIndex) index = Math.floor(Math.random() * state.queue.length);
+      state.queueIndex = index;
+    } else if (state.queueIndex < state.queue.length - 1) state.queueIndex++;
+    else if (state.repeatMode === 1) state.queueIndex = 0;
+    else { audio?.pause(); return; }
+    loadSong(state.queue[state.queueIndex], true);
+  }
+  function previous() {
+    if (!audio) return;
+    if (audio.currentTime > 4) { audio.currentTime = 0; return; }
+    if (!state.queue.length) return;
+    if (state.queueIndex > 0) state.queueIndex--;
+    else if (state.repeatMode === 1) state.queueIndex = state.queue.length - 1;
+    loadSong(state.queue[state.queueIndex], true);
+  }
+  function togglePlayback() {
+    if (!audio) return;
+    if (!audio.paused) { audio.pause(); return; }
+    const song = currentSong() || state.queue[state.queueIndex];
+    if (!song) { notify("Choose a song first."); return; }
+    if (audio.getAttribute("src")) {
+      audio.play().catch(error => {
+        console.error("[VIC-SOUND] Resume failed:", error);
+        notify("Playback could not resume. Tap play to try again.");
+      });
+    } else loadSong(song, true);
+  }
+
+  function formatTime(seconds) {
+    const value = Math.max(0, Math.floor(Number(seconds) || 0));
+    return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
+  }
+  function updatePlayer() {
+    const song = currentSong();
+    const hasSong = Boolean(song);
+    const duration = audio?.duration || song?.duration || 0;
+    const current = audio?.currentTime || 0;
+    const playText = state.playing ? "Ⅱ" : "▶";
+    ["playPause", "miniPlay", "lyricsPlayPause"].forEach(id => {
+      const button = byId(id);
+      if (button) { button.textContent = playText; button.setAttribute("aria-label", state.playing ? "Pause" : "Play"); }
+    });
+    if (byId("playerTitle")) byId("playerTitle").textContent = song?.title || "VIC-SOUND";
+    if (byId("playerArtist")) byId("playerArtist").textContent = song?.artist || "Choose a song";
+    setSongCoverImage(byId("playerCover"), song);
+    if (byId("miniTitle")) byId("miniTitle").textContent = song?.title || "Choose a song";
+    if (byId("miniArtist")) byId("miniArtist").textContent = song?.artist || "";
+    setSongCoverImage(byId("miniCover"), song);
+    if (byId("currentTime")) byId("currentTime").textContent = formatTime(current);
+    if (byId("duration")) byId("duration").textContent = formatTime(duration);
+    if (byId("lyricsCurrentTime")) byId("lyricsCurrentTime").textContent = formatTime(current);
+    if (byId("lyricsRemainingTime")) byId("lyricsRemainingTime").textContent = `-${formatTime(Math.max(0, duration - current))}`;
+    ["progress", "lyricsProgress"].forEach(id => {
+      const input = byId(id);
+      if (input) input.value = duration ? String(current / duration * 100) : "0";
+    });
+    byId("miniPlayer")?.classList.toggle("visible", hasSong && !state.playerOpen);
+    byId("miniPlayer")?.setAttribute("aria-hidden", String(!hasSong || state.playerOpen));
+    byId("playerFav")?.classList.toggle("active", hasSong && isFavourite(song.id));
+    if (byId("playerFav")) byId("playerFav").textContent = hasSong && isFavourite(song.id) ? "♥" : "♡";
+    updateModes();
+  }
+  function updateModes() {
+    const shuffle = byId("shuffle");
+    if (shuffle) {
+      shuffle.classList.toggle("active", state.shuffle);
+      shuffle.setAttribute("aria-pressed", String(state.shuffle));
+    }
+    const repeatText = state.repeatMode === 2 ? "↻¹" : "↻";
+    ["repeat", "playerRepeatTop"].forEach(id => {
+      const button = byId(id);
+      if (button) {
+        button.textContent = repeatText;
+        button.classList.toggle("active", state.repeatMode !== 0);
+        button.setAttribute("aria-pressed", String(state.repeatMode !== 0));
+      }
+    });
+  }
+  function updateQueue() {
+
+
+
+
+
+
+
+
+     
 /* =========================================================
    VIC-SOUND LISTENER — BLOCK 2
    PUBLIC RELEASE + SONG CATALOGUE ENGINE
