@@ -2744,7 +2744,9 @@ init = async function(){
   try{await vicEngineInit();}catch(error){console.warn('Download engine initialization failed.',error);}
   await getDownloadedSongs();await loadDJProfile();
   if(state.songs.length){makeQueue(state.songs,{type:'catalogue',label:'Your Music'});}
-  await loadSongs();await loadReleases();await vicReconcileCompletedReleases();vicLoadPublicCovers();await loadMonetizationSettings();await vicInitOneSignal();
+  await loadReleases();
+await loadSongs();
+await vicReconcileCompletedReleases();vicLoadPublicCovers();await loadMonetizationSettings();await vicInitOneSignal();
   if(state.songs.length){makeQueue(filteredSongs(),{type:'catalogue',label:'Your Music'});}
   if(navigator.onLine)prepareOfflineMusic();
   if('storage' in navigator&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
